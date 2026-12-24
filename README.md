@@ -1,40 +1,190 @@
+<div align="center">
+
+<img src="docs/images/icon.png" width="104" alt="PillDock icon">
+
 # PillDock
 
-A glass dock, status pill, Start and Search for Windows 11, drawn with live blur, edge refraction and smooth motion.
+**A glass dock, status pill, Start and Search for Windows 11**
 
-## What it does
+Live blur, light that bends at the edges, and motion that follows your pointer.
 
-- **Dock** at the bottom: Start, Search, pinned and running apps, with optional magnification. It replaces the Windows taskbar while it runs and puts it back when it exits.
-- **Status pill** at the top right: notifications, Bluetooth, Wi-Fi, volume, battery, date and time.
-- **Glass panels**: quick settings, notifications with a calendar, Start with your pins and all apps, and Search for apps, settings and files.
-- Both pills can hide themselves and appear when the pointer rests at the screen edge. They stay away in full-screen apps.
-- Light, dark or adaptive glass, with sizes, transparency, blur, shadow and timing in the settings window.
+[![Latest release](https://img.shields.io/github/v/release/Modi-Krish/PillDock?label=release&color=0067C0)](https://github.com/Modi-Krish/PillDock/releases/latest) ![Windows 11](https://img.shields.io/badge/Windows%2011-64--bit-0067C0) ![.NET 8](https://img.shields.io/badge/.NET-8-512BD4)
 
-## Requirements
+### [Download PillDock.exe](https://github.com/Modi-Krish/PillDock/releases/latest/download/PillDock.exe)
 
-64-bit Windows 11. The standalone build needs nothing else installed.
+One file. Nothing else to install.
 
-The program is not signed, so Windows may show "Windows protected your PC" the first time. Choose **More info**, then **Run anyway**, if you trust where you got it.
+<br>
 
-## Using it
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/start-dark.png">
+  <img src="docs/images/start-light.png" alt="PillDock on a desktop: the Start panel open above the dock, and the status pill at the top right">
+</picture>
 
-- Rest the pointer on the bottom edge for the dock, or in the top-right corner for the status pill.
-- Right-click a dock icon to pin, unpin, move or close it, to open settings, or to exit PillDock.
-- Start PillDock a second time to open its settings.
+</div>
 
-Settings are kept in `%LOCALAPPDATA%\PillDock`, or next to the program if a `settings.json` is already there.
+## The dock
 
-## Building
+<p align="center">
+  <img src="docs/images/dock.png" width="540" alt="Animation of dock icons growing in a smooth wave as the pointer moves across them">
+</p>
 
-With the .NET 8 SDK installed:
+It takes the place of the Windows taskbar and gives it back when you exit.
 
-```
+- **Out of the way until you need it.** Rest the pointer on the bottom edge and the dock slides up. Brushing past the edge doesn't trigger it, and it stays hidden in full-screen apps.
+- **Magnification** that follows the pointer exactly, if you like that. It's off by default.
+- **Pinned and running apps** with indicators. Click to open, switch or minimise; right-click to pin, move or close.
+
+## Quick settings and notifications
+
+The status pill in the top-right corner shows notifications, Bluetooth, Wi-Fi, volume, battery, date and time. Click it to open a panel.
+
+<table>
+<tr>
+<td width="50%" align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/quick-dark.png">
+  <img src="docs/images/quick-light.png" alt="Quick settings panel with Wi-Fi, Bluetooth, brightness and volume">
+</picture>
+</td>
+<td width="50%" align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/notifications-dark.png">
+  <img src="docs/images/notifications-light.png" alt="Notifications panel with a month calendar below">
+</picture>
+</td>
+</tr>
+<tr>
+<td align="center"><b>Quick settings</b><br>Click Wi-Fi, volume or battery</td>
+<td align="center"><b>Notifications and calendar</b><br>Click the bell or the date</td>
+</tr>
+</table>
+
+## Start and Search
+
+Start brings over the pins from your Windows Start menu, then shows recent files and every app. Start typing in either panel to find apps, Windows settings and files.
+
+<table>
+<tr>
+<td width="50%" align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/search-dark.png">
+  <img src="docs/images/search-light.png" alt="Search panel with top apps, recent apps and recent files">
+</picture>
+</td>
+<td width="50%" align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/results-dark.png">
+  <img src="docs/images/results-light.png" alt="Search results grouped into best match, apps and settings">
+</picture>
+</td>
+</tr>
+<tr>
+<td align="center"><b>Before you type</b><br>What you use most and opened last</td>
+<td align="center"><b>As you type</b><br>Best match first, then apps, settings, web and files</td>
+</tr>
+</table>
+
+## Install
+
+1. [Download **PillDock.exe**](https://github.com/Modi-Krish/PillDock/releases/latest/download/PillDock.exe) and put it somewhere permanent, such as your Documents folder.
+2. Open it. The settings window appears the first time.
+3. To have it every day, turn on **Start with Windows** under **Behaviour**.
+
+> [!NOTE]
+> PillDock isn't signed by a registered publisher, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**. If you'd rather not, you can [build it yourself](#build-it-yourself).
+
+You need 64-bit Windows 11.
+
+## Getting around
+
+| To do this | Do that |
+| --- | --- |
+| Show the dock | Rest the pointer on the bottom edge |
+| Show the status pill | Rest the pointer in the top-right corner |
+| Pin, unpin, move or close an app | Right-click its icon in the dock |
+| Pin an app to Start or the dock | Right-click it in Start or Search |
+| Move through search results | Up and Down, then Enter |
+| Close a panel | Esc, or click anywhere else |
+| Open the settings | Right-click a dock icon, or start PillDock again |
+| Exit | Right-click a dock icon, then **Exit PillDock** |
+
+## Make it yours
+
+<img src="docs/images/settings.png" width="420" align="right" alt="PillDock settings window">
+
+Changes show live while you make them.
+
+- **Glass:** light, dark or adaptive, with transparency, blur, shadow and border
+- **Dock and pill:** height, icon size, width and distance from the edge
+- **Behaviour:** auto-hide for each pill, delays and animation speed
+- **Displays:** the main display or all of them
+
+<br clear="right">
+
+## Questions
+
+<details>
+<summary><b>How do I get my normal taskbar back?</b></summary>
+<br>
+
+Right-click a dock icon and choose **Exit PillDock**. The taskbar also comes back by itself if PillDock crashes or is ended from Task Manager.
+
+</details>
+
+<details>
+<summary><b>Does it send anything about me anywhere?</b></summary>
+<br>
+
+No. PillDock has no accounts, no tracking and no online service. Your apps, files and notifications are read on your PC and stay there. A web search opens in your browser, and only when you choose it.
+
+</details>
+
+<details>
+<summary><b>Why does the screen pause for a second when it starts or exits?</b></summary>
+<br>
+
+PillDock switches on the Windows setting that hides the taskbar automatically, and Windows holds up every program for about a second while that changes. If the setting is already on, there is no pause.
+
+</details>
+
+<details>
+<summary><b>Where are my settings?</b></summary>
+<br>
+
+In `%LOCALAPPDATA%\PillDock`. To remove PillDock completely, turn off **Start with Windows**, exit it, then delete that folder and the .exe.
+
+</details>
+
+<details>
+<summary><b>What can't it do?</b></summary>
+<br>
+
+- Airplane mode and energy saver can't be switched by apps like this one, so those tiles open Windows Settings.
+- The Windows key still opens the Windows Start menu.
+- Tray icons of background apps are out of sight while the dock replaces the taskbar.
+- Clicking a notification opens the app, not the exact message.
+- Several displays are supported, but this hasn't been tested on real hardware yet.
+
+</details>
+
+## Build it yourself
+
+With the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0):
+
+```sh
+git clone https://github.com/Modi-Krish/PillDock.git
+cd PillDock
 dotnet build -c Release
 ```
 
-`publish.sh` (run from Git Bash) makes a single `dist/PillDock.exe` with .NET included.
+The program is then in `bin/Release`. To make the single file with .NET inside, run `./publish.sh` from Git Bash; it ends up in `dist`.
 
-## How it is organised
+<details>
+<summary><b>How it works</b></summary>
+<br>
+
+The glass is drawn by the Windows compositor through `Windows.UI.Composition`, not by painting over screenshots. The live backdrop is copied into a second surface that can be bent, which gives the rim its refraction. Magnification is one formula evaluated on the GPU for every frame, so icons, gaps and glass always move together.
 
 | Folder | Contents |
 | --- | --- |
@@ -44,10 +194,10 @@ dotnet build -c Release
 | `Shell` | Apps, icons, search and the Windows taskbar |
 | `Dev` | A self-test that drives the running app |
 
-## Known limits
+</details>
 
-- Windows gives apps an already blurred background, so the glass edge bends a blurred picture.
-- Airplane mode and energy saver can be shown but not switched, so those tiles open Windows Settings.
-- Tray icons of background apps are out of sight while the dock replaces the taskbar.
-- The Windows key still opens the Windows Start menu.
-- Multiple displays are supported in code but have not been tested on real hardware.
+<br>
+
+<div align="center">
+<sub>Built with C# and WPF on .NET 8. The names and files in the pictures are made up. Product names and icons belong to their owners.</sub>
+</div>
