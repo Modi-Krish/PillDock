@@ -1,0 +1,127 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.IO;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace PillDock
+{
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public enum GlassTheme { Adaptive, Light, Dark }
+
+    public class Pin { public string Name { get; set; } public string Path { get; set; } public string Aumid { get; set; } }
+
+    // User options, saved next to the exe. The settings window binds straight to this. Sizes are in DIPs.
+    public class Settings : INotifyPropertyChanged
+    {
+        static readonly string FilePath = Store.File("settings.json");
+        readonly Dictionary<string, object> values = new Dictionary<string, object>();
+
+        // Dock
+        public bool DockEnabled { get => Get(true); set => Set(value); }
+        public bool DockAutoHide { get => Get(true); set => Set(value); }
+        public double DockHeight { get => Get(60.0); set => Set(Math.Clamp(value, 44, 104)); }
+        public double DockWidth { get => Get(0.0); set => Set(Math.Clamp(value, 0, 1800)); } // 0 fits the icons
+        public double IconSize { get => Get(36.0); set => Set(Math.Clamp(value, 20, 72)); }
+        public double DockMargin { get => Get(10.0); set => Set(Math.Clamp(value, 0, 60)); }
+        public bool Magnify { get => Get(false); set => Set(value); }
+        public bool ShowSearch { get => Get(true); set => Set(value); }
+
+        // Status pill
+        public bool StatusEnabled { get => Get(true); set => Set(value); }
+        public bool StatusAutoHide { get => Get(true); set => Set(value); }
+        public double StatusHeight { get => Get(38.0); set => Set(Math.Clamp(value, 28, 60)); }
+        public double StatusTop { get => Get(10.0); set => Set(Math.Clamp(value, 0, 80)); }
+        public double StatusRight { get => Get(12.0); set => Set(Math.Clamp(value, 0, 400)); }
+
+        // Glass
+        public GlassTheme Theme { get => Get(GlassTheme.Adaptive); set => Set(value); }
+        public double Transparency { get => Get(85.0); set => Set(Math.Clamp(value, 0, 100)); }
+        public double Blur { get => Get(30.0); set => Set(Math.Clamp(value, 0, 100)); }
+        public double Shadow { get => Get(60.0); set => Set(Math.Clamp(value, 0, 100)); }
+        public bool Border { get => Get(true); set => Set(value); }
+
+        // Behaviour
+        public double HideDelay { get => Get(700.0); set => Set(Math.Clamp(value, 100, 5000)); }
+        public double RevealDelay { get => Get(150.0); set => Set(Math.Clamp(value, 0, 1000)); }
+        public double AnimationSpeed { get => Get(100.0); set => Set(Math.Clamp(value, 40, 250)); }
+        public bool AllDisplays { get => Get(false); set => Set(value); }
+
+        // The real Windows taskbar, used when the glass dock is off
+        public bool TrimTaskbar { get => Get(false); set => Set(value); }
+        public bool ShowTray { get => Get(true); set => Set(value); }
+        public bool ShowWidgets { get => Get(false); set => Set(value); }
+        public double Roundness { get => Get(100.0); set => Set(Math.Clamp(value, 0, 100)); }
+        public double Opacity { get => Get(100.0); set => Set(Math.Clamp(value, 30, 100)); }
+        public double Padding { get => Get(10.0); set => Set(Math.Clamp(value, 0, 60)); }
+
+        public List<Pin> Pins { get => Get<List<Pin>>(null); set => Set(value); }
+        public List<string> StartPins { get => Get<List<string>>(null); set => Set(value); } // app ids; null until brought over from Windows
+
+        public event PropertyChangedEventHandler PropertyChanged;
+
+        T Get<T>(T fallback, [CallerMemberName] string name = null) => values.TryGetValue(name, out var v) ? (T)v : fallback;
+        void Set<T>(T value, [CallerMemberName] string name = null)
+        {
+            if (values.TryGetValue(name, out var old) && Equals(old, value)) return;
+            values[name] = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        }
+        public void PinsEdited() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Pins)));
+        public void StartPinsEdited() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(StartPins)));
+
+        // Back to factory look and behaviour; pinned apps stay.
+        public void Reset()
+        {
+            foreach (var name in values.Keys.Where(k => k != nameof(Pins) && k != nameof(StartPins)).ToList())
+            {
+                values.Remove(name); PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+            }
+        }
+
+        public static bool Exists => File.Exists(FilePath);
+        public static Settings Load()
+        {
+            Settings s = null;
+            try { if (Exists) s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)); }
+            catch (Exception ex) when (ex is IOException || ex is JsonException || ex is UnauthorizedAccessException)
+            {
+                Log.Error("settings", ex);
+                try { File.Copy(FilePath, FilePath + ".bad", true); } catch (IOException) { } // keep the unreadable file
+            }
+            s ??= new Settings(); s.Pins ??= DefaultPins();
+            foreach (var o in (Environment.GetEnvironmentVariable("PILLDOCK_TEST_SET") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var p = typeof(Settings).GetProperty(o.Split('=')[0]); p.SetValue(s, TypeDescriptor.GetConverter(p.PropertyType).ConvertFromInvariantString(o.Split('=')[1])); s.temporary = true;
+            }
+            return s;
+        }
+        bool temporary;
+        public void Save()
+        {
+            if (temporary) return;
+            try
+            {
+                // Written to the side first, so a crash can't leave half a file.
+                File.WriteAllText(FilePath + ".new", JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+                File.Move(FilePath + ".new", FilePath, true);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { Log.Error("settings", ex); }
+        }
+
+        static List<Pin> DefaultPins()
+        {
+            string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            return new List<Pin>
+            {
+                new Pin { Name = "File Explorer", Path = Path.Combine(win, "explorer.exe") },
+                new Pin { Name = "Microsoft Edge", Path = @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" },
+                new Pin { Name = "Google Chrome", Path = @"C:\Program Files\Google\Chrome\Application\chrome.exe" },
+                new Pin { Name = "Notepad", Path = Path.Combine(win, "notepad.exe"), Aumid = "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App" },
+                new Pin { Name = "Calculator", Path = Path.Combine(Environment.SystemDirectory, "calc.exe"), Aumid = "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App" },
+            }.Where(p => File.Exists(p.Path)).ToList();
+        }
+    }
+}

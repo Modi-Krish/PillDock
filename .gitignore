@@ -1,0 +1,11 @@
+bin/
+obj/
+dist/
+*.user
+.vs/
+
+# written by a running copy
+settings.json
+settings.json.*
+error.log
+taskbar.state

@@ -1,0 +1,438 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Numerics;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using PillDock.Glass;
+using Windows.UI.Composition;
+using ContainerVisual = Windows.UI.Composition.ContainerVisual;
+
+namespace PillDock.Overlays
+{
+    // The bottom dock: Start, Search, pinned apps, then other open apps.
+    sealed class DockOverlay : PillOverlay
+    {
+        enum Kind { Start, Search, App, Divider }
+
+        sealed class Tile
+        {
+            public Kind Kind; public string Key, Name; public Pin Pin; public OpenApp App;
+            public ContainerVisual Slot; public SpriteVisual Icon, Glow, Dot, Bar;
+            public float Width, Center;           // at rest, from the left end of the pill
+            public string DrawnIcon; public int Mark = -1; public float Rest = float.NaN, Size = 1;
+        }
+
+        const double Zoomed = 1.6, HoverZoom = 1.14, Reach = 2.6; // Reach: how many icons away the wave ends
+        readonly AppTracker apps; readonly Action openSettings;
+        readonly SpriteVisual label;
+        List<Tile> tiles = new List<Tile>();
+        Tile hot; bool pressed, reserved;
+        float icon, height, contentWidth, endRoom; double cursor = double.NaN, last;
+        readonly CompositionPropertySet wave; readonly Stopwatch left = Stopwatch.StartNew();
+        CompositionBrush glow, dot, bar, alertBar;
+
+        protected override int Edge => 1;
+
+        public DockOverlay(Settings s, Display d, MenuHost menus, AppTracker apps, Action openSettings) : base("PillDock dock", s, d, menus)
+        {
+            this.apps = apps; this.openSettings = openSettings;
+            wave = C.CreatePropertySet(); foreach (var name in new[] { "Cursor", "Lag", "Amount", "Reach", "More", "Room", "Left", "Width" }) wave.InsertScalar(name, 0);
+            label = C.CreateSpriteVisual(); label.Opacity = 0;
+            apps.Changed += AppsChanged; Apply();
+        }
+        public override void Dispose() { apps.Changed -= AppsChanged; if (reserved) NativeTaskbar.Unreserve(Window.Handle); base.Dispose(); }
+
+        void AppsChanged() { Arrange(Hide.Shown ? 320 : 0); }
+
+        // ---- layout
+
+        protected override void Layout()
+        {
+            // Full display width, with room above for magnified icons, the name label and the shadow.
+            int room = (int)Px(S.IconSize * (Zoomed - 1) + 78), h = (int)Px(S.DockHeight) + (int)Px(S.DockMargin) + room;
+            var b = Display.Bounds; Window.SetBounds(b.Left, b.Bottom - h, b.Width, h);
+            height = Px(S.DockHeight); Pill.Top = room; Pill.Bottom = room + (int)height;
+            foreach (var t in tiles) Remove(t, false);
+            tiles.Clear(); hot = null; pressed = false; cursor = double.NaN; Motion.To(wave, "Amount", 0, 0); label.StopAnimation("Offset"); Motion.Fade(label, 0, 1); label.Parent?.Children.Remove(label);
+        }
+
+        protected override void Repaint()
+        {
+            Glass.Apply(height, Scale, Look); BindGlass();
+            foreach (var t in tiles) { t.DrawnIcon = null; t.Mark = -1; }
+            glow = Soft(48, Colors.White, .85); DrawMarks(); Arrange(0);
+            if (label.Parent == null) Content.Children.InsertAtTop(label);
+        }
+
+        void DrawMarks()
+        {
+            var accent = new global::Windows.UI.ViewManagement.UISettings().GetColorValue(Look.Dark ? global::Windows.UI.ViewManagement.UIColorType.AccentLight2 : global::Windows.UI.ViewManagement.UIColorType.Accent);
+            dot = Mark(4, Look.Dark ? Color.FromArgb(215, 255, 255, 255) : Color.FromArgb(170, 20, 22, 28), 0);
+            bar = Mark(16, Color.FromRgb(accent.R, accent.G, accent.B), .9);
+            alertBar = Mark(16, Color.FromRgb(255, 149, 0), 1);
+
+            // A tiny capsule, with an optional halo; drawn on a 32 x 16 DIP canvas.
+            CompositionBrush Mark(double w, Color color, double halo) => GlassEngine.Upload(Halo(w, color, halo), (int)Px(32), (int)Px(16), Scale);
+            static System.Windows.Media.Visual Halo(double w, Color color, double halo)
+            {
+                var root = new System.Windows.Media.ContainerVisual(); var fill = new SolidColorBrush(color);
+                var shape = new Rect(16 - w / 2, 6, w, 4);
+                if (halo > 0)
+                {
+                    var g = new DrawingVisual { Opacity = halo, Effect = new System.Windows.Media.Effects.BlurEffect { Radius = 7 } };
+                    using (var dc = g.RenderOpen()) dc.DrawRoundedRectangle(fill, null, shape, 2, 2);
+                    root.Children.Add(g);
+                }
+                var core = new DrawingVisual(); using (var dc = core.RenderOpen()) dc.DrawRoundedRectangle(fill, null, shape, 2, 2);
+                root.Children.Add(core); return root;
+            }
+        }
+
+        CompositionBrush Soft(double size, Color color, double strength) => GlassEngine.Draw((int)Px(size), (int)Px(size), Scale, dc =>
+        {
+            var g = new RadialGradientBrush();
+            g.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(255 * strength), color.R, color.G, color.B), 0));
+            g.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(90 * strength), color.R, color.G, color.B), .5));
+            g.GradientStops.Add(new GradientStop(Color.FromArgb(0, color.R, color.G, color.B), 1));
+            dc.DrawRectangle(g, null, new Rect(0, 0, size, size));
+        });
+
+        static bool Matches(Pin p, OpenApp a) =>
+            (p.Aumid != null && string.Equals(p.Aumid, a.Aumid, StringComparison.OrdinalIgnoreCase)) ||
+            (p.Path != null && a.Exe != null && string.Equals(Path.GetFileName(p.Path), Path.GetFileName(a.Exe), StringComparison.OrdinalIgnoreCase));
+
+        // Brings the tiles in line with pins and open apps, gliding everything to its new place.
+        void Arrange(double ms)
+        {
+            var want = new List<Tile> { Want(Kind.Start, "start", "Start") };
+            if (S.ShowSearch) want.Add(Want(Kind.Search, "search", "Search"));
+            var open = apps.Apps.ToList();
+            foreach (var p in S.Pins)
+            {
+                var running = open.FirstOrDefault(a => Matches(p, a)); if (running != null) open.Remove(running);
+                var t = Want(Kind.App, "app:" + (p.Aumid ?? Path.GetFileName(p.Path)).ToLowerInvariant(), p.Name); t.Pin = p; t.App = running; want.Add(t);
+            }
+            if (open.Count > 0) want.Add(Want(Kind.Divider, "divider", null));
+            foreach (var a in open) { var t = Want(Kind.App, "app:" + a.Key.ToLowerInvariant(), a.Name); t.Pin = null; t.App = a; want.Add(t); }
+
+            Tile Want(Kind kind, string key, string name)
+            {
+                var t = tiles.FirstOrDefault(x => x.Key == key) ?? new Tile { Kind = kind, Key = key };
+                t.Name = name; return t;
+            }
+            foreach (var gone in tiles.Except(want).ToList()) { if (hot == gone) { hot = null; ShowLabel(); } Remove(gone, ms > 0); }
+            tiles = want;
+
+            // Size: gaps follow the icon, and the end padding equals the space above and below it.
+            double unit = 1, size = Math.Min(S.IconSize, S.DockHeight - 14), gap = Math.Max(8, size * .30), pad = (S.DockHeight - size) / 2 + 2 - gap / 2;
+            double Total(double k) => 2 * pad + tiles.Sum(t => t.Kind == Kind.Divider ? gap * k : (size + gap) * k);
+            double available = Display.Bounds.Width / Scale - 48;
+            if (Total(1) > available) unit = (available - 2 * pad) / (Total(1) - 2 * pad);
+            double spread = Math.Max(0, Math.Min(S.DockWidth, available) - Total(unit)) / tiles.Count;
+            icon = Px(size * unit);
+            float x = Px(pad);
+            foreach (var t in tiles)
+            {
+                t.Width = Px((t.Kind == Kind.Divider ? gap : size + gap) * unit + spread); t.Center = (float)Math.Floor(x + t.Width / 2); x += t.Width;
+            }
+            contentWidth = x + Px(pad);
+            Pill.Left = (int)Math.Round((Window.Width - contentWidth) / 2); Pill.Right = Pill.Left + (int)contentWidth;
+
+            // Large icons at either end push the glass out a little, so they clear its round corner.
+            endRoom = S.Magnify ? Math.Max(0, height * .45f - Px((pad + gap / 2) * Zoomed)) : 0;
+            wave.InsertScalar("Reach", (float)(Reach * Px((size + gap) * unit + spread))); wave.InsertScalar("More", (float)(Zoomed - 1)); wave.InsertScalar("Room", endRoom);
+            foreach (var t in tiles) { bool isNew = t.Slot == null; if (isNew) Build(t, ms > 0); Paint(t); }
+            Place(ms);
+        }
+
+        void Build(Tile t, bool animate)
+        {
+            t.Slot = C.CreateContainerVisual();
+            if (t.Kind != Kind.Divider)
+            {
+                t.Glow = C.CreateSpriteVisual(); t.Glow.Opacity = 0; t.Slot.Children.InsertAtTop(t.Glow);
+                t.Dot = C.CreateSpriteVisual(); t.Dot.Opacity = 0; t.Slot.Children.InsertAtTop(t.Dot);
+                t.Bar = C.CreateSpriteVisual(); t.Bar.Opacity = 0; t.Slot.Children.InsertAtTop(t.Bar);
+            }
+            t.Icon = C.CreateSpriteVisual(); t.Slot.Children.InsertAtTop(t.Icon);
+            Content.Children.InsertAtBottom(t.Slot);
+            var own = t.Slot.Properties; own.InsertScalar("Rest", t.Rest = t.Center); own.InsertScalar("Size", t.Size = animate ? .5f : 1);
+            if (animate) { t.Slot.Opacity = 0; Motion.Fade(t.Slot, 1, 240); }
+            t.Slot.StartAnimation("Offset", Formula($"Vector3(w.Left + t.Rest + {Push("t.Rest")}, 0, 0)", own));
+            if (t.Kind == Kind.Divider) return;
+            foreach (var v in new[] { t.Icon, t.Glow }) v.StartAnimation("Scale", Formula($"Vector3({IconScale}, {IconScale}, 1)", own));
+            // The more an icon rises, the more shadow it casts on the glass and what is behind it.
+            var shadow = C.CreateDropShadow(); shadow.SourcePolicy = CompositionDropShadowSourcePolicy.InheritFromVisualContent;
+            shadow.Color = global::Windows.UI.Color.FromArgb(255, 0, 0, 0); shadow.BlurRadius = Px(9); shadow.Offset = new Vector3(0, Px(3), 0);
+            shadow.StartAnimation("Opacity", Formula($"Clamp(({IconScale} - 1) * 0.75, 0, 0.42)", own)); t.Icon.Shadow = shadow;
+        }
+
+        void Remove(Tile t, bool animate)
+        {
+            if (t.Slot == null) return;
+            var slot = t.Slot;
+            if (animate) Motion.WhenDone(() => { Motion.Fade(slot, 0, 180); Motion.To(slot.Properties, "Size", .5f, 200, Ease.In); }, () => { if (Gone) return; slot.Parent?.Children.Remove(slot); slot.Dispose(); });
+            else { slot.Parent?.Children.Remove(slot); slot.Dispose(); }
+        }
+
+        void Paint(Tile t)
+        {
+            float top = Pill.Top + (float)Math.Round((height - icon) / 2);
+            if (t.Kind == Kind.Divider)
+            {
+                float h = Px(S.DockHeight * .42); t.Icon.Size = new Vector2(Math.Max(1, Px(1)), h);
+                t.Icon.Offset = new Vector3(-(float)Math.Floor(t.Icon.Size.X / 2), Pill.Top + (float)Math.Round((height - h) / 2), 0);
+                byte v = (byte)(Dark ? 255 : 0); t.Icon.Brush = C.CreateColorBrush(global::Windows.UI.Color.FromArgb(56, v, v, v)); return;
+            }
+            t.Icon.Size = new Vector2(icon); t.Icon.Offset = new Vector3(-(float)Math.Round(icon / 2), top, 0); t.Icon.CenterPoint = new Vector3(icon / 2, icon, 0);
+            float g = icon * 1.7f; t.Glow.Brush = glow; t.Glow.Size = new Vector2(g); t.Glow.Offset = new Vector3(-g / 2, top + icon / 2 - g / 2, 0); t.Glow.CenterPoint = new Vector3(g / 2, (g + icon) / 2, 0);
+
+            // Indicators sit midway between the icon and the lower rim.
+            float my = Pill.Top + height - (height - icon) / 4 - Px(8);
+            foreach (var m in new[] { t.Dot, t.Bar }) { m.Size = new Vector2(Px(32), Px(16)); m.Offset = new Vector3(-Px(16), (float)Math.Round(my), 0); m.CenterPoint = new Vector3(Px(16), Px(8), 0); }
+            int mark = t.App == null ? 0 : t.App.Attention ? 3 : t.App.Active ? 2 : 1;
+            t.Dot.Brush = dot; t.Bar.Brush = mark == 3 ? alertBar : bar;
+            if (mark != t.Mark)
+            {
+                t.Mark = mark; Motion.Fade(t.Dot, mark == 1 ? 1 : 0, 200);
+                if (mark == 3) Motion.Pulse(t.Bar, .35f, 1, 1400, 6); else Motion.Fade(t.Bar, mark == 2 ? 1 : 0, 240);
+                Motion.Zoom(t.Bar, mark >= 2 ? 1 : .3f, 280);
+            }
+
+            string source = t.Kind == Kind.App ? IconSource(t) : t.Key; string stamp = $"{source}|{icon}|{(t.Kind == Kind.Search ? Dark : false)}";
+            if (t.DrawnIcon == stamp) return;
+            t.DrawnIcon = stamp;
+            // Drawn larger than shown, so icons stay sharp while magnified.
+            int px = (int)Math.Ceiling(icon * (S.Magnify ? Zoomed : HoverZoom)); double k = px / (double)icon * Scale, side = icon / Scale;
+            if (t.Kind == Kind.Start) t.Icon.Brush = GlassEngine.Draw(px, px, k, dc => DrawStart(dc, side));
+            else if (t.Kind == Kind.Search) t.Icon.Brush = GlassEngine.Draw(px, px, k, dc => DrawSearch(dc, side, Dark));
+            else Icons.Get(source, image =>
+            {
+                if (Gone || t.DrawnIcon != stamp || !tiles.Contains(t)) return;
+                t.Icon.Brush = GlassEngine.Draw(px, px, k, dc => { if (image != null) dc.DrawImage(image, new Rect(side * .02, side * .02, side * .96, side * .96)); else DrawFallback(dc, side, t.Name); });
+            });
+        }
+
+        static string IconSource(Tile t) => t.Pin == null ? t.App.IconSource : t.App?.Aumid != null ? t.App.IconSource : Installed(t.Pin) ? @"shell:AppsFolder\" + t.Pin.Aumid : t.Pin.Path;
+        static readonly Dictionary<string, bool> installed = new Dictionary<string, bool>();
+        static bool Installed(Pin p)
+        {
+            if (p.Aumid == null) return false;
+            if (!installed.TryGetValue(p.Aumid, out bool yes)) installed[p.Aumid] = yes = Icons.DisplayName(@"shell:AppsFolder\" + p.Aumid) != null;
+            return yes;
+        }
+
+        static void DrawStart(DrawingContext dc, double s)
+        {
+            double pane = s * .385, gap = s * .05, o = (s - 2 * pane - gap) / 2;
+            var fill = new LinearGradientBrush(Color.FromRgb(108, 210, 255), Color.FromRgb(0, 103, 210), 45) { MappingMode = BrushMappingMode.Absolute, StartPoint = new Point(o, o), EndPoint = new Point(s - o, s - o) };
+            foreach (var (x, y) in new[] { (0, 0), (1, 0), (0, 1), (1, 1) }) dc.DrawRoundedRectangle(fill, null, new Rect(o + x * (pane + gap), o + y * (pane + gap), pane, pane), s * .035, s * .035);
+        }
+        static void DrawSearch(DrawingContext dc, double s, bool dark)
+        {
+            var pen = new Pen(Ink(dark, .92), s * .085) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+            dc.DrawEllipse(null, pen, new Point(s * .44, s * .44), s * .235, s * .235);
+            dc.DrawLine(pen, new Point(s * .615, s * .615), new Point(s * .80, s * .80));
+        }
+        static void DrawFallback(DrawingContext dc, double s, string name)
+        {
+            dc.DrawRoundedRectangle(new LinearGradientBrush(Color.FromRgb(120, 130, 150), Color.FromRgb(78, 86, 104), 90), null, new Rect(s * .06, s * .06, s * .88, s * .88), s * .2, s * .2);
+            var text = Text((name ?? "?").Substring(0, 1).ToUpperInvariant(), s * .46, Brushes.White); dc.DrawText(text, new Point((s - text.Width) / 2, (s - text.Height) / 2));
+        }
+        static FormattedText Text(string s, double size, Brush ink) => new FormattedText(s, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+            new Typeface(new FontFamily("Segoe UI Variable Text, Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), size, ink, 1);
+
+        // ---- magnification and hover
+
+        // The wave is one smooth curve around the cursor. How far a point moves is the area under that curve between
+        // it and the cursor, so whatever is under the cursor stays there and icons, gaps and glass always agree.
+        // The compositor works all of this out itself for every frame; the app only tells it where the cursor is.
+        static string Span(string x) => $"Clamp(({x} - w.Cursor - w.Lag) / w.Reach, -1, 1)";
+        static string Swell(string x) => $"(w.Amount * Square(Cos(1.5707963 * {Span(x)})))";
+        static string Push(string x) => $"(w.Amount * w.More * w.Reach * ({Span(x)} / 2 + Sin(3.1415927 * {Span(x)}) / 6.2831853))";
+        static readonly string IconScale = $"(t.Size * (1 + w.More * {Swell("t.Rest")}))";
+
+        ExpressionAnimation Formula(string text, CompositionPropertySet tile = null)
+        {
+            var e = C.CreateExpressionAnimation(text); e.SetReferenceParameter("w", wave); if (tile != null) e.SetReferenceParameter("t", tile); return e;
+        }
+
+        void BindGlass()
+        {
+            string start = $"({Push("0")} - w.Room * {Swell("0")})", end = $"({Push("w.Width")} + w.Room * {Swell("w.Width")})";
+            var at = Formula($"Vector3(w.Left + {start}, top, 0)"); at.SetScalarParameter("top", Pill.Top); Glass.Visual.StartAnimation("Offset", at);
+            var size = Formula($"Vector2(w.Width + {end} - {start}, height)"); size.SetScalarParameter("height", height); Glass.Visual.StartAnimation("Size", size);
+        }
+
+        // Moves tiles and glass to where they rest; the wave rides on top.
+        void Place(double ms)
+        {
+            foreach (var t in tiles)
+            {
+                if (t.Rest != t.Center) Motion.To(t.Slot.Properties, "Rest", t.Rest = t.Center, ms);
+                Resize(t, 320);
+            }
+            Motion.To(wave, "Left", Pill.Left, ms); Motion.To(wave, "Width", contentWidth, ms);
+        }
+
+        void Resize(Tile t, double ms)
+        {
+            if (t.Kind == Kind.Divider) return;
+            float size = (float)((t == hot && !S.Magnify ? HoverZoom : 1) * (t == hot && pressed ? .92 : 1));
+            if (t.Size != size) Motion.To(t.Slot.Properties, "Size", t.Size = size, ms);
+        }
+
+        protected override void Hover(POINT? at)
+        {
+            double x = at is POINT p ? Math.Clamp(p.X - Pill.Left, 0, contentWidth) : double.NaN;
+            if (x.Equals(cursor)) return;
+            bool entering = double.IsNaN(cursor); cursor = x;
+            if (S.Magnify)
+            {
+                if (double.IsNaN(x)) { Motion.To(wave, "Amount", 0, 260, Ease.Soft); left.Restart(); }
+                else if (!entering) Follow();
+                else
+                {
+                    // Coming back while the last wave is still settling: glide over from there instead of jumping.
+                    double lag = left.ElapsedMilliseconds < 300 / Motion.Speed ? last - x : 0;
+                    Follow(); Motion.To(wave, "Lag", (float)lag, 0); if (lag != 0) Motion.To(wave, "Lag", 0, 220);
+                    Motion.To(wave, "Amount", 1, 280);
+                }
+            }
+            Tile next = double.IsNaN(x) ? null : tiles.Where(t => t.Kind != Kind.Divider).OrderBy(t => Math.Abs(t.Center - x)).FirstOrDefault();
+            if (next == hot) return;
+            var before = hot; hot = next; pressed = false;
+            if (before != null) { Motion.Fade(before.Glow, 0, 240); Resize(before, 260); }
+            if (hot != null) { Motion.Fade(hot.Glow, Dark ? .30f : .75f, 160); Resize(hot, 220); }
+            ShowLabel();
+        }
+
+        // The wave sits exactly under the pointer; anything slower feels like dragging it along.
+        void Follow() => wave.InsertScalar("Cursor", (float)(last = cursor));
+
+        Vector2 labelSize;
+        // Keeps the name centred just above its icon, however large the icon is at that moment. Whole pixels keep it sharp.
+        void BindLabel()
+        {
+            var e = Formula($"Vector3(Round(w.Left + t.Rest + {Push("t.Rest")} - half), Round(Min(top, foot - icon * {IconScale}) - tall), 0)", hot.Slot.Properties);
+            e.SetScalarParameter("half", labelSize.X / 2); e.SetScalarParameter("tall", labelSize.Y + Px(1)); e.SetScalarParameter("top", Pill.Top);
+            e.SetScalarParameter("foot", Pill.Top + (float)Math.Round((height - icon) / 2) + icon); e.SetScalarParameter("icon", icon); label.StartAnimation("Offset", e);
+        }
+
+        void ShowLabel()
+        {
+            if (hot?.Name == null || PanelOpen) { Motion.Fade(label, 0, 120); return; } // the name would cover an open panel
+            var text = Text(hot.Name, 12.5, Ink(Dark)); text.MaxTextWidth = 260; text.MaxLineCount = 1; text.Trimming = TextTrimming.CharacterEllipsis;
+            const double edge = 8; double w = Math.Ceiling(text.WidthIncludingTrailingWhitespace) + 24, h = 28;
+            labelSize = new Vector2(Px(w + 2 * edge), Px(h + 2 * edge));
+            var root = new System.Windows.Media.ContainerVisual(); var box = new Rect(edge, edge, w, h);
+            var shadow = new DrawingVisual { Effect = new System.Windows.Media.Effects.BlurEffect { Radius = 8 } }; using (var dc = shadow.RenderOpen()) dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(70, 0, 0, 0)), null, new Rect(edge, edge + 1.5, w, h), h / 2, h / 2);
+            var body = new DrawingVisual();
+            using (var dc = body.RenderOpen())
+            {
+                byte v = (byte)(Dark ? 40 : 250);
+                dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(242, v, v, (byte)(Dark ? 48 : 253))), new Pen(new SolidColorBrush(Color.FromArgb(60, 255, 255, 255)), 1 / Scale), box, h / 2, h / 2);
+                dc.DrawText(text, new Point(edge + 12, edge + (h - text.Height) / 2));
+            }
+            root.Children.Add(shadow); root.Children.Add(body);
+            var old = label.Brush; label.Brush = GlassEngine.Upload(root, (int)labelSize.X, (int)labelSize.Y, Scale); old?.Dispose();
+            label.Size = labelSize; BindLabel(); Motion.Fade(label, 1, 140);
+        }
+
+        protected override void Press(bool down) { if (pressed != down) { pressed = down; if (hot != null) Resize(hot, down ? 90 : 260); } }
+
+        // ---- actions
+
+        protected override void Click(int button)
+        {
+            if (hot == null) return;
+            if (hot.Kind == Kind.Start) { Launcher("start"); return; }
+            if (hot.Kind == Kind.Search) { Launcher("search"); return; }
+            Panel?.Close(false);
+            if (hot.App != null && button == 1) { apps.Refresh(); if (hot?.App != null) AppTracker.Toggle(hot.App); }
+            else Launch(hot);
+        }
+
+        // Start and Search rise from the dock, clear of magnified icons.
+        void Launcher(string name)
+        {
+            float gap = Math.Max(Px(12), S.Magnify ? (float)(icon * Zoomed + (height - icon) / 2 - height) + Px(8) : 0);
+            double room = (PillOnScreen.Top - gap - Display.Bounds.Top) / Scale - 16;
+            TogglePanel(name, () => new LauncherPanel(S, name == "search", Math.Min(680, room), () => Panel.Dark, () => Panel.Close(false)), LauncherPanel.Wide, gap);
+        }
+        protected override void PanelChanged() => ShowLabel();
+
+        static void Launch(Tile t)
+        {
+            string target = t.Pin == null ? t.App.IconSource : Installed(t.Pin) ? @"shell:AppsFolder\" + t.Pin.Aumid : t.Pin.Path;
+            try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is FileNotFoundException) { Log.Error("launch " + target, ex); MessageBox.Show($"Windows couldn't open {t.Name}.\n\n{ex.Message}", "PillDock"); }
+        }
+
+        protected override ContextMenu Menu()
+        {
+            var m = new ContextMenu(); var t = hot;
+            if (t?.Kind == Kind.App)
+            {
+                if (t.App != null)
+                {
+                    foreach (var w in t.App.Windows.Take(8)) { var h = w; m.Items.Add(MenuHost.Item(Native.Text(h), () => AppTracker.Activate(h), "\uE737")); }
+                    m.Items.Add(new Separator());
+                }
+                m.Items.Add(MenuHost.Item(t.App == null ? "Open " + t.Name : "New window", () => Launch(t), "\uE8A7"));
+                if (t.Pin == null) m.Items.Add(MenuHost.Item("Pin to dock", () => { S.Pins.Add(new Pin { Name = t.Name, Path = t.App.Exe, Aumid = t.App.Aumid }); S.PinsEdited(); }, "\uE718"));
+                else
+                {
+                    int i = S.Pins.IndexOf(t.Pin);
+                    if (i > 0) m.Items.Add(MenuHost.Item("Move left", () => Shift(i, -1), "\uE76B"));
+                    if (i < S.Pins.Count - 1) m.Items.Add(MenuHost.Item("Move right", () => Shift(i, 1), "\uE76C"));
+                    m.Items.Add(MenuHost.Item("Unpin from dock", () => { S.Pins.Remove(t.Pin); S.PinsEdited(); }, "\uE77A"));
+                }
+                if (t.App != null) m.Items.Add(MenuHost.Item(t.App.Windows.Count > 1 ? $"Close all {t.App.Windows.Count} windows" : "Close window", () => t.App.Windows.ForEach(AppTracker.Close), "\uE8BB"));
+                m.Items.Add(new Separator());
+            }
+            else if (t?.Kind == Kind.Start) { m.Items.Add(MenuHost.Item("Windows Start menu", () => Native.WinKey(), "\uE782")); m.Items.Add(new Separator()); }
+            else if (t?.Kind == Kind.Search) { m.Items.Add(MenuHost.Item("Windows search", () => { Native.WinKey(0x53); Hide.Dismiss(); }, "\uE721")); m.Items.Add(new Separator()); }
+            m.Items.Add(MenuHost.Item("PillDock settings", openSettings, "\uE713"));
+            m.Items.Add(MenuHost.Item("Exit PillDock", () => Application.Current.Shutdown(), "\uE7E8"));
+            return m;
+
+            void Shift(int i, int by) { var p = S.Pins[i]; S.Pins.RemoveAt(i); S.Pins.Insert(i + by, p); S.PinsEdited(); }
+        }
+        protected override POINT MenuSpot() => new POINT { X = PillOnScreen.Left + (int)(hot?.Center ?? contentWidth / 2), Y = PillOnScreen.Top + (int)Px(6) };
+        public void PinsChanged() => Arrange(Hide.Shown ? 320 : 0);
+
+        public override List<POINT> TestCenters() => tiles.Where(t => t.Kind != Kind.Divider).Select(t => new POINT { X = PillOnScreen.Left + (int)t.Center, Y = (PillOnScreen.Top + PillOnScreen.Bottom) / 2 }).ToList();
+
+        // ---- auto-hide areas
+
+        protected override RECT TriggerArea()
+        {
+            var b = Display.Bounds; var p = PillOnScreen; int slack = b.Width / 10;
+            return new RECT(Math.Max(b.Left, p.Left - slack), b.Bottom - 2, Math.Min(b.Right, p.Right + slack), b.Bottom + 1);
+        }
+        protected override RECT KeepArea()
+        {
+            int side = (int)Px(24) + (S.Magnify ? (int)(icon * 1.2) : 0), up = (int)Px(20) + (S.Magnify ? (int)(icon * (Zoomed - 1)) : 0);
+            var p = PillOnScreen; return new RECT(p.Left - side, p.Top - up, p.Right + side, Display.Bounds.Bottom + 1);
+        }
+        protected override bool Hit(POINT p)
+        {
+            var r = PillOnScreen;
+            // Includes the gap down to the screen edge, so throwing the pointer at the edge still hits an icon.
+            if (S.Magnify && !double.IsNaN(cursor)) r = r.Grow((int)endRoom, (int)Math.Max(0, icon * Zoomed + (height - icon) / 2 - height), (int)endRoom, 0);
+            r.Bottom = Display.Bounds.Bottom + 1; return r.Contains(p);
+        }
+        protected override void ConfigureHide()
+        {
+            Hide.Configure(S.DockAutoHide, S.RevealDelay, S.HideDelay);
+            if (reserved) { NativeTaskbar.Unreserve(Window.Handle); reserved = false; }
+            if (!S.DockAutoHide) { var b = Display.Bounds; NativeTaskbar.Reserve(Window.Handle, new RECT(b.Left, b.Bottom - (int)(height + 2 * Px(S.DockMargin)), b.Right, b.Bottom)); reserved = true; }
+        }
+        protected override void BeforeReveal() => apps.Refresh();
+    }
+}

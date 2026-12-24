@@ -1,0 +1,70 @@
+using System;
+using System.Windows;
+using System.Windows.Controls;
+
+namespace PillDock.Overlays
+{
+    // Wireless, captions, brightness, volume and battery. Shows what Windows reports and changes it directly.
+    sealed class QuickPanel : StackPanel
+    {
+        readonly SystemInfo info; readonly PanelTile wifi, bluetooth, airplane, saver, captions, access;
+        readonly PanelSlider brightness = new PanelSlider("Brightness"), volume = new PanelSlider("Volume");
+        readonly Button mute; readonly TextBlock battery; readonly Latest dim = new Latest(v => Brightness.Write(v));
+        readonly System.Windows.Threading.DispatcherTimer settle = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
+
+        int checks;
+        // For the self-test.
+        public PanelTile Bluetooth => bluetooth; public PanelTile Captions => captions; public PanelSlider Dimmer => brightness; public PanelSlider Loudness => volume; public Button Mute => mute;
+
+        public QuickPanel(SystemInfo info)
+        {
+            this.info = info; Margin = new Thickness(14);
+            wifi = new PanelTile("\uE701", "Wi-Fi", () => Switch(wifi, info.WifiOn, info.SetWifi, "ms-settings:network-wifi"), () => Parts.Open("ms-settings:network-wifi"));
+            bluetooth = new PanelTile("\uE702", "Bluetooth", () => Switch(bluetooth, info.BluetoothOn, info.SetBluetooth, "ms-settings:bluetooth"), () => Parts.Open("ms-settings:bluetooth"));
+            airplane = new PanelTile("\uE709", "Airplane mode", () => Parts.Open("ms-settings:network-airplanemode"), null, false);
+            saver = new PanelTile("\uEA95", "Energy saver", () => Parts.Open("ms-settings:batterysaver"), null, false);
+            captions = new PanelTile("\uE7F0", "Live captions", () => { LiveCaptions.Toggle(); checks = 12; settle.Start(); }); // it takes a few seconds to come and go
+            access = new PanelTile("\uE776", "Accessibility", () => Parts.Open("ms-settings:easeofaccess"), null, false);
+            var tiles = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
+            foreach (var t in new[] { wifi, bluetooth, airplane, saver, captions, access }) tiles.Children.Add(t);
+            Children.Add(tiles);
+
+            var sliders = new Border { CornerRadius = new CornerRadius(22), Margin = new Thickness(4, 8, 4, 4), Padding = new Thickness(6) }.Colour(Border.BackgroundProperty, "Tile"); var rows = new StackPanel(); sliders.Child = rows;
+            mute = Parts.Button("Round", "\uE767", "Mute", () => info.SetMuted(!info.Muted));
+            if (Brightness.Read() is int now) { brightness.Report(now); brightness.Moved += dim.Set; rows.Children.Add(Row(new Border { Width = 34, Height = 34, Child = Parts.Symbol("\uE706", 16) }, brightness, new Border { Width = 34 })); }
+            volume.Moved += info.SetVolume; rows.Children.Add(Row(mute, volume, Parts.Button("Round", "\uE9E9", "Sound settings", () => Parts.Open("ms-settings:sound"))));
+            Children.Add(sliders);
+
+            battery = Parts.Text("", 12.5, false, "Quiet"); var foot = new DockPanel { Margin = new Thickness(12, 6, 4, 0) };
+            var gear = Parts.Button("Round", "\uE713", "Windows settings", () => Parts.Open("ms-settings:")); DockPanel.SetDock(gear, Dock.Right); foot.Children.Add(gear); foot.Children.Add(battery); Children.Add(foot);
+
+            settle.Tick += (s, e) => { if (--checks <= 0) settle.Stop(); Update(); };
+            info.Changed += Update; Unloaded += (s, e) => { info.Changed -= Update; settle.Stop(); };
+            Update();
+        }
+
+        static DockPanel Row(FrameworkElement left, Slider s, FrameworkElement right)
+        {
+            var d = new DockPanel { Margin = new Thickness(0, 2, 0, 2) }; DockPanel.SetDock(left, Dock.Left); DockPanel.SetDock(right, Dock.Right); s.Margin = new Thickness(6, 0, 6, 0);
+            d.Children.Add(left); d.Children.Add(right); d.Children.Add(s); return d;
+        }
+
+        // Flips a radio. If Windows refuses, its own page opens instead.
+        async void Switch(PanelTile tile, bool on, Func<bool, System.Threading.Tasks.Task<bool>> set, string page)
+        {
+            tile.Show(!on, on ? "Turning off" : "Turning on"); tile.IsEnabled = false;
+            bool done = await set(!on); tile.IsEnabled = true; if (!done) Parts.Open(page); Update();
+        }
+
+        public void Update()
+        {
+            if (wifi.IsEnabled) wifi.Show(info.WifiOn, !info.HasWifi ? "Not available" : !info.WifiOn ? "Off" : info.Network == Link.Wireless ? info.NetworkName : "Not connected");
+            if (bluetooth.IsEnabled) bluetooth.Show(info.BluetoothOn, !info.HasBluetooth ? "Not available" : info.BluetoothOn ? "On" : "Off");
+            bool flying = Airplane.On; airplane.Show(flying, flying ? "On" : "Off"); saver.Show(info.EnergySaver, info.EnergySaver ? "On" : "Off");
+            bool cc = LiveCaptions.Running; captions.Show(cc, cc ? "On" : "Off"); access.Show(false, "Open settings");
+            volume.IsEnabled = mute.IsEnabled = info.Volume != null; volume.Report(info.Volume ?? 0);
+            bool silent = info.Muted || info.Volume is null or 0; mute.Content = silent ? "\uE74F" : info.Volume < 34 ? "\uE993" : info.Volume < 67 ? "\uE994" : "\uE995"; System.Windows.Automation.AutomationProperties.SetName(mute, info.Muted ? "Unmute" : "Mute");
+            battery.Text = !info.HasBattery ? "On mains power" : $"Battery {info.BatteryPercent}%" + (info.Charging ? info.BatteryPercent >= 100 ? ", fully charged" : ", charging" : info.MinutesLeft is int m ? $", about {(m >= 60 ? m / 60 + " h " : "")}{m % 60} min left" : "");
+        }
+    }
+}

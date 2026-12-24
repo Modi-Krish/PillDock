@@ -1,0 +1,190 @@
+using System;
+using System.Numerics;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Effects;
+using Windows.UI.Composition;
+using ContainerVisual = Windows.UI.Composition.ContainerVisual;
+using WColor = Windows.UI.Color;
+
+namespace PillDock.Glass
+{
+    class GlassLook
+    {
+        public double Transparency = 85;   // 0 solid .. 100 clear
+        public double Blur = 30;           // 0 .. 100, on top of the blur Windows always applies
+        public double Shadow = 60;         // 0 .. 100
+        public bool Border = true;
+        public bool Dark;
+    }
+
+    // The liquid-glass material. Bottom to top: soft shadow, live backdrop bent at the rim,
+    // the same backdrop undistorted in the middle, a tint, then highlights and border.
+    // Everything follows Visual.Size, so the width can animate freely on the GPU.
+    sealed class GlassCapsule
+    {
+        const double ShadowRoom = 40; // DIPs kept free around the capsule for its shadow
+        // How a curved rim shows the picture: the very edge mirrors it, then it is stretched outwards.
+        static readonly (double inset, float bend)[] Rim = { (0, -1f), (2.2, 1.7f), (4.4, 1.3f) };
+        // A panel is too tall to mirror; its edge only stretches a little.
+        static readonly (double inset, float bend)[] PanelRim = { (0, 1.07f), (2.2, 1.045f), (4.4, 1.02f) };
+        const double ClearInset = 7;
+
+        readonly Compositor c = GlassEngine.Compositor;
+        readonly SpriteVisual backdrop, tint, shine, shadow;
+        readonly CompositionSurfaceBrush[] bends = new CompositionSurfaceBrush[3];
+        readonly CompositionRoundedRectangleGeometry[] shapes = new CompositionRoundedRectangleGeometry[5];
+        readonly double[] insets = new double[5];
+        readonly CompositionColorBrush tintBrush;
+        readonly CompositionEffectBrush glass;
+        readonly (double inset, float bend)[] rim; readonly double corner;
+        float height, blur; double scale;
+
+        public ContainerVisual Visual { get; }
+        public float Height => height;
+
+        // Without a corner radius the ends are fully round.
+        public GlassCapsule(double corner = 0)
+        {
+            this.corner = corner; rim = corner > 0 ? PanelRim : Rim;
+            Visual = c.CreateContainerVisual();
+            shadow = Full(c.CreateSpriteVisual()); Visual.Children.InsertAtTop(shadow);
+
+            // Host backdrop = the live, blurred picture of whatever is behind the window.
+            var graph = D2DEffect.Saturation("Vivid", D2DEffect.Blur("Blur", new CompositionEffectSourceParameter("behind"), 0), 1.5f);
+            glass = c.CreateEffectFactory(graph, new[] { "Blur.BlurAmount" }).CreateBrush();
+            glass.SetSourceParameter("behind", c.CreateHostBackdropBrush());
+            backdrop = Full(c.CreateSpriteVisual()); backdrop.Brush = glass;
+
+            // Windows can't bend the backdrop itself, but it can bend a live copy of our sprite.
+            var copy = c.CreateVisualSurface(); copy.SourceVisual = backdrop;
+            var follow = c.CreateExpressionAnimation("v.Size"); follow.SetReferenceParameter("v", Visual);
+            copy.StartAnimation("SourceSize", follow);
+            for (int i = 0; i < rim.Length; i++)
+            {
+                bends[i] = c.CreateSurfaceBrush(copy); bends[i].Stretch = CompositionStretch.Fill;
+                var ring = Full(c.CreateSpriteVisual()); ring.Brush = bends[i];
+                Clip(ring, i, rim[i].inset); Visual.Children.InsertAtTop(ring);
+            }
+            var middle = Full(c.CreateContainerVisual()); Clip(middle, rim.Length, ClearInset);
+            middle.Children.InsertAtTop(backdrop); Visual.Children.InsertAtTop(middle);
+
+            tint = Full(c.CreateSpriteVisual()); tintBrush = c.CreateColorBrush(); tint.Brush = tintBrush;
+            Clip(tint, rim.Length + 1, 0); Visual.Children.InsertAtTop(tint);
+            shine = Full(c.CreateSpriteVisual()); Visual.Children.InsertAtTop(shine);
+        }
+
+        static T Full<T>(T v) where T : Windows.UI.Composition.Visual { v.RelativeSizeAdjustment = Vector2.One; return v; }
+
+        void Clip(Windows.UI.Composition.Visual v, int index, double inset)
+        {
+            insets[index] = inset;
+            shapes[index] = c.CreateRoundedRectangleGeometry();
+            v.Clip = c.CreateGeometricClip(shapes[index]); v.BorderMode = CompositionBorderMode.Soft;
+        }
+
+        public void Apply(double heightPx, double dpiScale, GlassLook look)
+        {
+            height = (float)heightPx; scale = dpiScale;
+            Visual.Size = new Vector2(Visual.Size.X, height);
+            for (int i = 0; i < shapes.Length; i++)
+            {
+                float inset = (float)(insets[i] * scale);
+                shapes[i].Offset = new Vector2(inset); shapes[i].CornerRadius = new Vector2((corner > 0 ? (float)(corner * scale) : height / 2) - inset);
+                var e = c.CreateExpressionAnimation("Vector2(Max(0, v.Size.X - inset * 2), Max(0, v.Size.Y - inset * 2))");
+                e.SetReferenceParameter("v", Visual); e.SetScalarParameter("inset", inset);
+                shapes[i].StartAnimation("Size", e);
+            }
+            for (int i = 0; i < rim.Length; i++)
+            {
+                bends[i].CenterPoint = new Vector2(corner > 0 ? Visual.Size.X / 2 : 0, height / 2); bends[i].Scale = new Vector2(corner > 0 ? rim[i].bend : 1, rim[i].bend);
+            }
+            Restyle(look);
+        }
+
+        public void Restyle(GlassLook look)
+        {
+            blur = (float)(look.Blur * .3 * scale); glass.Properties.InsertScalar("Blur.BlurAmount", blur); Refresh();
+            double solid = 1 - look.Transparency / 100;
+            // Even fully clear glass keeps a trace of tint so icons and text stay readable.
+            byte a = (byte)(255 * (look.Dark ? .20 + .72 * solid : .08 + .84 * solid));
+            tintBrush.Color = look.Dark ? WColor.FromArgb(a, 16, 18, 24) : WColor.FromArgb(a, 248, 250, 255);
+            DrawChrome(look);
+        }
+
+        // Windows may leave the bent copy of a new window empty until its source changes. Letting the glass
+        // settle into focus while it appears redraws the source for a moment, which fills the rim every time.
+        public void Refresh()
+        {
+            var a = c.CreateScalarKeyFrameAnimation(); a.InsertKeyFrame(0, blur + 1); a.InsertKeyFrame(1, blur);
+            a.Duration = TimeSpan.FromMilliseconds(500); glass.Properties.StartAnimation("Blur.BlurAmount", a);
+        }
+
+        // The capsule ends are drawn once at exact pixels; only the straight middle stretches.
+        void DrawChrome(GlassLook look)
+        {
+            double h = height / scale, r = corner > 0 ? corner : h / 2, px = 1 / scale, room = Math.Round(ShadowRoom * scale) / scale, w = Math.Round((2 * r + 8) * scale) / scale;
+            double end = Math.Min(1, 64 / h); // light falls off over the same distance on tall glass
+            Geometry Shape(double inset) => new RectangleGeometry(new Rect(room + inset, room + inset, w - 2 * inset, h - 2 * inset), r - inset, r - inset);
+            Brush Tone(byte shade, double o) => new SolidColorBrush(Color.FromArgb((byte)(255 * o), shade, shade, shade));
+            Brush White(Point from, Point to, params (double at, double o)[] stops)
+            {
+                var g = new LinearGradientBrush { StartPoint = from, EndPoint = to };
+                foreach (var (at, o) in stops) g.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(255 * o), 255, 255, 255), at));
+                return g;
+            }
+            Point top = new Point(0, 0), bottom = new Point(0, 1), across = new Point(1, 1);
+            int pw = (int)Math.Round((w + 2 * room) * scale), ph = (int)Math.Round((h + 2 * room) * scale);
+
+            var shade = new Layers();
+            double s = look.Shadow / 100;
+            if (s > 0)
+            {
+                shade.Add(dc => dc.DrawGeometry(Tone(0, .46 * s), null, Shape(2)), 30, 9);
+                shade.Add(dc => dc.DrawGeometry(Tone(0, .28 * s), null, Shape(.5)), 7, 2);
+            }
+            // Only outside the glass, so the shadow never dirties the backdrop.
+            shade.Clip = Geometry.Combine(new RectangleGeometry(new Rect(0, 0, w + 2 * room, h + 2 * room)), Shape(px * .5), GeometryCombineMode.Exclude, null, .001, ToleranceType.Absolute);
+            Place(shadow, GlassEngine.Upload(shade, pw, ph, scale));
+
+            double lift = look.Dark ? .55 : 1;
+            var light = new Layers { Clip = Shape(0) };
+            // Light through the body: bright shoulder, clear belly, faint bounce from below.
+            light.Add(dc => dc.DrawGeometry(White(top, bottom, (0, .30 * lift), (.25 * end, .10 * lift), (.55 * end, 0), (1 - .18 * end, .02), (1, .15 * lift)), null, Shape(0)));
+            // Inner glow hugging the rim.
+            light.Add(dc => dc.DrawGeometry(null, new Pen(Tone(255, .34 * lift), 3), Shape(1.2)), 6);
+            // Specular streaks where the light source catches the upper left and leaves at the lower right.
+            light.Add(dc => dc.DrawGeometry(null, new Pen(White(top, across, (0, .9 * lift), (.34, .30 * lift), (.5, 0), (.68, .10 * lift), (1, .7 * lift)), 1.3), Shape(2)), 1.4);
+            if (look.Border)
+                light.Add(dc =>
+                {
+                    dc.DrawGeometry(null, new Pen(Tone(0, look.Dark ? .34 : .12), px), Shape(px * .5));
+                    dc.DrawGeometry(null, new Pen(White(top, across, (0, .95), (.30, .62), (.5, .26), (.72, .36), (1, .80)), px * 1.1), Shape(px * 1.05));
+                });
+            Place(shine, GlassEngine.Upload(light, pw, ph, scale));
+
+            void Place(SpriteVisual v, CompositionSurfaceBrush picture)
+            {
+                var grid = c.CreateNineGridBrush(); grid.Source = picture;
+                float side = (float)Math.Round((room + r + 2) * scale), roomPx = (float)Math.Round(room * scale);
+                grid.LeftInset = side; grid.RightInset = side;
+                if (corner > 0) { grid.TopInset = side; grid.BottomInset = side; }
+                var old = v.Brush as CompositionNineGridBrush; v.Brush = grid;
+                if (old != null) { var was = old.Source as CompositionSurfaceBrush; var pixels = was?.Surface as IDisposable; old.Dispose(); was?.Dispose(); pixels?.Dispose(); }
+                v.Offset = new Vector3(-roomPx, -roomPx, 0); v.Size = new Vector2(2 * roomPx, 2 * roomPx);
+            }
+        }
+
+        // A stack of drawings, each optionally blurred and dropped down a little.
+        sealed class Layers : System.Windows.Media.ContainerVisual
+        {
+            public void Add(Action<DrawingContext> draw, double blur = 0, double down = 0)
+            {
+                var v = new DrawingVisual { Offset = new System.Windows.Vector(0, down) };
+                if (blur > 0) v.Effect = new BlurEffect { Radius = blur, KernelType = KernelType.Gaussian, RenderingBias = RenderingBias.Quality };
+                using (var dc = v.RenderOpen()) draw(dc);
+                Children.Add(v);
+            }
+        }
+    }
+}

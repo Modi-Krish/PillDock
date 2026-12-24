@@ -1,0 +1,201 @@
+using System;
+using System.Numerics;
+using System.Runtime.InteropServices;
+using System.Windows.Controls;
+using System.Windows.Media;
+using PillDock.Glass;
+using Windows.UI.Composition;
+using ContainerVisual = Windows.UI.Composition.ContainerVisual;
+
+namespace PillDock.Overlays
+{
+    // What both pills share: a glass capsule in its own click-through window, the reveal and hide
+    // movement, theme adaptation, and turning pointer input into hover and clicks.
+    abstract class PillOverlay : IDisposable
+    {
+        [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+        [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+        [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+        [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleBitmap(IntPtr dc, int w, int h);
+        [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr o);
+        [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o);
+        [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+        [DllImport("gdi32.dll")] static extern int SetStretchBltMode(IntPtr dc, int mode);
+        [DllImport("gdi32.dll")] static extern bool StretchBlt(IntPtr dst, int x, int y, int w, int h, IntPtr src, int sx, int sy, int sw, int sh, int rop);
+        [DllImport("gdi32.dll")] static extern uint GetPixel(IntPtr dc, int x, int y);
+
+        protected readonly Settings S;
+        protected readonly Compositor C = GlassEngine.Compositor;
+        protected readonly OverlayWindow Window;
+        protected readonly ContainerVisual Stage, Content;
+        protected readonly GlassCapsule Glass;
+        protected readonly GlassLook Look = new GlassLook();
+        readonly MenuHost menus;
+        double shade = -1; // brightness behind the pill, 0..1
+
+        public Display Display { get; private set; }
+        public AutoHide Hide { get; }
+        protected double Scale => Display.Scale;
+        protected float Px(double dip) => (float)Math.Round(dip * Scale);
+        protected bool Dark => Look.Dark;
+
+        // The pill in window pixels, at rest.
+        protected RECT Pill;
+        protected RECT PillOnScreen => new RECT(Pill.Left + Window.X, Pill.Top + Window.Y, Pill.Right + Window.X, Pill.Bottom + Window.Y);
+        public bool OnScreen => Window.Visible;
+        public IntPtr Handle => Window.Handle; public int Left => Window.X; public int Top => Window.Y;
+        public bool IsClickThrough => Window.ClickThrough;
+        public abstract System.Collections.Generic.List<POINT> TestCenters(); // screen positions of the clickable parts
+        protected abstract int Edge { get; } // +1 leaves through the bottom, -1 through the top
+        protected abstract RECT TriggerArea();
+        protected abstract RECT KeepArea();
+        protected abstract void Layout();
+        protected abstract void Repaint();
+        protected abstract void Hover(POINT? at);
+        protected abstract void Press(bool down);
+        protected abstract void Click(int button);
+        protected abstract ContextMenu Menu();
+        protected abstract POINT MenuSpot();
+        protected virtual void BeforeReveal() { }
+        protected virtual void ConfigureHide() { }
+
+        protected PillOverlay(string title, Settings s, Display d, MenuHost menus)
+        {
+            S = s; Display = d; this.menus = menus;
+            Window = new OverlayWindow(title) { Message = OnMessage };
+            Stage = C.CreateContainerVisual(); Stage.Opacity = 0; Window.Root.Children.InsertAtTop(Stage);
+            Stage.RelativeSizeAdjustment = Vector2.One;
+            Glass = new GlassCapsule(); Stage.Children.InsertAtTop(Glass.Visual);
+            Content = C.CreateContainerVisual(); Content.RelativeSizeAdjustment = Vector2.One; Stage.Children.InsertAtTop(Content);
+            Hide = new AutoHide(TriggerArea, KeepArea, () => Native.FullScreenOn(Display));
+            Hide.Changed += on => { if (on) Reveal(); else { Panel?.Close(false); Conceal(); } };
+        }
+
+        public void Apply(Display d = null)
+        {
+            if (d != null) Display = d;
+            Look.Transparency = S.Transparency; Look.Blur = S.Blur; Look.Shadow = S.Shadow; Look.Border = S.Border;
+            Look.Dark = WantDark();
+            Panel?.Close(false); Layout(); Repaint(); ConfigureHide();
+            if (!Hide.Shown) Stage.Offset = Away;
+        }
+
+        // ---- showing and hiding
+
+        Vector3 Away => new Vector3(0, Edge > 0 ? Window.Height - Pill.Top + Px(6) : -(Pill.Bottom + Px(6)), 0);
+
+        void Reveal()
+        {
+            // Never clipped mid-way: the window is already big enough for the whole movement.
+            if (!Window.Visible) { Adapt(); BeforeReveal(); }
+            Window.Show(); Glass.Refresh();
+            Stage.CenterPoint = new Vector3((Pill.Left + Pill.Right) / 2f, Edge > 0 ? Pill.Bottom : Pill.Top, 0);
+            Motion.Move(Stage, Vector3.Zero, 460); Motion.Fade(Stage, 1, 200); Motion.Zoom(Stage, 1, 460);
+        }
+
+        void Conceal()
+        {
+            Hover(null); Window.ClickThrough = true;
+            Motion.WhenDone(() =>
+            {
+                Motion.Move(Stage, Away, 280, Ease.In); Motion.Fade(Stage, 0, 260, Ease.In); Motion.Zoom(Stage, .94f, 280, Ease.In);
+            },
+            // With the window hidden Windows composes nothing for it, so a hidden pill costs no GPU time.
+            () => { if (!Hide.Shown) Window.Hide(); });
+        }
+
+        // ---- light or dark glass
+
+        bool WantDark()
+        {
+            if (S.Theme != GlassTheme.Adaptive) return S.Theme == GlassTheme.Dark;
+            if (shade < 0) shade = Brightness(PillOnScreen);
+            // A little stickiness, so mid-tones don't flip back and forth.
+            return Look.Dark ? shade < .56 : shade < .48;
+        }
+
+        // Looks at what is behind the pill once, just before it appears. While it's up, looks beside it instead.
+        public void Adapt()
+        {
+            if (S.Theme != GlassTheme.Adaptive || Display == null || PanelOpen) return; // next to an open panel it would only see the panel
+            var r = PillOnScreen;
+            if (Window.Visible) { int h = (int)Px(10), gap = (int)Px(14); r = Edge > 0 ? new RECT(r.Left, r.Top - gap - h, r.Right, r.Top - gap) : new RECT(r.Left, r.Bottom + gap, r.Right, r.Bottom + gap + h); }
+            shade = Brightness(r);
+            if (WantDark() == Look.Dark) return;
+            Look.Dark = !Look.Dark; Repaint();
+        }
+
+        static double Brightness(RECT r)
+        {
+            if (r.Width <= 0 || r.Height <= 0) return .5;
+            const int W = 16, H = 4; const int SRCCOPY = 0xCC0020, HALFTONE = 4;
+            var screen = GetDC(IntPtr.Zero); var dc = CreateCompatibleDC(screen); var bmp = CreateCompatibleBitmap(screen, W, H); var old = SelectObject(dc, bmp);
+            SetStretchBltMode(dc, HALFTONE); StretchBlt(dc, 0, 0, W, H, screen, r.Left, r.Top, r.Width, r.Height, SRCCOPY);
+            double sum = 0;
+            for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { uint p = GetPixel(dc, x, y); sum += .2126 * (p & 255) + .7152 * (p >> 8 & 255) + .0722 * (p >> 16 & 255); }
+            SelectObject(dc, old); DeleteObject(bmp); DeleteDC(dc); ReleaseDC(IntPtr.Zero, screen);
+            return sum / (W * H * 255);
+        }
+
+        // ---- pointer
+
+        protected virtual bool Hit(POINT p) => PillOnScreen.Contains(p);
+        bool over;
+        public void PointerMoved(POINT p)
+        {
+            Hide.PointerMoved(p);
+            bool now = Hide.Shown && Hit(p);
+            if (now != over) { over = now; Window.ClickThrough = !now; if (!now) { Press(false); Hover(null); } }
+            if (now) Hover(new POINT { X = p.X - Window.X, Y = p.Y - Window.Y });
+        }
+
+        bool OnMessage(uint msg, IntPtr w, IntPtr l)
+        {
+            switch (msg)
+            {
+                case 0x201: case 0x203: Aim(l); Press(true); return true;  // left down, double click
+                case 0x202: Press(false); Click(1); return true;
+                case 0x208: Click(3); return true;                         // middle: another window
+                case 0x205: Aim(l); OpenMenu(); return true;
+            }
+            return false;
+        }
+        void Aim(IntPtr l) => Hover(new POINT { X = (short)((long)l & 0xFFFF), Y = (short)((long)l >> 16 & 0xFFFF) });
+
+        void OpenMenu()
+        {
+            var menu = Menu(); if (menu == null) return;
+            var spot = MenuSpot(); Hide.Hold(true); menus.Open(menu, Dark, new System.Windows.Point(spot.X / Scale, spot.Y / Scale), Edge > 0, () => { if (!disposed) { Hide.Hold(HeldBySettings); Hide.Reconsider(); } });
+        }
+
+        // ---- glass panels that belong to a pill
+
+        internal GlassPanel Panel { get; private set; }
+        protected bool PanelOpen => Panel?.IsOpen == true;
+        protected void TogglePanel(string name, Func<System.Windows.FrameworkElement> content, double width, float gap)
+        {
+            if (PanelOpen && Panel.Showing == name) { Panel.Close(true); return; }
+            if (Panel == null) { Panel = new GlassPanel(); Panel.Closed += () => { if (disposed) return; Hide.Hold(HeldBySettings); Hide.Reconsider(); PanelChanged(); }; }
+            var p = PillOnScreen; bool up = Edge > 0; int x = up ? (p.Left + p.Right) / 2 : p.Right, y = up ? p.Top - (int)gap : p.Bottom + (int)gap, w = (int)Px(width), h = (int)Px(400);
+            var behind = up ? new RECT(x - w / 2, y - h, x + w / 2, y) : new RECT(x - w, y, x, y + h);
+            // More body than the pill, so small text stays easy to read whatever is behind it.
+            var look = new GlassLook { Transparency = S.Transparency * .72, Blur = Math.Max(S.Blur, 40), Shadow = S.Shadow, Border = S.Border };
+            look.Dark = PanelOpen ? Panel.Dark : S.Theme == GlassTheme.Adaptive ? Brightness(behind) < .5 : S.Theme == GlassTheme.Dark;
+            Hide.Hold(true); Panel.Show(name, content(), look, Display, x, y, up, width); PanelChanged();
+        }
+        protected virtual void PanelChanged() { }
+
+        public bool HeldBySettings { get; private set; }
+        public void HoldForSettings(bool on) { HeldBySettings = on; Hide.Hold(on); }
+
+        protected bool Gone => disposed; // late callbacks must not touch a removed pill
+        bool disposed;
+        public virtual void Dispose() { disposed = true; Hide.Stop(); Panel?.Dispose(); Window.Dispose(); }
+
+        protected static SolidColorBrush Ink(bool dark, double opacity = 1)
+        {
+            byte v = (byte)(dark ? 255 : 18);
+            var b = new SolidColorBrush(Color.FromArgb((byte)(255 * opacity), v, v, (byte)(dark ? 255 : 24))); b.Freeze(); return b;
+        }
+    }
+}
