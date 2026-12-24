@@ -8,7 +8,7 @@
 
 Live blur, light that bends at the edges, and motion that follows your pointer.
 
-[![Latest release](https://img.shields.io/github/v/release/Modi-Krish/PillDock?label=release&color=0067C0)](https://github.com/Modi-Krish/PillDock/releases/latest) ![Windows 11](https://img.shields.io/badge/Windows%2011-64--bit-0067C0) ![.NET 8](https://img.shields.io/badge/.NET-8-512BD4)
+[![Latest release](https://img.shields.io/github/v/release/Modi-Krish/PillDock?label=release&color=0067C0)](https://github.com/Modi-Krish/PillDock/releases/latest) ![Windows 11](https://img.shields.io/badge/Windows%2011-64--bit-0067C0) ![.NET 8](https://img.shields.io/badge/.NET-8-512BD4) [![MIT license](https://img.shields.io/badge/license-MIT-2DA44E)](LICENSE)
 
 ### [Download PillDock.exe](https://github.com/Modi-Krish/PillDock/releases/latest/download/PillDock.exe)
 
@@ -195,6 +195,10 @@ The glass is drawn by the Windows compositor through `Windows.UI.Composition`, n
 | `Dev` | A self-test that drives the running app |
 
 </details>
+
+## License
+
+[MIT](LICENSE). You're free to use, change and share PillDock, as long as you keep the copyright notice.
 
 <br>
 
