@@ -45,10 +45,12 @@ namespace PillDock
                     Note("Right-click an icon in the dock to pin, unpin or move it."); break;
                 case 1:
                     Card("Status pill"); Toggle("Show the status pill", "Notifications, Bluetooth, Wi-Fi, volume, battery, date and time.", nameof(Settings.StatusEnabled));
-                    Toggle("Hide automatically", "Slides away until you rest the pointer in the top-right corner.", nameof(Settings.StatusAutoHide));
-                    Card("Size and position"); Slide("Height", nameof(Settings.StatusHeight), 28, 60, "{0:0} px"); Slide("Space above", nameof(Settings.StatusTop), 0, 80, "{0:0} px"); Slide("Space to the right", nameof(Settings.StatusRight), 0, 400, "{0:0} px"); break;
+                    Toggle("Hide automatically", "Slides away until you rest the pointer on the top edge where it sits.", nameof(Settings.StatusAutoHide));
+                    Card("Size and position"); Slide("Height", nameof(Settings.StatusHeight), 28, 60, "{0:0} px"); Slide("Space above", nameof(Settings.StatusTop), 0, 80, "{0:0} px");
+                    Choice("Position", "In the middle of the top edge, or in its right corner.", settings.StatusPlace, v => { settings.StatusPlace = v; Nav_Changed(null, null); });
+                    if (settings.StatusPlace == PillPlace.Right) Slide("Space to the right", nameof(Settings.StatusRight), 0, 400, "{0:0} px"); break;
                 case 2:
-                    Card("Theme"); Themes();
+                    Card("Theme"); Choice("Glass", "Adaptive picks light or dark from what is behind each pill.", settings.Theme, v => settings.Theme = v);
                     Card("Material"); Slide("Transparency", nameof(Settings.Transparency), 0, 100, "{0:0}%"); Slide("Extra blur", nameof(Settings.Blur), 0, 100, "{0:0}%", "Added to the blur Windows always applies.");
                     Slide("Shadow", nameof(Settings.Shadow), 0, 100, "{0:0}%"); Toggle("Glass border", null, nameof(Settings.Border)); break;
                 case 3:
@@ -93,14 +95,14 @@ namespace PillDock
             var both = new StackPanel { Orientation = Orientation.Horizontal }; both.Children.Add(s); both.Children.Add(v); Row(title, hint, both); AutomationProperties.SetName(s, title);
         }
 
-        void Themes()
+        void Choice<T>(string title, string hint, T now, Action<T> pick) where T : struct, Enum
         {
             var bar = new StackPanel { Orientation = Orientation.Horizontal };
-            foreach (GlassTheme t in Enum.GetValues(typeof(GlassTheme)))
+            foreach (T t in Enum.GetValues(typeof(T)))
             {
-                var r = new RadioButton { Content = t.ToString(), GroupName = "theme", IsChecked = settings.Theme == t }; r.Checked += (s, e) => settings.Theme = t; bar.Children.Add(r);
+                var r = new RadioButton { Content = t.ToString(), GroupName = typeof(T).Name, IsChecked = t.Equals(now) }; r.Checked += (s, e) => pick(t); bar.Children.Add(r);
             }
-            Row("Glass", "Adaptive picks light or dark from what is behind each pill.", new Border { Background = (Brush)Resources["Line"], CornerRadius = new CornerRadius(10), Padding = new Thickness(3), Child = bar });
+            Row(title, hint, new Border { Background = (Brush)Resources["Line"], CornerRadius = new CornerRadius(10), Padding = new Thickness(3), Child = bar });
         }
 
         void StartWithWindows()

@@ -21,7 +21,7 @@ namespace PillDock.Overlays
         readonly GlassCapsule glass = new GlassCapsule(Corner);
         readonly ContainerVisual stage;
         readonly Window front; readonly Border body; readonly Grid frame = new Grid();
-        IntPtr before; RECT display; int x, y; bool up; double scale = 1; bool closing, active; Vector2 shown;
+        IntPtr before; RECT display; int x, y; bool up, middle; double scale = 1; bool closing, active; Vector2 shown;
 
         public string Showing { get; private set; }  // which panel is open, or null
         public bool IsOpen => Showing != null && !closing;
@@ -53,16 +53,16 @@ namespace PillDock.Overlays
             front.PreviewKeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Escape) { e.Handled = true; Close(true); } };
         }
 
-        // Opens below (x, y) with its right edge there, or above it and centred. Opening another panel swaps the content in place.
-        public void Show(string name, FrameworkElement content, GlassLook look, Display d, int atX, int atY, bool upwards, double wide)
+        // Opens below (x, y) or above it, centred there or with its right edge there. Opening another panel swaps the content in place.
+        public void Show(string name, FrameworkElement content, GlassLook look, Display d, int atX, int atY, bool upwards, bool centred, double wide)
         {
-            bool swap = Showing != null && !closing; Showing = name; closing = false; scale = d.Scale; display = d.Bounds; x = atX; y = atY; up = upwards; width = wide;
+            bool swap = Showing != null && !closing; Showing = name; closing = false; scale = d.Scale; display = d.Bounds; x = atX; y = atY; up = upwards; middle = centred; width = wide;
             Dark = look.Dark; Colours(Dark); body.Child = content; content.SizeChanged += (s, e) => { if (body.Child == content && front.IsVisible) Fit(look, 220); };
             Fit(look, swap ? 240 : 0);
             if (swap) { Fade(content, 0, 1, 200, 40); return; }
 
             if (Native.GetForegroundWindow() != Handle) before = Native.GetForegroundWindow();
-            back.Show(); glass.Refresh(); stage.CenterPoint = up ? new Vector3(back.Width / 2f, (float)(back.Height - Margin * scale), 0) : new Vector3((float)(back.Width - Margin * scale), (float)(Margin * scale), 0);
+            back.Show(); glass.Refresh(); stage.CenterPoint = new Vector3(middle ? back.Width / 2f : (float)(back.Width - Margin * scale), (float)(up ? back.Height - Margin * scale : Margin * scale), 0);
             stage.StopAnimation("Offset"); stage.Offset = new Vector3(0, (float)((up ? 14 : -10) * scale), 0); stage.Scale = new Vector3(.95f, .95f, 1); stage.Opacity = 0;
             Motion.Move(stage, Vector3.Zero, 360); Motion.Zoom(stage, 1, 360); Motion.Fade(stage, 1, 160);
             front.Opacity = 1; Fade(frame, 0, 1, 170, 50); front.Show(); front.Activate(); Native.SetForegroundWindow(Handle);
@@ -96,7 +96,7 @@ namespace PillDock.Overlays
             int w = (int)Math.Round(width * scale), h = (int)Math.Ceiling(body.DesiredSize.Height * dpi), m = (int)Math.Round(Margin * scale); var size = new Vector2(w, h);
             if (ms > 0 && size == shown) return;
             var old = shown; shown = size;
-            int left = up ? Math.Clamp(x - w / 2, display.Left + 8, Math.Max(display.Left + 8, display.Right - w - 8)) : x - w, top = up ? y - h : y; Area = new RECT(left, top, left + w, top + h);
+            int left = middle ? Math.Clamp(x - w / 2, display.Left + 8, Math.Max(display.Left + 8, display.Right - w - 8)) : x - w, top = up ? y - h : y; Area = new RECT(left, top, left + w, top + h);
             back.SetBounds(left - m, top - m, w + 2 * m, Math.Max(h, up ? 0 : (int)old.Y * (ms > 0 ? 1 : 0)) + 2 * m);
             glass.Visual.StopAnimation("Size"); glass.Visual.Offset = new Vector3(m, m, 0); glass.Visual.Size = size; glass.Apply(h, scale, look);
             if (ms > 0) { glass.Visual.Size = old; Motion.Stretch(glass.Visual, size, ms); }

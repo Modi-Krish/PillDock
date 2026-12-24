@@ -42,6 +42,7 @@ namespace PillDock.Overlays
         // The pill in window pixels, at rest.
         protected RECT Pill;
         protected RECT PillOnScreen => new RECT(Pill.Left + Window.X, Pill.Top + Window.Y, Pill.Right + Window.X, Pill.Bottom + Window.Y);
+        public RECT PillArea => PillOnScreen;
         public bool OnScreen => Window.Visible;
         public IntPtr Handle => Window.Handle; public int Left => Window.X; public int Top => Window.Y;
         public bool IsClickThrough => Window.ClickThrough;
@@ -176,14 +177,15 @@ namespace PillDock.Overlays
         {
             if (PanelOpen && Panel.Showing == name) { Panel.Close(true); return; }
             if (Panel == null) { Panel = new GlassPanel(); Panel.Closed += () => { if (disposed) return; Hide.Hold(HeldBySettings); Hide.Reconsider(); PanelChanged(); }; }
-            var p = PillOnScreen; bool up = Edge > 0; int x = up ? (p.Left + p.Right) / 2 : p.Right, y = up ? p.Top - (int)gap : p.Bottom + (int)gap, w = (int)Px(width), h = (int)Px(400);
-            var behind = up ? new RECT(x - w / 2, y - h, x + w / 2, y) : new RECT(x - w, y, x, y + h);
+            var p = PillOnScreen; bool up = Edge > 0; bool middle = PanelsCentred; int x = middle ? (p.Left + p.Right) / 2 : p.Right, y = up ? p.Top - (int)gap : p.Bottom + (int)gap, w = (int)Px(width), h = (int)Px(400);
+            int l = middle ? x - w / 2 : x - w; var behind = up ? new RECT(l, y - h, l + w, y) : new RECT(l, y, l + w, y + h);
             // More body than the pill, so small text stays easy to read whatever is behind it.
             var look = new GlassLook { Transparency = S.Transparency * .72, Blur = Math.Max(S.Blur, 40), Shadow = S.Shadow, Border = S.Border };
             look.Dark = PanelOpen ? Panel.Dark : S.Theme == GlassTheme.Adaptive ? Brightness(behind) < .5 : S.Theme == GlassTheme.Dark;
-            Hide.Hold(true); Panel.Show(name, content(), look, Display, x, y, up, width); PanelChanged();
+            Hide.Hold(true); Panel.Show(name, content(), look, Display, x, y, up, middle, width); PanelChanged();
         }
         protected virtual void PanelChanged() { }
+        protected virtual bool PanelsCentred => true; // under or over the middle of the pill, or in line with its right end
 
         public bool HeldBySettings { get; private set; }
         public void HoldForSettings(bool on) { HeldBySettings = on; Hide.Hold(on); }

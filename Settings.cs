@@ -12,6 +12,9 @@ namespace PillDock
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public enum GlassTheme { Adaptive, Light, Dark }
 
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public enum PillPlace { Centre, Right }
+
     public class Pin { public string Name { get; set; } public string Path { get; set; } public string Aumid { get; set; } }
 
     // User options, saved next to the exe. The settings window binds straight to this. Sizes are in DIPs.
@@ -33,6 +36,7 @@ namespace PillDock
         // Status pill
         public bool StatusEnabled { get => Get(true); set => Set(value); }
         public bool StatusAutoHide { get => Get(true); set => Set(value); }
+        public PillPlace StatusPlace { get => Get(PillPlace.Centre); set => Set(value); }
         public double StatusHeight { get => Get(38.0); set => Set(Math.Clamp(value, 28, 60)); }
         public double StatusTop { get => Get(10.0); set => Set(Math.Clamp(value, 0, 80)); }
         public double StatusRight { get => Get(12.0); set => Set(Math.Clamp(value, 0, 400)); }

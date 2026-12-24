@@ -11,7 +11,7 @@ using Windows.UI.Composition;
 
 namespace PillDock.Overlays
 {
-    // The top-right pill: notifications, Bluetooth, Wi-Fi, volume, battery, date and time.
+    // The pill at the top of the screen: notifications, Bluetooth, Wi-Fi, volume, battery, date and time.
     sealed class StatusOverlay : PillOverlay
     {
         static readonly FontFamily Symbols = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), Words = new FontFamily("Segoe UI Variable Text, Segoe UI");
@@ -25,6 +25,8 @@ namespace PillDock.Overlays
         float height;
 
         protected override int Edge => -1;
+        bool Centred => S.StatusPlace == PillPlace.Centre;
+        protected override bool PanelsCentred => Centred;
 
         public StatusOverlay(Settings s, Display d, MenuHost menus, SystemInfo info, Action openSettings) : base("PillDock status", s, d, menus)
         {
@@ -46,8 +48,8 @@ namespace PillDock.Overlays
 
         protected override void Layout()
         {
-            var b = Display.Bounds; int w = Math.Min(b.Width, (int)Px(620 + S.StatusRight)), h = (int)Px(S.StatusTop + S.StatusHeight + 64);
-            Window.SetBounds(b.Right - w, b.Top, w, h);
+            var b = Display.Bounds; int w = Math.Min(b.Width, (int)Px(620 + (Centred ? 0 : S.StatusRight))), h = (int)Px(S.StatusTop + S.StatusHeight + 64);
+            Window.SetBounds(Centred ? b.Left + (b.Width - w) / 2 : b.Right - w, b.Top, w, h);
             height = Px(S.StatusHeight); Pill.Top = (int)Px(S.StatusTop); Pill.Bottom = Pill.Top + (int)height;
         }
 
@@ -119,7 +121,7 @@ namespace PillDock.Overlays
             parts = found;
 
             int width = (int)Px(x + end); bool resized = Pill.Right - Pill.Left != width;
-            Pill.Right = Window.Width - (int)Px(S.StatusRight); Pill.Left = Pill.Right - width;
+            Pill.Left = Centred ? (Window.Width - width) / 2 : Window.Width - (int)Px(S.StatusRight) - width; Pill.Right = Pill.Left + width;
             var old = face.Brush; face.Brush = GlassEngine.Draw(width, (int)height, Scale, dc => dc.DrawDrawing(group)); old?.Dispose();
             face.Size = new Vector2(width, height); face.Offset = new Vector3(Pill.Left, Pill.Top, 0);
             var pos = new Vector3(Pill.Left, Pill.Top, 0); var box = new Vector2(width, height);
@@ -177,8 +179,10 @@ namespace PillDock.Overlays
 
         public override System.Collections.Generic.List<POINT> TestCenters() => parts.Select(r => new POINT { X = PillOnScreen.Left + (int)Px((r.from + r.to) / 2), Y = (PillOnScreen.Top + PillOnScreen.Bottom) / 2 }).ToList();
         protected override POINT MenuSpot() { var r = hot < 0 ? (0d, 0d, null) : parts[hot]; return new POINT { X = PillOnScreen.Left + (int)Px((r.Item1 + r.Item2) / 2), Y = PillOnScreen.Bottom - (int)Px(6) }; }
-        protected override RECT TriggerArea() { var b = Display.Bounds; return new RECT(Math.Max(b.Left, PillOnScreen.Left), b.Top - 1, b.Right + 1, b.Top + 2); }
-        protected override RECT KeepArea() => PillOnScreen.Grow((int)Px(24), (int)Px(S.StatusTop) + 2, (int)Px(S.StatusRight) + 2, (int)Px(22));
-        protected override void ConfigureHide() => Hide.Configure(S.StatusAutoHide, S.RevealDelay, S.HideDelay);
+        // In the middle only the very first row of pixels counts: browser tabs and title bars start right below it.
+        protected override RECT TriggerArea() { var b = Display.Bounds; var p = PillOnScreen; return Centred ? new RECT(p.Left, b.Top - 1, p.Right, b.Top + 1) : new RECT(Math.Max(b.Left, p.Left), b.Top - 1, b.Right + 1, b.Top + 2); }
+        protected override RECT KeepArea() => PillOnScreen.Grow((int)Px(24), (int)Px(S.StatusTop) + 2, (int)Px(Centred ? 24 : S.StatusRight) + 2, (int)Px(22));
+        // And it takes a slightly longer rest there, so reaching for a tab doesn't bring the pill up.
+        protected override void ConfigureHide() => Hide.Configure(S.StatusAutoHide, S.RevealDelay + (Centred ? 150 : 0), S.HideDelay);
     }
 }

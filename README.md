@@ -18,7 +18,7 @@ One file. Nothing else to install.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/start-dark.png">
-  <img src="docs/images/start-light.png" alt="PillDock on a desktop: the Start panel open above the dock, and the status pill at the top right">
+  <img src="docs/images/start-light.png" alt="PillDock on a desktop: the Start panel open above the dock, and the status pill at the top centre">
 </picture>
 
 </div>
@@ -37,7 +37,7 @@ It takes the place of the Windows taskbar and gives it back when you exit.
 
 ## Quick settings and notifications
 
-The status pill in the top-right corner shows notifications, Bluetooth, Wi-Fi, volume, battery, date and time. Click it to open a panel.
+The status pill at the top of the screen shows notifications, Bluetooth, Wi-Fi, volume, battery, date and time. Click it to open a panel right below.
 
 <table>
 <tr>
@@ -101,7 +101,7 @@ You need 64-bit Windows 11.
 | To do this | Do that |
 | --- | --- |
 | Show the dock | Rest the pointer on the bottom edge |
-| Show the status pill | Rest the pointer in the top-right corner |
+| Show the status pill | Rest the pointer on the very top edge, in the middle |
 | Pin, unpin, move or close an app | Right-click its icon in the dock |
 | Pin an app to Start or the dock | Right-click it in Start or Search |
 | Move through search results | Up and Down, then Enter |
@@ -116,7 +116,7 @@ You need 64-bit Windows 11.
 Changes show live while you make them.
 
 - **Glass:** light, dark or adaptive, with transparency, blur, shadow and border
-- **Dock and pill:** height, icon size, width and distance from the edge
+- **Dock and pill:** height, icon size, width and distance from the edge; the pill can also sit in the top-right corner
 - **Behaviour:** auto-hide for each pill, delays and animation speed
 - **Displays:** the main display or all of them
 

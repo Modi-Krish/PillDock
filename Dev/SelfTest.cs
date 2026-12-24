@@ -63,7 +63,7 @@ namespace PillDock.Dev
         static async Task Looks(App app, RECT low, RECT high, Action<int, int> to, int cx, int edge, int right)
         {
             var dock = app.Docks[0]; var status = app.Statuses[0];
-            to(right - 2, 0); await Task.Delay(900); Shot("status", high); to(cx, edge); await Task.Delay(1000);
+            to(SpotX(app), 0); await Task.Delay(900); Shot("status", high); to(cx, edge); await Task.Delay(1000);
             var c = dock.TestCenters(); to(c[4].X, c[4].Y); await Task.Delay(500); Shot("dock", low);
             Check("fits the display", c[0].X > 0 && c[c.Count - 1].X < right); Check("centred", Math.Abs((c[0].X + c[c.Count - 1].X) / 2 - cx) <= 2);
         }
@@ -161,7 +161,7 @@ namespace PillDock.Dev
             else
             {
                 Check("an open dock leaves when an app goes full screen", !app.Docks[0].Hide.Shown);
-                to(cx, cy); to(cx, edge); await Task.Delay(500); to(d.Bounds.Right - 2, d.Bounds.Top); await Task.Delay(500); Check("the edges stay quiet in full screen", !app.Docks[0].Hide.Shown && !app.Statuses[0].Hide.Shown);
+                to(cx, cy); to(cx, edge); await Task.Delay(500); to(SpotX(app), d.Bounds.Top); await Task.Delay(500); Check("the edges stay quiet in full screen", !app.Docks[0].Hide.Shown && !app.Statuses[0].Hide.Shown);
             }
             full.Close(); to(cx, cy); await Task.Delay(300);
 
@@ -194,7 +194,7 @@ namespace PillDock.Dev
                     if (i % 3 == 0)
                     {
                         var st = app.Statuses[0]; SystemInfo.Samples ??= new List<Notice> { new Notice { Id = 1, App = "Sample", Title = "Title", Body = "Body", Time = DateTimeOffset.Now } };
-                        to(Display.All().First(x => x.Primary).Bounds.Right - 2, 0); await Task.Delay(60); var c = st.TestCenters(); foreach (int part in new[] { 1, 0, 0 }) { to(c[part].X, c[part].Y); ClickAt(st, c[part], 0x201, 0x202); await Task.Delay(90); }
+                        to(SpotX(app), 0); await Task.Delay(60); var c = st.TestCenters(); foreach (int part in new[] { 1, 0, 0 }) { to(c[part].X, c[part].Y); ClickAt(st, c[part], 0x201, 0x202); await Task.Delay(90); }
                         to(cx, cy); await Task.Delay(120);
                     }
                 }
@@ -225,7 +225,7 @@ namespace PillDock.Dev
         static async Task Panels(App app, Display d, Action<int, int> to, int cx, int cy)
         {
             var b = d.Bounds; var status = app.Statuses[0]; var info = app.Info; const uint L = 0x201, LU = 0x202; double tone = double.TryParse(Environment.GetEnvironmentVariable("PILLDOCK_TEST_TONE"), out double q) ? q : 0;
-            var area = new RECT(b.Right - (int)(460 * d.Scale), b.Top, b.Right, Math.Min(b.Bottom, b.Top + (int)(720 * d.Scale))); var sheet = Sheet(area, d.Scale, tone);
+            int mid = SpotX(app); var area = new RECT(mid - (int)(250 * d.Scale), b.Top, Math.Min(b.Right, mid + (int)(250 * d.Scale)), Math.Min(b.Bottom, b.Top + (int)(720 * d.Scale))); var sheet = Sheet(area, d.Scale, tone);
             if (Environment.GetEnvironmentVariable("PILLDOCK_TEST_TOAST") != null)
             {
                 // Only the entry the test itself sent is looked at.
@@ -235,7 +235,7 @@ namespace PillDock.Dev
                 var left = await info.ReadNotices(); if (left.Count == 0 || left.Any(n => n.Title != "PillDock test")) report.AppendLine($"skip clear all: {left.Count} left, {left.Count(n => n.Title != "PillDock test")} not from this test");
                 else
                 {
-                    to(b.Right - 2, b.Top); await Task.Delay(900); var bell = status.TestCenters()[0]; to(bell.X, bell.Y); ClickAt(status, bell, L, LU); await Task.Delay(900); var real = (NoticePanel)status.Panel.Content; int seen = real.Count;
+                    to(SpotX(app), b.Top); await Task.Delay(900); var bell = status.TestCenters()[0]; to(bell.X, bell.Y); ClickAt(status, bell, L, LU); await Task.Delay(900); var real = (NoticePanel)status.Panel.Content; int seen = real.Count;
                     real.Clear.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); await Task.Delay(1200); Check($"Clear all removes {left.Count} real notifications from Windows", seen == left.Count && (await info.ReadNotices()).Count == 0 && real.Count == 0); status.Panel.Close(true); await Task.Delay(400);
                 }
             }
@@ -245,7 +245,7 @@ namespace PillDock.Dev
                 new Notice { Id = 2, App = "Calendar", Title = "Design review", Body = "Starts in 15 minutes in the large meeting room. Bring the printed drafts and the new samples so everybody can compare them side by side.", Time = DateTimeOffset.Now.AddMinutes(-12) },
                 new Notice { Id = 3, App = "Store", Title = "3 apps were updated", Time = DateTimeOffset.Now.AddDays(-1) },
             };
-            var front = Native.GetForegroundWindow(); to(b.Right - 2, b.Top); await Task.Delay(900); var c = status.TestCenters();
+            var front = Native.GetForegroundWindow(); to(SpotX(app), b.Top); await Task.Delay(900); var c = status.TestCenters();
             void Tap(int part) { to(c[part].X, c[part].Y); ClickAt(status, c[part], L, LU); }
             Tap(1); await Task.Delay(60); Shot("opening", area); await Task.Delay(700); var panel = status.Panel; Shot("quick", area);
             Check("clicking Wi-Fi, volume or battery opens the glass quick panel", panel?.IsOpen == true && panel.Showing == "quick"); Check("the panel has the keyboard", Native.GetForegroundWindow() == panel.Handle);
@@ -302,7 +302,7 @@ namespace PillDock.Dev
         static async Task PanelSoak(App app, Display d, Action<int, int> to, int cx, int cy)
         {
             var st = app.Statuses[0]; var me = System.Diagnostics.Process.GetCurrentProcess(); var none = new List<Notice> { new Notice { Id = 1, App = "Sample", Title = "Title", Body = "Body", Time = DateTimeOffset.Now } }; SystemInfo.Samples = none;
-            to(d.Bounds.Right - 2, d.Bounds.Top); await Task.Delay(700); var c = st.TestCenters();
+            to(SpotX(app), d.Bounds.Top); await Task.Delay(700); var c = st.TestCenters();
             for (int round = 0; round < 6; round++)
             {
                 for (int i = 0; i < 8; i++) foreach (int part in new[] { 1, 0, 0 }) { to(c[part].X, c[part].Y); ClickAt(st, c[part], 0x201, 0x202); await Task.Delay(part == 1 ? 90 : 130); }
@@ -430,11 +430,29 @@ namespace PillDock.Dev
         static async Task<bool> Until(Func<bool> done, int most = 4000) { for (int i = 0; i < most / 25 && !done(); i++) await Task.Delay(25); return done(); }
         static bool pattern;
 
+        // The middle of the status pill, where resting on the top edge must bring it up.
+        static int SpotX(App app) { var c = app.Statuses[0].TestCenters(); return (c[0].X + c[c.Count - 1].X) / 2; }
+
+        // Where the pill sits, what brings it up, and where its panels open, in both positions.
+        static async Task Place(App app, Display d, Action<int, int> to, int cx, int cy)
+        {
+            var b = d.Bounds; var s = app.Settings; PillOverlay St() => app.Statuses[0]; int flips = 0; double wait = s.RevealDelay + 150;
+            var sheet = Sheet(new RECT(b.Left, b.Top, b.Right, b.Top + (int)(700 * d.Scale)), d.Scale); St().Hide.Changed += x => flips++; await Task.Delay(500);
+            to(cx, b.Top); await Task.Delay((int)(wait * .6)); to(cx, b.Top + 14); await Task.Delay(700); Check("brushing the top edge on the way to a browser tab does nothing", flips == 0);
+            to(cx, b.Top + 1); await Task.Delay(700); Check("resting just below the edge does nothing", flips == 0);
+            to(b.Right - 2, b.Top); await Task.Delay(700); Check("the corner does nothing", flips == 0);
+            to(cx, b.Top); await Task.Delay((int)wait + 700); var p = St().PillArea; Check($"resting on the top edge opens it, centred ({p.Left - b.Left} left, {b.Right - p.Right} right)", St().OnScreen && Math.Abs(p.Left - b.Left - (b.Right - p.Right)) <= 1); Shot("centre", new RECT(b.Left, b.Top, b.Right, b.Top + (int)(120 * d.Scale)));
+            var c = St().TestCenters(); foreach (int part in new[] { 1, 0 }) { to(c[part].X, c[part].Y); ClickAt(St(), c[part], 0x201, 0x202); await Task.Delay(800); var a = St().Panel.Area; Check($"its {St().Panel.Showing} panel opens centred below it", St().Panel.IsOpen && Math.Abs((a.Left + a.Right) / 2 - (p.Left + p.Right) / 2) <= 1 && a.Top > p.Bottom); Shot("centre-" + part, new RECT(cx - (int)(330 * d.Scale), b.Top, cx + (int)(330 * d.Scale), b.Top + (int)(680 * d.Scale))); }
+            St().Panel.Close(true); await Task.Delay(400); to(cx, cy); await Task.Delay((int)s.HideDelay + 700); Check("it hides again", !St().OnScreen);
+            s.StatusPlace = PillPlace.Right; await Task.Delay(500); to(b.Right - 2, b.Top); await Task.Delay((int)s.RevealDelay + 700); p = St().PillArea; Check($"the corner position still works ({b.Right - p.Right} from the right)", St().OnScreen && b.Right - p.Right == (int)(s.StatusRight * d.Scale)); c = St().TestCenters(); to(c[1].X, c[1].Y); ClickAt(St(), c[1], 0x201, 0x202); await Task.Delay(700); Check("with its panel in line with the right end", St().Panel.Area.Right == p.Right); St().Panel.Close(true);
+            s.StatusPlace = PillPlace.Centre; await Task.Delay(500); p = St().PillArea; Check("and back to the centre", Math.Abs(p.Left - b.Left - (b.Right - p.Right)) <= 1); to(cx, cy); sheet.Close();
+        }
+
         static async Task Run(App app)
         {
             Directory.CreateDirectory(folder); File.Delete(Path.Combine(folder, "timeline.txt")); Mark("started"); app.Hub.SimulatedOnly = true;
             var d = Display.All().First(x => x.Primary); var b = d.Bounds; double tone = double.TryParse(Environment.GetEnvironmentVariable("PILLDOCK_TEST_TONE"), out double q) ? q : 0;
-            var low = new RECT(b.Left, b.Bottom - (int)(230 * d.Scale), b.Right, b.Bottom); var high = new RECT(b.Right - (int)(660 * d.Scale), b.Top, b.Right, b.Top + (int)(120 * d.Scale));
+            var low = new RECT(b.Left, b.Bottom - (int)(230 * d.Scale), b.Right, b.Bottom); int mid = SpotX(app); var high = new RECT(Math.Max(b.Left, Math.Min(mid - (int)(330 * d.Scale), b.Right - (int)(660 * d.Scale))), b.Top, Math.Min(b.Right, Math.Max(mid + (int)(330 * d.Scale), b.Left + (int)(660 * d.Scale))), b.Top + (int)(120 * d.Scale));
             pattern = Environment.GetEnvironmentVariable("PILLDOCK_TEST_MODE") == "extras"; // fine stripes, so anything unblurred stands out
             var sheets = new[] { Sheet(low, d.Scale, tone), Sheet(high, d.Scale, tone) };
             var dock = app.Docks[0]; var status = app.Statuses[0]; int dockFlips = 0, statusFlips = 0;
@@ -444,7 +462,7 @@ namespace PillDock.Dev
             Task Wait(double ms) => Task.Delay((int)ms);
 
             string mode = Environment.GetEnvironmentVariable("PILLDOCK_TEST_MODE");
-            if (mode == "looks" || mode == "clicks" || mode == "stress" || mode == "extras" || mode == "soak" || mode == "film" || mode == "panels" || mode == "panelsoak" || mode == "launcher" || mode == "launchsoak" || mode == "real" || mode == "taskbar") { await Wait(200); await Until(() => NativeTaskbar.Settled); To(cx, cy); await Wait(600); if (mode == "taskbar") await Taskbar(app, d); else if (mode == "real") await RealClicks(app, d, To, cx, cy); else if (mode == "launchsoak") await LaunchSoak(app, d, To, cx, cy); else if (mode == "launcher") await Launchers(app, d, To, cx, cy); else if (mode == "panelsoak") await PanelSoak(app, d, To, cx, cy); else if (mode == "panels") await Panels(app, d, To, cx, cy); else if (mode == "film") await Film(app, low, d, To, cx, cy, edge); else if (mode == "soak") await Soak(app, To, cx, cy, edge); else if (mode == "extras") await Extras(app, low, d, To, cx, cy, edge); else if (mode == "stress") await Stress(app, low, high, d); else if (mode == "looks") await Looks(app, low, high, To, cx, edge, b.Right); else await Clicks(app, low, To, cx, edge); foreach (var s in sheets) s.Close(); return; }
+            if (mode == "looks" || mode == "clicks" || mode == "stress" || mode == "extras" || mode == "soak" || mode == "film" || mode == "panels" || mode == "panelsoak" || mode == "launcher" || mode == "launchsoak" || mode == "real" || mode == "taskbar" || mode == "place") { await Wait(200); await Until(() => NativeTaskbar.Settled); To(cx, cy); await Wait(600); if (mode == "place") await Place(app, d, To, cx, cy); else if (mode == "taskbar") await Taskbar(app, d); else if (mode == "real") await RealClicks(app, d, To, cx, cy); else if (mode == "launchsoak") await LaunchSoak(app, d, To, cx, cy); else if (mode == "launcher") await Launchers(app, d, To, cx, cy); else if (mode == "panelsoak") await PanelSoak(app, d, To, cx, cy); else if (mode == "panels") await Panels(app, d, To, cx, cy); else if (mode == "film") await Film(app, low, d, To, cx, cy, edge); else if (mode == "soak") await Soak(app, To, cx, cy, edge); else if (mode == "extras") await Extras(app, low, d, To, cx, cy, edge); else if (mode == "stress") await Stress(app, low, high, d); else if (mode == "looks") await Looks(app, low, high, To, cx, edge, b.Right); else await Clicks(app, low, To, cx, edge); foreach (var s in sheets) s.Close(); return; }
             await Until(() => NativeTaskbar.Settled); To(cx, cy); await Wait(900);
             Check("both hidden at rest", !dock.Hide.Shown && !status.Hide.Shown && !dock.OnScreen && !status.OnScreen);
             To(cx, edge); await Wait(show * .4); To(cx, cy); await Wait(show + 150);
@@ -462,8 +480,8 @@ namespace PillDock.Dev
             await Wait(hide * .5); Check("waits for the delay before hiding", dock.Hide.Shown);
             await Wait(hide * .5 + 130); Shot("hiding", low); await Wait(500); Check("hides afterwards, window and all", !dock.Hide.Shown && !dock.OnScreen);
 
-            int top = b.Top; To(b.Right - 2, top); await Wait(show + 750);
-            Check("the top-right corner opens the status pill", status.Hide.Shown && status.OnScreen); Check("the dock stays out of it", !dock.Hide.Shown);
+            int top = b.Top; To(SpotX(app), top); await Wait(show + 900);
+            Check("resting on the top edge opens the status pill", status.Hide.Shown && status.OnScreen); Check("the dock stays out of it", !dock.Hide.Shown);
             Shot("status", high); var p = status.TestCenters(); To(p[1].X, p[1].Y); await Wait(400); Shot("status-hover", high);
             await Wait(hide + 200); Check("status pill stays open while hovering", status.Hide.Shown);
             To(cx, edge); await Wait(show + 100); Check("both can be open at once", dock.Hide.Shown && status.Hide.Shown);
