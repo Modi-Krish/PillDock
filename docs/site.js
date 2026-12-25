@@ -167,5 +167,5 @@
     if (playing || hills > 0 || near) { if (!playing && hills < .004) hills = 0; line(dt); const c = clock(pos); if ($('#now').textContent !== c) $('#now').textContent = c; }
     draw(now); requestAnimationFrame(beat);
   }
-  pick(0); tiles(); lay(); measure(); setTime(); requestAnimationFrame(n => { last = n; beat(n); }); requestAnimationFrame(() => setTimeout(() => body.classList.add('ready'), 60));
+  pick(0); tiles(); lay(); measure(); setTime(); requestAnimationFrame(n => { last = n; beat(n); }); setTimeout(() => body.classList.add('ready'), 80);
 })();
