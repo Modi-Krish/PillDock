@@ -148,7 +148,9 @@ namespace PillDock.Overlays
             bool now = Hide.Shown && Hit(p);
             if (now != over) { over = now; Window.ClickThrough = !now; if (!now) { Press(false); Hover(null); } }
             if (now) Hover(new POINT { X = p.X - Window.X, Y = p.Y - Window.Y });
+            Passing(p);
         }
+        protected virtual void Passing(POINT p) { } // every movement, wherever it is
 
         bool OnMessage(uint msg, IntPtr w, IntPtr l)
         {
@@ -182,7 +184,7 @@ namespace PillDock.Overlays
             // More body than the pill, so small text stays easy to read whatever is behind it.
             var look = new GlassLook { Transparency = S.Transparency * .72, Blur = Math.Max(S.Blur, 40), Shadow = S.Shadow, Border = S.Border };
             look.Dark = PanelOpen ? Panel.Dark : S.Theme == GlassTheme.Adaptive ? Brightness(behind) < .5 : S.Theme == GlassTheme.Dark;
-            Hide.Hold(true); Panel.Show(name, content(), look, Display, x, y, up, middle, width); PanelChanged();
+            Panel.Dark = look.Dark; Hide.Hold(true); Panel.Show(name, content(), look, Display, x, y, up, middle, width); PanelChanged();
         }
         protected virtual void PanelChanged() { }
         protected virtual bool PanelsCentred => true; // under or over the middle of the pill, or in line with its right end

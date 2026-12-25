@@ -16,8 +16,8 @@ namespace PillDock
         TaskbarStyler styler; MenuHost menus;
         internal SettingsWindow settingsWindow;
         System.Windows.Forms.NotifyIcon tray;
-        readonly DispatcherTimer save = Once(500), displays = Once(400), explorer = Once(1500), adapt = Once(250);
-        bool applyQueued, ending;
+        readonly DispatcherTimer save = Once(500), displays = Once(400), explorer = Once(1500), adapt = Once(250), idle = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
+        bool applyQueued, ending; internal WinKey Key { get; private set; }
 
         internal Settings Settings; internal MessageHub Hub; internal AppTracker Apps; internal SystemInfo Info;
         internal readonly List<DockOverlay> Docks = new List<DockOverlay>();
@@ -53,8 +53,9 @@ namespace PillDock
             displays.Tick += (s, a) => Rebuild();
             explorer.Tick += (s, a) => ApplyTaskbar();
             adapt.Tick += (s, a) => { foreach (var o in Pills) if (o.Hide.Shown) o.Adapt(); };
+            idle.Tick += (s, a) => Rested();
             save.Tick += (s, a) => Settings.Save();
-            Settings.PropertyChanged += (s, a) => { Again(save); if (a.PropertyName == nameof(Settings.Pins)) Docks.ForEach(d => d.PinsChanged()); else if (a.PropertyName != nameof(Settings.StartPins)) QueueApply(); };
+            Settings.PropertyChanged += (s, a) => { Again(save); if (a.PropertyName == nameof(Settings.Pins)) Docks.ForEach(d => d.PinsChanged()); else if (a.PropertyName != nameof(Settings.StartPins) && a.PropertyName != nameof(Settings.ShowPhone)) QueueApply(); };
 
             Watchdog.Launch(); Rebuild();
             if (firstRun) { Settings.Save(); if (!e.Args.Contains("--quiet")) ShowSettings(); }
@@ -76,9 +77,11 @@ namespace PillDock
             Motion.Speed = Settings.AnimationSpeed / 100;
             var all = Display.All(); var use = Settings.AllDisplays ? all : all.Where(d => d.Primary).ToList();
             Match(Docks, Settings.DockEnabled, d => new DockOverlay(Settings, d, menus, Apps, ShowSettings));
-            Match(Statuses, Settings.StatusEnabled, d => new StatusOverlay(Settings, d, menus, Info, ShowSettings));
+            Match(Statuses, Settings.StatusEnabled, d => new StatusOverlay(Settings, d, menus, Info, ShowSettings, () => ShowPlayer(d)));
             foreach (var o in Pills) o.HoldForSettings(settingsWindow?.Preview == true);
-            ApplyTaskbar();
+            // The key opens our Start only while there is a dock to open it from.
+            bool take = Settings.WindowsKey && Docks.Count > 0; if (take && Key == null) Key = new WinKey(() => Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(StartKey))); else if (!take && Key != null) { Key.Dispose(); Key = null; }
+            idle.IsEnabled = Settings.PlayerAfter != PlayerWait.Never; ApplyTaskbar();
 
             void Match<T>(List<T> have, bool enabled, Func<Display, T> make) where T : PillOverlay
             {
@@ -90,6 +93,28 @@ namespace PillDock
                     if (o == null) have.Add(make(d)); else o.Apply(d);
                 }
             }
+        }
+
+        // Opens or closes Start on the display the pointer is on.
+        void StartKey()
+        {
+            Native.GetCursorPos(out var p); var dock = Docks.FirstOrDefault(d => d.Display.Bounds.Contains(p)) ?? Docks.FirstOrDefault(); if (dock == null || ending) return;
+            Player?.Leave(); foreach (var s in Statuses) s.Panel?.Close(false); Native.MayComeForward(); dock.OpenStart();
+        }
+
+        // ---- the full-screen player
+
+        internal PlayerScreen Player { get; private set; }
+        internal void ShowPlayer(Display d)
+        {
+            if (Player != null || Info.Media.Current == null) return;
+            Player = new PlayerScreen(Info, d); Player.Closed += (s, a) => Player = null; Player.Show();
+        }
+        // Music is playing and nobody has touched the PC for a while. Films and full-screen apps are left alone.
+        void Rested()
+        {
+            var t = Info.Media.Current; if (Player != null || t?.Playing != true || t.Video || PlayerScreen.Idle < TimeSpan.FromMinutes(Settings.PlayerAfter == PlayerWait.TwoMinutes ? 2 : 5)) return;
+            var d = Display.All().FirstOrDefault(x => x.Primary); if (d != null && !Native.FullScreenOn(d)) ShowPlayer(d);
         }
 
         void ApplyTaskbar()
@@ -137,7 +162,7 @@ namespace PillDock
             // Settings is null in a second instance, which must not touch the first one's taskbar.
             if (Settings != null)
             {
-                Settings.Save(); foreach (var o in Pills.ToList()) o.Dispose();
+                Settings.Save(); Key?.Dispose(); idle.Stop(); Player?.Close(); foreach (var o in Pills.ToList()) o.Dispose();
                 RestoreTaskbar(); tray?.Dispose(); Hub.Dispose();
             }
             base.OnExit(e);

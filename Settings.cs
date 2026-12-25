@@ -15,6 +15,9 @@ namespace PillDock
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public enum PillPlace { Centre, Right }
 
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public enum PlayerWait { Never, TwoMinutes, FiveMinutes }
+
     public class Pin { public string Name { get; set; } public string Path { get; set; } public string Aumid { get; set; } }
 
     // User options, saved next to the exe. The settings window binds straight to this. Sizes are in DIPs.
@@ -31,12 +34,17 @@ namespace PillDock
         public double IconSize { get => Get(36.0); set => Set(Math.Clamp(value, 20, 72)); }
         public double DockMargin { get => Get(10.0); set => Set(Math.Clamp(value, 0, 60)); }
         public bool Magnify { get => Get(false); set => Set(value); }
+        public bool Previews { get => Get(true); set => Set(value); }
+        public bool WindowsKey { get => Get(true); set => Set(value); }
+        public bool ShowPhone { get => Get(true); set => Set(value); }
         public bool ShowSearch { get => Get(true); set => Set(value); }
 
         // Status pill
         public bool StatusEnabled { get => Get(true); set => Set(value); }
         public bool StatusAutoHide { get => Get(true); set => Set(value); }
         public PillPlace StatusPlace { get => Get(PillPlace.Centre); set => Set(value); }
+        public bool ShowMedia { get => Get(true); set => Set(value); }
+        public PlayerWait PlayerAfter { get => Get(PlayerWait.Never); set => Set(value); }
         public double StatusHeight { get => Get(38.0); set => Set(Math.Clamp(value, 28, 60)); }
         public double StatusTop { get => Get(10.0); set => Set(Math.Clamp(value, 0, 80)); }
         public double StatusRight { get => Get(12.0); set => Set(Math.Clamp(value, 0, 400)); }

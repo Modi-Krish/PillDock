@@ -30,10 +30,14 @@ namespace PillDock.Overlays
         readonly AppTracker apps; readonly Action openSettings;
         readonly SpriteVisual label;
         List<Tile> tiles = new List<Tile>();
-        Tile hot; bool pressed, reserved;
+        Tile hot; bool pressed;
         float icon, height, contentWidth, endRoom; double cursor = double.NaN, last;
         readonly CompositionPropertySet wave; readonly Stopwatch left = Stopwatch.StartNew();
-        CompositionBrush glow, dot, bar, alertBar;
+        CompositionBrush glow; readonly CompositionBrush[] dots = new CompositionBrush[4], bars = new CompositionBrush[4], alertBars = new CompositionBrush[4]; // by number of windows, 1 to 3
+        const double MarkWide = 48;
+        // The pictures of open windows: they come after a short rest on an icon, and wait a moment before they go.
+        WindowPeek peek; readonly System.Windows.Threading.DispatcherTimer rest = new System.Windows.Threading.DispatcherTimer(), away = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(260) }; Tile hushed; // no pictures again right after a click
+        internal WindowPeek Peek => peek;
 
         protected override int Edge => 1;
 
@@ -42,11 +46,41 @@ namespace PillDock.Overlays
             this.apps = apps; this.openSettings = openSettings;
             wave = C.CreatePropertySet(); foreach (var name in new[] { "Cursor", "Lag", "Amount", "Reach", "More", "Room", "Left", "Width" }) wave.InsertScalar(name, 0);
             label = C.CreateSpriteVisual(); label.Opacity = 0;
+            rest.Tick += (a, b) => { rest.Stop(); OpenPeek(); }; away.Tick += (a, b) => { away.Stop(); peek?.Close(); }; Hide.Changed += on => { if (!on) { rest.Stop(); peek?.Close(); } };
             apps.Changed += AppsChanged; Apply();
         }
-        public override void Dispose() { apps.Changed -= AppsChanged; if (reserved) NativeTaskbar.Unreserve(Window.Handle); base.Dispose(); }
+        public override void Dispose() { apps.Changed -= AppsChanged; rest.Stop(); away.Stop(); peek?.Dispose(); base.Dispose(); }
 
-        void AppsChanged() { Arrange(Hide.Shown ? 320 : 0); }
+        void AppsChanged()
+        {
+            Arrange(Hide.Shown ? 320 : 0); if (peek?.IsOpen != true) return;
+            var a = apps.Apps.FirstOrDefault(x => x.Key == peek.Key); if (a == null) peek.Close(); else peek.Update(a);
+        }
+
+        // ---- pictures of open windows
+
+        void WantPeek()
+        {
+            rest.Stop(); if (hushed != hot) hushed = null;
+            if (hot?.App == null || !S.Previews || PanelOpen || hushed != null) return;
+            if (peek?.IsOpen == true && peek.Key == hot.App.Key) return;
+            rest.Interval = TimeSpan.FromMilliseconds(peek?.IsOpen == true ? 110 : 330); rest.Start(); // quicker from one app to the next, but not while just crossing over
+        }
+        void OpenPeek()
+        {
+            if (hot?.App == null || !Hide.Shown || PanelOpen) return; apps.Refresh(); if (hot?.App == null) return;
+            if (peek == null) { peek = new WindowPeek(); peek.Closed += () => { if (!Gone) ShowLabel(); }; } away.Stop();
+            var look = new GlassLook { Transparency = S.Transparency * .72, Blur = Math.Max(S.Blur, 40), Shadow = S.Shadow, Border = S.Border, Dark = Look.Dark };
+            peek.Show(hot.App, PillOnScreen.Left + (int)hot.Center, PillOnScreen.Top - (int)Above(10), Display, look); ShowLabel();
+        }
+        // Clear of icons that grow out of the dock.
+        float Above(double gap) => Math.Max(Px(gap), S.Magnify ? (float)(icon * Zoomed + (height - icon) / 2 - height) + Px(6) : 0);
+        protected override void Passing(POINT p)
+        {
+            if (peek?.IsOpen != true) return;
+            bool inside = peek.PointerMoved(p); var a = peek.Area; var path = new RECT(a.Left, a.Top - (int)Px(6), a.Right, PillOnScreen.Top + (int)Px(4)); // the way up from the icon
+            if (inside || path.Contains(p) || hot?.App != null && hot.App.Key == peek.Key) away.Stop(); else if (!away.IsEnabled) away.Start();
+        }
 
         // ---- layout
 
@@ -57,7 +91,7 @@ namespace PillDock.Overlays
             var b = Display.Bounds; Window.SetBounds(b.Left, b.Bottom - h, b.Width, h);
             height = Px(S.DockHeight); Pill.Top = room; Pill.Bottom = room + (int)height;
             foreach (var t in tiles) Remove(t, false);
-            tiles.Clear(); hot = null; pressed = false; cursor = double.NaN; Motion.To(wave, "Amount", 0, 0); label.StopAnimation("Offset"); Motion.Fade(label, 0, 1); label.Parent?.Children.Remove(label);
+            tiles.Clear(); hot = null; hushed = null; rest?.Stop(); peek?.Close(); pressed = false; cursor = double.NaN; Motion.To(wave, "Amount", 0, 0); label.StopAnimation("Offset"); Motion.Fade(label, 0, 1); label.Parent?.Children.Remove(label);
         }
 
         protected override void Repaint()
@@ -71,23 +105,23 @@ namespace PillDock.Overlays
         void DrawMarks()
         {
             var accent = new global::Windows.UI.ViewManagement.UISettings().GetColorValue(Look.Dark ? global::Windows.UI.ViewManagement.UIColorType.AccentLight2 : global::Windows.UI.ViewManagement.UIColorType.Accent);
-            dot = Mark(4, Look.Dark ? Color.FromArgb(215, 255, 255, 255) : Color.FromArgb(170, 20, 22, 28), 0);
-            bar = Mark(16, Color.FromRgb(accent.R, accent.G, accent.B), .9);
-            alertBar = Mark(16, Color.FromRgb(255, 149, 0), 1);
+            // One dot for each open window, three at most. The app in front has a bar, and dots beside it for its other windows.
+            var plain = Look.Dark ? Color.FromArgb(215, 255, 255, 255) : Color.FromArgb(170, 20, 22, 28);
+            for (int n = 1; n <= 3; n++) { dots[n] = Mark(4, plain, 0, n - 1, plain); bars[n] = Mark(16, Color.FromRgb(accent.R, accent.G, accent.B), .9, n - 1, plain); alertBars[n] = Mark(16, Color.FromRgb(255, 149, 0), 1, n - 1, plain); }
 
-            // A tiny capsule, with an optional halo; drawn on a 32 x 16 DIP canvas.
-            CompositionBrush Mark(double w, Color color, double halo) => GlassEngine.Upload(Halo(w, color, halo), (int)Px(32), (int)Px(16), Scale);
-            static System.Windows.Media.Visual Halo(double w, Color color, double halo)
+            // A tiny capsule, with an optional halo, and up to two dots after it.
+            CompositionBrush Mark(double w, Color color, double halo, int more, Color other) => GlassEngine.Upload(Halo(w, color, halo, more, other), (int)Px(MarkWide), (int)Px(16), Scale);
+            static System.Windows.Media.Visual Halo(double w, Color color, double halo, int more, Color other)
             {
                 var root = new System.Windows.Media.ContainerVisual(); var fill = new SolidColorBrush(color);
-                var shape = new Rect(16 - w / 2, 6, w, 4);
+                double all = w + more * 7, at = (MarkWide - all) / 2; var shape = new Rect(at, 6, w, 4);
                 if (halo > 0)
                 {
                     var g = new DrawingVisual { Opacity = halo, Effect = new System.Windows.Media.Effects.BlurEffect { Radius = 7 } };
                     using (var dc = g.RenderOpen()) dc.DrawRoundedRectangle(fill, null, shape, 2, 2);
                     root.Children.Add(g);
                 }
-                var core = new DrawingVisual(); using (var dc = core.RenderOpen()) dc.DrawRoundedRectangle(fill, null, shape, 2, 2);
+                var core = new DrawingVisual(); using (var dc = core.RenderOpen()) { dc.DrawRoundedRectangle(fill, null, shape, 2, 2); for (int i = 0; i < more; i++) dc.DrawEllipse(new SolidColorBrush(other), null, new Point(at + w + 5 + i * 7, 8), 2, 2); }
                 root.Children.Add(core); return root;
             }
         }
@@ -193,9 +227,9 @@ namespace PillDock.Overlays
 
             // Indicators sit midway between the icon and the lower rim.
             float my = Pill.Top + height - (height - icon) / 4 - Px(8);
-            foreach (var m in new[] { t.Dot, t.Bar }) { m.Size = new Vector2(Px(32), Px(16)); m.Offset = new Vector3(-Px(16), (float)Math.Round(my), 0); m.CenterPoint = new Vector3(Px(16), Px(8), 0); }
+            foreach (var m in new[] { t.Dot, t.Bar }) { m.Size = new Vector2(Px(MarkWide), Px(16)); m.Offset = new Vector3(-(float)Math.Round(Px(MarkWide) / 2), (float)Math.Round(my), 0); m.CenterPoint = new Vector3(Px(MarkWide) / 2, Px(8), 0); }
             int mark = t.App == null ? 0 : t.App.Attention ? 3 : t.App.Active ? 2 : 1;
-            t.Dot.Brush = dot; t.Bar.Brush = mark == 3 ? alertBar : bar;
+            int count = Math.Clamp(t.App?.Windows.Count ?? 1, 1, 3); t.Dot.Brush = dots[count]; t.Bar.Brush = (mark == 3 ? alertBars : bars)[count];
             if (mark != t.Mark)
             {
                 t.Mark = mark; Motion.Fade(t.Dot, mark == 1 ? 1 : 0, 200);
@@ -308,7 +342,7 @@ namespace PillDock.Overlays
             var before = hot; hot = next; pressed = false;
             if (before != null) { Motion.Fade(before.Glow, 0, 240); Resize(before, 260); }
             if (hot != null) { Motion.Fade(hot.Glow, Dark ? .30f : .75f, 160); Resize(hot, 220); }
-            ShowLabel();
+            ShowLabel(); WantPeek();
         }
 
         // The wave sits exactly under the pointer; anything slower feels like dragging it along.
@@ -325,7 +359,7 @@ namespace PillDock.Overlays
 
         void ShowLabel()
         {
-            if (hot?.Name == null || PanelOpen) { Motion.Fade(label, 0, 120); return; } // the name would cover an open panel
+            if (hot?.Name == null || PanelOpen || peek?.IsOpen == true) { Motion.Fade(label, 0, 120); return; } // the name would cover an open panel
             var text = Text(hot.Name, 12.5, Ink(Dark)); text.MaxTextWidth = 260; text.MaxLineCount = 1; text.Trimming = TextTrimming.CharacterEllipsis;
             const double edge = 8; double w = Math.Ceiling(text.WidthIncludingTrailingWhitespace) + 24, h = 28;
             labelSize = new Vector2(Px(w + 2 * edge), Px(h + 2 * edge));
@@ -349,7 +383,7 @@ namespace PillDock.Overlays
 
         protected override void Click(int button)
         {
-            if (hot == null) return;
+            if (hot == null) return; rest.Stop(); hushed = hot; peek?.Close();
             if (hot.Kind == Kind.Start) { Launcher("start"); return; }
             if (hot.Kind == Kind.Search) { Launcher("search"); return; }
             Panel?.Close(false);
@@ -357,12 +391,16 @@ namespace PillDock.Overlays
             else Launch(hot);
         }
 
+        public void OpenStart() => Launcher("start");
+
         // Start and Search rise from the dock, clear of magnified icons.
         void Launcher(string name)
         {
             float gap = Math.Max(Px(12), S.Magnify ? (float)(icon * Zoomed + (height - icon) / 2 - height) + Px(8) : 0);
             double room = (PillOnScreen.Top - gap - Display.Bounds.Top) / Scale - 16;
-            TogglePanel(name, () => new LauncherPanel(S, name == "search", Math.Min(680, room), () => Panel.Dark, () => Panel.Close(false)), LauncherPanel.Wide, gap);
+            // The phone stands beside Start where the display is wide enough for both.
+            var phone = name == "start" && Display.Bounds.Width / Scale > LauncherPanel.Wide + PhoneSide.Wide + 40 ? LinkedPhone.Read() : null;
+            TogglePanel(name, () => new LauncherPanel(S, name == "search", Math.Min(680, room), () => Panel.Dark, () => Panel.Close(false), phone, w => Panel.Widen(w)), LauncherPanel.Wide + (phone != null && S.ShowPhone ? PhoneSide.Wide : 0), gap);
         }
         protected override void PanelChanged() => ShowLabel();
 
@@ -375,7 +413,7 @@ namespace PillDock.Overlays
 
         protected override ContextMenu Menu()
         {
-            var m = new ContextMenu(); var t = hot;
+            var m = new ContextMenu(); var t = hot; rest.Stop(); hushed = hot; peek?.Close();
             if (t?.Kind == Kind.App)
             {
                 if (t.App != null)
@@ -408,6 +446,8 @@ namespace PillDock.Overlays
 
         public override List<POINT> TestCenters() => tiles.Where(t => t.Kind != Kind.Divider).Select(t => new POINT { X = PillOnScreen.Left + (int)t.Center, Y = (PillOnScreen.Top + PillOnScreen.Bottom) / 2 }).ToList();
 
+        internal POINT TestSpot(string app) => new POINT { X = PillOnScreen.Left + (int)(tiles.FirstOrDefault(t => t.App?.Key == app)?.Center ?? 0), Y = (PillOnScreen.Top + PillOnScreen.Bottom) / 2 };
+
         // ---- auto-hide areas
 
         protected override RECT TriggerArea()
@@ -418,7 +458,8 @@ namespace PillDock.Overlays
         protected override RECT KeepArea()
         {
             int side = (int)Px(24) + (S.Magnify ? (int)(icon * 1.2) : 0), up = (int)Px(20) + (S.Magnify ? (int)(icon * (Zoomed - 1)) : 0);
-            var p = PillOnScreen; return new RECT(p.Left - side, p.Top - up, p.Right + side, Display.Bounds.Bottom + 1);
+            var p = PillOnScreen; var r = new RECT(p.Left - side, p.Top - up, p.Right + side, Display.Bounds.Bottom + 1);
+            if (peek?.IsOpen == true) { var a = peek.Area.Grow((int)Px(12), (int)Px(12), (int)Px(12), 0); r = new RECT(Math.Min(r.Left, a.Left), Math.Min(r.Top, a.Top), Math.Max(r.Right, a.Right), r.Bottom); } return r;
         }
         protected override bool Hit(POINT p)
         {
@@ -427,12 +468,8 @@ namespace PillDock.Overlays
             if (S.Magnify && !double.IsNaN(cursor)) r = r.Grow((int)endRoom, (int)Math.Max(0, icon * Zoomed + (height - icon) / 2 - height), (int)endRoom, 0);
             r.Bottom = Display.Bounds.Bottom + 1; return r.Contains(p);
         }
-        protected override void ConfigureHide()
-        {
-            Hide.Configure(S.DockAutoHide, S.RevealDelay, S.HideDelay);
-            if (reserved) { NativeTaskbar.Unreserve(Window.Handle); reserved = false; }
-            if (!S.DockAutoHide) { var b = Display.Bounds; NativeTaskbar.Reserve(Window.Handle, new RECT(b.Left, b.Bottom - (int)(height + 2 * Px(S.DockMargin)), b.Right, b.Bottom)); reserved = true; }
-        }
+        // A dock that stays on screen floats over the windows below it; they keep their full size.
+        protected override void ConfigureHide() => Hide.Configure(S.DockAutoHide, S.RevealDelay, S.HideDelay);
         protected override void BeforeReveal() => apps.Refresh();
     }
 }

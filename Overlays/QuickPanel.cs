@@ -5,8 +5,10 @@ using System.Windows.Controls;
 namespace PillDock.Overlays
 {
     // Wireless, captions, brightness, volume and battery. Shows what Windows reports and changes it directly.
-    sealed class QuickPanel : StackPanel
+    // Wi-Fi, Bluetooth and the sound output each have a page of their own, which takes the place of the first one.
+    sealed class QuickPanel : StackPanel // a stack may grow past the window, which is how the panel learns its new height
     {
+        readonly StackPanel home = new StackPanel(); public PanelPage Page { get; private set; } public PanelTile Wifi => wifi; public Button Speakers { get; private set; }
         readonly SystemInfo info; readonly PanelTile wifi, bluetooth, airplane, saver, captions, access;
         readonly PanelSlider brightness = new PanelSlider("Brightness"), volume = new PanelSlider("Volume");
         readonly Button mute; readonly TextBlock battery; readonly Latest dim = new Latest(v => Brightness.Write(v));
@@ -16,31 +18,41 @@ namespace PillDock.Overlays
         // For the self-test.
         public PanelTile Bluetooth => bluetooth; public PanelTile Captions => captions; public PanelSlider Dimmer => brightness; public PanelSlider Loudness => volume; public Button Mute => mute;
 
-        public QuickPanel(SystemInfo info)
+        public void Go(string where)
+        {
+            PanelPage next = where switch { "wifi" => new WifiPage(info, () => Go("home")), "bluetooth" => new BluetoothPage(info, () => Go("home")), "sound" => new SoundPage(info, () => Go("home")), _ => null };
+            bool first = Children.Count == 0, back = next == null; Children.Clear(); Page = next; var e = (FrameworkElement)next ?? home; Children.Add(e); if (first) return;
+            // Pages come in from the right, and leave the way they came.
+            var slide = new System.Windows.Media.TranslateTransform(); e.RenderTransform = slide; var ease = new System.Windows.Media.Animation.CubicEase(); var time = TimeSpan.FromMilliseconds(220 / Glass.Motion.Speed);
+            slide.BeginAnimation(System.Windows.Media.TranslateTransform.XProperty, new System.Windows.Media.Animation.DoubleAnimation(back ? -36 : 36, 0, time) { EasingFunction = ease }); e.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, time));
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(() => { if (Page != null) Page.Back.Focus(); else wifi.Main.Focus(); })); if (back) Update();
+        }
+
+        public QuickPanel(SystemInfo info, string start = "quick")
         {
             this.info = info; Margin = new Thickness(14);
-            wifi = new PanelTile("\uE701", "Wi-Fi", () => Switch(wifi, info.WifiOn, info.SetWifi, "ms-settings:network-wifi"), () => Parts.Open("ms-settings:network-wifi"));
-            bluetooth = new PanelTile("\uE702", "Bluetooth", () => Switch(bluetooth, info.BluetoothOn, info.SetBluetooth, "ms-settings:bluetooth"), () => Parts.Open("ms-settings:bluetooth"));
+            wifi = new PanelTile("\uE701", "Wi-Fi", () => Switch(wifi, info.WifiOn, info.SetWifi, "ms-settings:network-wifi"), () => Go("wifi"));
+            bluetooth = new PanelTile("\uE702", "Bluetooth", () => Switch(bluetooth, info.BluetoothOn, info.SetBluetooth, "ms-settings:bluetooth"), () => Go("bluetooth"));
             airplane = new PanelTile("\uE709", "Airplane mode", () => Parts.Open("ms-settings:network-airplanemode"), null, false);
             saver = new PanelTile("\uEA95", "Energy saver", () => Parts.Open("ms-settings:batterysaver"), null, false);
             captions = new PanelTile("\uE7F0", "Live captions", () => { LiveCaptions.Toggle(); checks = 12; settle.Start(); }); // it takes a few seconds to come and go
             access = new PanelTile("\uE776", "Accessibility", () => Parts.Open("ms-settings:easeofaccess"), null, false);
             var tiles = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
             foreach (var t in new[] { wifi, bluetooth, airplane, saver, captions, access }) tiles.Children.Add(t);
-            Children.Add(tiles);
+            home.Children.Add(tiles);
 
             var sliders = new Border { CornerRadius = new CornerRadius(22), Margin = new Thickness(4, 8, 4, 4), Padding = new Thickness(6) }.Colour(Border.BackgroundProperty, "Tile"); var rows = new StackPanel(); sliders.Child = rows;
             mute = Parts.Button("Round", "\uE767", "Mute", () => info.SetMuted(!info.Muted));
             if (Brightness.Read() is int now) { brightness.Report(now); brightness.Moved += dim.Set; rows.Children.Add(Row(new Border { Width = 34, Height = 34, Child = Parts.Symbol("\uE706", 16) }, brightness, new Border { Width = 34 })); }
-            volume.Moved += info.SetVolume; rows.Children.Add(Row(mute, volume, Parts.Button("Round", "\uE9E9", "Sound settings", () => Parts.Open("ms-settings:sound"))));
-            Children.Add(sliders);
+            volume.Moved += info.SetVolume; Speakers = Parts.Button("Round", "\uE76C", "Choose the sound output", () => Go("sound")); Speakers.FontSize = 11; Speakers.ToolTip = "Choose the sound output"; rows.Children.Add(Row(mute, volume, Speakers));
+            home.Children.Add(sliders);
 
             battery = Parts.Text("", 12.5, false, "Quiet"); var foot = new DockPanel { Margin = new Thickness(12, 6, 4, 0) };
-            var gear = Parts.Button("Round", "\uE713", "Windows settings", () => Parts.Open("ms-settings:")); DockPanel.SetDock(gear, Dock.Right); foot.Children.Add(gear); foot.Children.Add(battery); Children.Add(foot);
+            var gear = Parts.Button("Round", "\uE713", "Windows settings", () => Parts.Open("ms-settings:")); DockPanel.SetDock(gear, Dock.Right); foot.Children.Add(gear); foot.Children.Add(battery); home.Children.Add(foot);
 
             settle.Tick += (s, e) => { if (--checks <= 0) settle.Stop(); Update(); };
             info.Changed += Update; Unloaded += (s, e) => { info.Changed -= Update; settle.Stop(); };
-            Update();
+            Update(); Go(start);
         }
 
         static DockPanel Row(FrameworkElement left, Slider s, FrameworkElement right)
@@ -63,7 +75,7 @@ namespace PillDock.Overlays
             bool flying = Airplane.On; airplane.Show(flying, flying ? "On" : "Off"); saver.Show(info.EnergySaver, info.EnergySaver ? "On" : "Off");
             bool cc = LiveCaptions.Running; captions.Show(cc, cc ? "On" : "Off"); access.Show(false, "Open settings");
             volume.IsEnabled = mute.IsEnabled = info.Volume != null; volume.Report(info.Volume ?? 0);
-            bool silent = info.Muted || info.Volume is null or 0; mute.Content = silent ? "\uE74F" : info.Volume < 34 ? "\uE993" : info.Volume < 67 ? "\uE994" : "\uE995"; System.Windows.Automation.AutomationProperties.SetName(mute, info.Muted ? "Unmute" : "Mute");
+            mute.Content = Parts.Speaker(info); System.Windows.Automation.AutomationProperties.SetName(mute, info.Muted ? "Unmute" : "Mute");
             battery.Text = !info.HasBattery ? "On mains power" : $"Battery {info.BatteryPercent}%" + (info.Charging ? info.BatteryPercent >= 100 ? ", fully charged" : ", charging" : info.MinutesLeft is int m ? $", about {(m >= 60 ? m / 60 + " h " : "")}{m % 60} min left" : "");
         }
     }

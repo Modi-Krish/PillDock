@@ -9,21 +9,32 @@ using System.Windows.Media;
 
 namespace PillDock.Overlays
 {
-    // Notifications waiting in Windows, and a month to look at below them.
+    // What is playing, notifications waiting in Windows, and a month to look at below them.
     sealed class NoticePanel : StackPanel
     {
         readonly SystemInfo info; readonly StackPanel list = new StackPanel(); readonly Button clear; readonly Border calendar = new Border { CornerRadius = new CornerRadius(22), Margin = new Thickness(4, 10, 4, 2), Padding = new Thickness(12, 8, 12, 10) };
         DateTime month = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1); string shown;
         public int Count { get; private set; } public Button Clear => clear;
-        public Button FirstDismiss { get; private set; }
+        public Button FirstDismiss { get; private set; } public MediaStack Media { get; }
 
-        public NoticePanel(SystemInfo info)
+        public NoticePanel(SystemInfo info, Action expand, double room, bool dates = false)
         {
             this.info = info; Margin = new Thickness(14);
+            if (expand != null) { Media = new MediaStack(info, expand, false) { Margin = new Thickness(0, 0, 0, 10) }; Children.Add(new Border { Child = Media }); }
             var head = new DockPanel { Margin = new Thickness(10, 2, 4, 8), Height = 32 }; clear = Parts.Button("Text", "Clear all", "Clear all notifications", async () => { try { await info.DismissAll(); } catch (Exception ex) { Log.Error("notifications", ex); } Read(); }); clear.VerticalAlignment = VerticalAlignment.Center;
             DockPanel.SetDock(clear, Dock.Right); head.Children.Add(clear); head.Children.Add(Parts.Text("Notifications", 15, true)); Children.Add(head);
-            Children.Add(new ScrollViewer { Content = list, MaxHeight = 300, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
-            Children.Add(calendar.Colour(Border.BackgroundProperty, "Tile")); DrawMonth(); Fill(new List<Notice>());
+            var scroll = new ScrollViewer { Content = list, MaxHeight = 300, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false }; Children.Add(scroll);
+            Children.Add(calendar.Colour(Border.BackgroundProperty, "Tile")); if (Notes.On(DateTime.Today).Count > 0) picked = DateTime.Today; DrawMonth(); ShowDay(false); Fill(new List<Notice>());
+            // On a small screen the list gives way first. After that it depends on what the panel was opened for: the calendar goes, or the music card.
+            double card = 0;
+            void Share()
+            {
+                var holder = (Border)Media?.Parent; if (Media?.ActualHeight > 0) card = Media.ActualHeight + 10; if (Media?.Visibility != Visibility.Visible) card = 0;
+                double left = room - 28 - 24 - 42, month = 312 + (day.Visibility == Visibility.Visible ? day.ActualHeight : 0); bool both = left - card - month >= 90, keep = dates || picked != null;
+                if (holder != null) holder.Visibility = both || !keep ? Visibility.Visible : Visibility.Collapsed; calendar.Visibility = both || keep ? Visibility.Visible : Visibility.Collapsed;
+                scroll.MaxHeight = Math.Clamp(left - (both || !keep ? card : 0) - (both || keep ? month : 0), 70, 300);
+            }
+            SizeChanged += (s, e) => Share(); day.SizeChanged += (s, e) => Share(); if (Media != null) Media.SizeChanged += (s, e) => Share(); Share();
             // The count changes whenever Windows adds or removes one, on builds that report it; opening always reads afresh.
             var look = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) }; look.Tick += (s, e) => Read(); look.Start(); // only while this panel is open
             info.Changed += CountChanged; Unloaded += (s, e) => { info.Changed -= CountChanged; look.Stop(); }; Read();
@@ -69,23 +80,66 @@ namespace PillDock.Overlays
             return d.TotalMinutes < 1 ? "now" : d.TotalHours < 1 ? $"{(int)d.TotalMinutes} min" : t.LocalDateTime.Date == DateTime.Today ? t.LocalDateTime.ToString("t", c) : t.LocalDateTime.Date == DateTime.Today.AddDays(-1) ? "Yesterday" : t.LocalDateTime.ToString("d MMM", c);
         }
 
+        // ---- the calendar, and the notes of the day that is picked
+
+        readonly StackPanel day = new StackPanel { Visibility = Visibility.Collapsed }; DateTime? picked; int editing = -1;
+        // For the self-test.
+        public Dictionary<DateTime, Button> Days { get; } = new Dictionary<DateTime, Button>(); public DateTime? Picked => picked; public TextBox Field { get; private set; } public Button Put { get; private set; } public List<(Button edit, Button remove)> Written { get; } = new List<(Button, Button)>();
+
         void DrawMonth()
         {
-            var c = CultureInfo.CurrentCulture; var page = new StackPanel(); calendar.Child = page;
+            var c = CultureInfo.CurrentCulture; (day.Parent as Panel)?.Children.Remove(day); var page = new StackPanel(); calendar.Child = page; Days.Clear();
             var head = new DockPanel { Margin = new Thickness(6, 0, 0, 4) };
             void Turn(string glyph, string name, int by) { var b = Parts.Button("Round", glyph, name, () => { month = month.AddMonths(by); DrawMonth(); }); b.FontSize = 11; b.Width = b.Height = 30; DockPanel.SetDock(b, Dock.Right); head.Children.Add(b); }
-            Turn("\uE76C", "Next month", 1); Turn("\uE76B", "Previous month", -1); head.Children.Add(Parts.Text(month.ToString("MMMM yyyy", c), 13.5, true)); page.Children.Add(head);
+            Turn("\uE76C", "Next month", 1); Turn("\uE76B", "Previous month", -1);
+            if (month.Year != DateTime.Today.Year || month.Month != DateTime.Today.Month) { var now = Parts.Button("Text", "Today", "Back to today", () => { month = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1); DrawMonth(); }); now.Padding = new Thickness(11, 3, 11, 4); now.FontSize = 11.5; now.VerticalAlignment = VerticalAlignment.Center; now.Margin = new Thickness(0, 0, 4, 0); DockPanel.SetDock(now, Dock.Right); head.Children.Add(now); }
+            head.Children.Add(Parts.Text(month.ToString("MMMM yyyy", c), 13.5, true)); page.Children.Add(head);
             var days = new UniformGrid { Columns = 7 }; int first = (int)c.DateTimeFormat.FirstDayOfWeek, lead = ((int)month.DayOfWeek - first + 7) % 7;
-            for (int i = 0; i < 7; i++) days.Children.Add(Cell(c.DateTimeFormat.ShortestDayNames[(first + i) % 7], "Quiet", 11));
-            for (int i = 0; i < 42; i++)
+            for (int i = 0; i < 7; i++) { var t = Parts.Text(c.DateTimeFormat.ShortestDayNames[(first + i) % 7], 11, false, "Quiet"); t.HorizontalAlignment = HorizontalAlignment.Center; days.Children.Add(new Border { Height = 26, Child = t }); }
+            for (int i = 0; i < 42; i++) days.Children.Add(Cell(month.AddDays(i - lead)));
+            page.Children.Add(days); page.Children.Add(day);
+        }
+
+        Button Cell(DateTime d)
+        {
+            var c = CultureInfo.CurrentCulture; bool today = d == DateTime.Today, inside = d.Month == month.Month, on = d == picked; int notes = Notes.On(d).Count;
+            var number = Parts.Text(d.Day.ToString(c), 12.5, today || on, today ? "OnAccent" : inside ? "Ink" : "Quiet"); number.HorizontalAlignment = HorizontalAlignment.Center; var face = new Grid { Width = 30, Height = 30 }; face.Children.Add(number); if (!inside) face.Opacity = .55;
+            if (notes > 0) face.Children.Add(new System.Windows.Shapes.Ellipse { Width = 4, Height = 4, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 3) }.Colour(System.Windows.Shapes.Shape.FillProperty, today ? "OnAccent" : "Accent"));
+            if (on) face.Children.Add(new System.Windows.Shapes.Ellipse { StrokeThickness = 1.6, Margin = new Thickness(today ? 2 : 0) }.Colour(System.Windows.Shapes.Shape.StrokeProperty, today ? "OnAccent" : "Accent"));
+            var b = Parts.Button("Row", face, d.ToString("D", c) + (notes == 0 ? "" : notes == 1 ? ", 1 note" : $", {notes} notes"), () => Pick(d)); b.Width = b.Height = 30; b.Padding = new Thickness(0); b.HorizontalAlignment = HorizontalAlignment.Center; Shape.SetCorner(b, new CornerRadius(15)); b.Margin = new Thickness(0, 0, 0, 1); if (today) b.SetResourceReference(Control.BackgroundProperty, "Accent"); if (notes > 0) b.ToolTip = string.Join("\n", Notes.On(d)); Days[d] = b; return b;
+        }
+
+        void Pick(DateTime d)
+        {
+            bool again = picked == d; picked = again ? null : d; if (d.Month != month.Month || d.Year != month.Year) month = new DateTime(d.Year, d.Month, 1);
+            editing = -1; DrawMonth(); ShowDay(true);
+        }
+
+        void ShowDay(bool type)
+        {
+            day.Children.Clear(); Written.Clear(); Field = null; if (picked is not DateTime d) { day.Visibility = Visibility.Collapsed; return; }
+            day.Visibility = Visibility.Visible; day.Children.Add(new Border { Height = 1, Margin = new Thickness(6, 9, 6, 9) }.Colour(Border.BackgroundProperty, "Line"));
+            var name = Parts.Text(d == DateTime.Today ? "Today" : d.ToString("dddd, d MMMM", CultureInfo.CurrentCulture), 13, true); name.Margin = new Thickness(6, 0, 0, 6); day.Children.Add(name);
+            var notes = Notes.On(d); var rows = new StackPanel(); for (int i = 0; i < notes.Count; i++) rows.Children.Add(Written1(d, i, notes[i])); if (notes.Count > 0) day.Children.Add(new ScrollViewer { Content = rows, MaxHeight = 118, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Margin = new Thickness(0, 0, 0, 4) });
+
+            var field = Field = new TextBox { MaxLength = 300, Text = editing >= 0 ? notes[editing] : "" }; field.SetResourceReference(StyleProperty, "Field"); field.SetResourceReference(TextBoxBase.CaretBrushProperty, "Ink"); System.Windows.Automation.AutomationProperties.SetName(field, "Note for " + d.ToString("D", CultureInfo.CurrentCulture));
+            var hint = Parts.Text("Add a note", 13, false, "Quiet"); hint.Margin = new Thickness(16, 0, 0, 1); hint.IsHitTestVisible = false; var put = Put = Parts.Button("Round", editing >= 0 ? "\uE73E" : "\uE710", editing >= 0 ? "Save note" : "Add note", Keep); put.Width = put.Height = 28; put.FontSize = 12; Shape.SetCorner(put, new CornerRadius(14)); put.HorizontalAlignment = HorizontalAlignment.Right; put.Margin = new Thickness(0, 0, 4, 0);
+            void Look() { hint.Visibility = field.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; put.IsEnabled = field.Text.Trim().Length > 0; } field.TextChanged += (s, e) => Look(); Look();
+            field.KeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Enter) { e.Handled = true; Keep(); } }; var box = new Grid { Margin = new Thickness(0, 2, 0, 2) }; box.Children.Add(field); box.Children.Add(hint); box.Children.Add(put); day.Children.Add(box);
+            if (type) Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(() => { field.Focus(); field.CaretIndex = field.Text.Length; }));
+
+            void Keep()
             {
-                var day = month.AddDays(i - lead); bool today = day == DateTime.Today, inside = day.Month == month.Month;
-                var cell = Cell(day.Day.ToString(c), today ? "OnAccent" : inside ? "Ink" : "Quiet", 12.5); if (!inside) cell.Opacity = .55;
-                if (today) { cell.Colour(Border.BackgroundProperty, "Accent"); ((TextBlock)cell.Child).FontWeight = FontWeights.SemiBold; }
-                days.Children.Add(cell);
+                string text = field.Text.Trim(); if (text.Length == 0) return;
+                if (editing >= 0) Notes.Change(d, editing, text); else Notes.Add(d, text); editing = -1; DrawMonth(); ShowDay(true);
             }
-            page.Children.Add(days);
-            static Border Cell(string s, string ink, double size) { var t = Parts.Text(s, size, false, ink); t.HorizontalAlignment = HorizontalAlignment.Center; return new Border { Width = 28, Height = 28, CornerRadius = new CornerRadius(14), Child = t }; }
+        }
+
+        FrameworkElement Written1(DateTime d, int i, string text)
+        {
+            var words = Parts.Text(text, 12.5); words.TextWrapping = TextWrapping.Wrap; words.TextTrimming = TextTrimming.None; var edit = Parts.Button("Row", words, "Change note: " + text, () => { editing = i; ShowDay(true); }); edit.Padding = new Thickness(10, 6, 34, 7); edit.ToolTip = "Click to change it"; Shape.SetCorner(edit, new CornerRadius(13)); edit.SetResourceReference(Control.BackgroundProperty, "Tile");
+            var x = Parts.Button("Round", "\uE711", "Delete note", () => { Notes.Remove(d, i); editing = -1; DrawMonth(); ShowDay(true); }); x.Width = x.Height = 24; x.FontSize = 10; x.HorizontalAlignment = HorizontalAlignment.Right; x.Margin = new Thickness(0, 0, 6, 0); Written.Add((edit, x));
+            var row = new Grid { Margin = new Thickness(0, 0, 0, 4) }; row.Children.Add(edit); row.Children.Add(x); return row;
         }
     }
 }

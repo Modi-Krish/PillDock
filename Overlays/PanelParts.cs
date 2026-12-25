@@ -6,9 +6,22 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace PillDock.Overlays
 {
+    // How round a panel button is (half its height makes a circle), and whether it lights up by itself under the pointer.
+    public static class Shape
+    {
+        public static readonly DependencyProperty LightProperty = DependencyProperty.RegisterAttached("Light", typeof(double), typeof(Shape), new PropertyMetadata(1.0));
+        public static double GetLight(DependencyObject o) => (double)o.GetValue(LightProperty);
+        public static void SetLight(DependencyObject o, double v) => o.SetValue(LightProperty, v);
+
+        public static readonly DependencyProperty CornerProperty = DependencyProperty.RegisterAttached("Corner", typeof(CornerRadius), typeof(Shape), new PropertyMetadata(new CornerRadius(17)));
+        public static CornerRadius GetCorner(DependencyObject o) => (CornerRadius)o.GetValue(CornerProperty);
+        public static void SetCorner(DependencyObject o, CornerRadius r) => o.SetValue(CornerProperty, r);
+    }
+
     // Building blocks shared by the glass panels.
     static class Parts
     {
@@ -27,6 +40,8 @@ namespace PillDock.Overlays
         {
             var b = new Button { Content = content }; b.SetResourceReference(FrameworkElement.StyleProperty, style); AutomationProperties.SetName(b, name); b.Click += (s, e) => click(); return b;
         }
+
+        public static string Speaker(SystemInfo i) => i.Muted || i.Volume is null or 0 ? "\uE74F" : i.Volume < 34 ? "\uE993" : i.Volume < 67 ? "\uE994" : "\uE995";
 
         public static void Open(string target)
         {
@@ -53,11 +68,12 @@ namespace PillDock.Overlays
         protected override void OnMouseWheel(MouseWheelEventArgs e) { Value = Math.Clamp(Value + Math.Sign(e.Delta) * 2, 0, Maximum); e.Handled = true; }
     }
 
-    // A capsule with a round symbol, a name and its state. It either switches something, or opens a Windows page.
+    // A capsule with a round symbol, a name and its state. It switches something or opens a Windows page. With a page of its own
+    // (Wi-Fi, Bluetooth) the symbol is the switch and the rest opens that page.
     sealed class PanelTile : Border
     {
         readonly Border disc; readonly TextBlock symbol, state; readonly ButtonBase main; readonly string name;
-        public ButtonBase Main => main;
+        public ButtonBase Main => main; public ToggleButton Flip { get; }
         public string State => state.Text;
 
         public PanelTile(string glyph, string name, Action click, Action more = null, bool switches = true)
@@ -65,21 +81,34 @@ namespace PillDock.Overlays
             this.name = name; CornerRadius = new CornerRadius(28); Height = 56; Margin = new Thickness(4); this.Colour(BackgroundProperty, "Tile");
             symbol = Parts.Symbol(glyph, 17); disc = new Border { Width = 38, Height = 38, CornerRadius = new CornerRadius(19), Child = symbol }; state = Parts.Text("", 11.5, false, "Quiet");
             var words = new StackPanel { Margin = new Thickness(9, 0, 2, 1), VerticalAlignment = VerticalAlignment.Center }; words.Children.Add(Parts.Text(name, 12.5, true)); words.Children.Add(state);
-            var row = new DockPanel(); DockPanel.SetDock(disc, Dock.Left); row.Children.Add(disc);
+            var row = new DockPanel(); bool paged = more != null; TranslateTransform nudge = null; if (!paged) { DockPanel.SetDock(disc, Dock.Left); row.Children.Add(disc); }
+            else { var go = Parts.Symbol("\uE76C", 11, "Quiet"); go.RenderTransform = nudge = new TranslateTransform(); go.Margin = new Thickness(0, 0, 14, 0); DockPanel.SetDock(go, Dock.Right); row.Children.Add(go); }
             if (!switches) { var go = Parts.Symbol("\uE8A7", 11, "Quiet"); go.Margin = new Thickness(0, 0, 14, 0); DockPanel.SetDock(go, Dock.Right); row.Children.Add(go); }
             row.Children.Add(words);
-            main = switches ? new ToggleButton() : new Button(); main.Content = row; main.Padding = new Thickness(8, 0, 0, 0); main.SetResourceReference(StyleProperty, "Row"); main.Height = 56;
+            main = switches && !paged ? new ToggleButton() : new Button(); main.Content = row; main.Padding = new Thickness(8, 0, 0, 0); main.SetResourceReference(StyleProperty, "Row"); main.Height = 56; Shape.SetLight(main, 0);
             // Windows decides whether a switch really moved, so it only changes when Windows reports it.
-            main.Click += (s, e) => { if (main is ToggleButton t) t.IsChecked = on; click(); };
             var all = new DockPanel();
-            if (more != null) { var m = Parts.Button("Round", "\uE76C", name + " settings", more); m.FontSize = 11; m.Width = 30; m.Margin = new Thickness(0, 0, 6, 0); DockPanel.SetDock(m, Dock.Right); all.Children.Add(m); }
-            all.Children.Add(main); Child = all; Show(false, "");
+            if (paged)
+            {
+                Flip = new ToggleButton { Content = disc, Padding = new Thickness(0), Width = 38, Height = 38, Margin = new Thickness(8, 0, -6, 0), VerticalAlignment = VerticalAlignment.Center, HorizontalContentAlignment = HorizontalAlignment.Center }; Flip.SetResourceReference(StyleProperty, "Row"); Shape.SetCorner(Flip, new CornerRadius(19)); Shape.SetLight(Flip, 0); main.Padding = new Thickness(5, 0, 0, 0);
+                Flip.Click += (s, e) => { Flip.IsChecked = on; click(); }; main.Click += (s, e) => more(); DockPanel.SetDock(Flip, Dock.Left); all.Children.Add(Flip);
+            }
+            else main.Click += (s, e) => { if (main is ToggleButton t) t.IsChecked = on; click(); };
+            all.Children.Add(main);
+            // The whole capsule lights up as one. Pointing at the symbol lifts the symbol, which is what a click there switches; the arrow leans towards its page.
+            var light = new Border { CornerRadius = CornerRadius, Opacity = 0, IsHitTestVisible = false }.Colour(BackgroundProperty, "Over"); var stack = new Grid(); stack.Children.Add(light); stack.Children.Add(all); Child = stack;
+            var lift = new ScaleTransform(); disc.RenderTransform = lift; disc.RenderTransformOrigin = new Point(.5, .5); var held = (FrameworkElement)Flip ?? this;
+            static void Go(Animatable what, DependencyProperty p, double to, double ms) => what.BeginAnimation(p, new DoubleAnimation(to, TimeSpan.FromMilliseconds(ms)) { EasingFunction = new CubicEase() });
+            void Light(bool on) => light.BeginAnimation(OpacityProperty, new DoubleAnimation(on ? 1 : 0, TimeSpan.FromMilliseconds(on ? 120 : 240))); void Lift(bool on) { Go(lift, ScaleTransform.ScaleXProperty, on ? 1.08 : 1, on ? 160 : 240); Go(lift, ScaleTransform.ScaleYProperty, on ? 1.08 : 1, on ? 160 : 240); }
+            MouseEnter += (s, e) => Light(true); MouseLeave += (s, e) => Light(false); held.MouseEnter += (s, e) => Lift(true); held.MouseLeave += (s, e) => Lift(false);
+            if (nudge != null) { main.MouseEnter += (s, e) => Go(nudge, TranslateTransform.XProperty, 3, 160); main.MouseLeave += (s, e) => Go(nudge, TranslateTransform.XProperty, 0, 240); }
+            Show(false, "");
         }
 
         bool on;
         public void Show(bool isOn, string text)
         {
-            on = isOn; if (main is ToggleButton t) t.IsChecked = isOn; state.Text = text; main.ToolTip = text?.Length > 13 ? text : null; AutomationProperties.SetName(main, name + ", " + text);
+            on = isOn; if (main is ToggleButton t) t.IsChecked = isOn; state.Text = text; main.ToolTip = text?.Length > 13 ? text : null; AutomationProperties.SetName(main, name + ", " + text); if (Flip != null) { Flip.IsChecked = isOn; Flip.ToolTip = isOn ? "Turn off" : "Turn on"; AutomationProperties.SetName(Flip, name); }
             disc.Colour(Border.BackgroundProperty, isOn ? "Accent" : "Track"); symbol.Colour(TextBlock.ForegroundProperty, isOn ? "OnAccent" : "Ink");
         }
     }

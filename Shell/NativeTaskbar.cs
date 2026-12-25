@@ -17,7 +17,7 @@ namespace PillDock
         [DllImport("user32.dll")] static extern int SetWindowRgn(IntPtr h, IntPtr rgn, bool redraw);
         [DllImport("gdi32.dll")] static extern IntPtr CreateRectRgn(int l, int t, int r, int b);
 
-        const uint ABM_NEW = 0, ABM_REMOVE = 1, ABM_SETPOS = 3, ABM_GETSTATE = 4, ABM_SETSTATE = 10;
+        const uint ABM_GETSTATE = 4, ABM_SETSTATE = 10;
         const int AUTOHIDE = 1;
         static readonly string Marker = Store.File("taskbar.state");
 
@@ -139,14 +139,5 @@ namespace PillDock
         static int State() { var d = Data(); return (int)SHAppBarMessage(ABM_GETSTATE, ref d); }
         static void SetState(int s) { var d = Data(); d.Window = Native.FindWindow("Shell_TrayWnd", null); d.Param = (IntPtr)s; SHAppBarMessage(ABM_SETSTATE, ref d); }
         static APPBARDATA Data() => new APPBARDATA { Size = Marshal.SizeOf<APPBARDATA>() };
-
-        // Reserves screen space for a dock that stays visible, so maximized windows stop above it.
-        public static void Reserve(IntPtr window, RECT area)
-        {
-            var d = Data(); d.Window = window; d.Callback = 0x8001;
-            SHAppBarMessage(ABM_NEW, ref d);
-            d.Edge = 3; d.Rect = area; SHAppBarMessage(ABM_SETPOS, ref d);
-        }
-        public static void Unreserve(IntPtr window) { var d = Data(); d.Window = window; SHAppBarMessage(ABM_REMOVE, ref d); }
     }
 }

@@ -24,10 +24,11 @@ namespace PillDock.Overlays
         readonly List<(Button row, Entry entry)> found = new List<(Button, Entry)>(); StackPanel fileRows; int chosen, homeApps; bool allPins; Point rest; // where the pointer was when the results came up
 
         // For the self-test.
-        public TextBox Box => box; public IReadOnlyList<(Button row, Entry entry)> Found => found; public int Chosen => chosen; public int Pins { get; private set; } public int Listed { get; private set; } public ScrollViewer Scroll => scroll; public Button Power { get; private set; }
+        public TextBox Box => box; public IReadOnlyList<(Button row, Entry entry)> Found => found; public int Chosen => chosen; public int Pins { get; private set; } public int Listed { get; private set; } public ScrollViewer Scroll => scroll; public Button Power { get; private set; } public PhoneSide Phone { get; private set; } public Button PhoneButton { get; private set; }
 
-        public LauncherPanel(Settings settings, bool searching, double height, Func<bool> dark, Action done)
+        public LauncherPanel(Settings settings, bool searching, double height, Func<bool> dark, Action done, PhoneCard phone = null, Action<double> widen = null)
         {
+            ColumnDefinitions.Add(new ColumnDefinition()); ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             this.settings = settings; this.searching = searching; this.dark = dark; this.done = done; Height = height;
             RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); RowDefinitions.Add(new RowDefinition()); RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
@@ -36,7 +37,14 @@ namespace PillDock.Overlays
             hint = Parts.Text("Search apps, settings and files", 14.5, false, "Quiet"); hint.IsHitTestVisible = false; hint.Margin = new Thickness(3, 0, 0, 0);
             var glass = Parts.Symbol("\uE721", 16); glass.Margin = new Thickness(18, 0, 12, 0); wipe = Parts.Button("Round", "\uE711", "Clear", () => { box.Clear(); box.Focus(); }); wipe.FontSize = 11; wipe.Margin = new Thickness(0, 0, 7, 0);
             var field = new DockPanel(); DockPanel.SetDock(glass, Dock.Left); DockPanel.SetDock(wipe, Dock.Right); field.Children.Add(glass); field.Children.Add(wipe); var middle = new Grid(); middle.Children.Add(hint); middle.Children.Add(box); field.Children.Add(middle);
-            Children.Add(new Border { Height = 46, CornerRadius = new CornerRadius(23), Margin = new Thickness(18, 18, 18, 8), Child = field }.Colour(Border.BackgroundProperty, "Tile"));
+            var top = new DockPanel { Margin = new Thickness(18, 18, 18, 8) }; Children.Add(top);
+            if (phone != null)
+            {
+                // Shows or hides the phone; Start remembers which.
+                void Side(bool on) { if (on) { Phone = new PhoneSide(phone, dark, done); SetColumn(Phone, 1); SetRowSpan(Phone, 3); Children.Add(Phone); } else if (Phone != null) { Children.Remove(Phone); Phone = null; } PhoneButton.SetResourceReference(Control.BackgroundProperty, on ? "TileOver" : "Tile"); PhoneButton.ToolTip = on ? "Hide the phone" : "Show the phone"; }
+                PhoneButton = Parts.Button("Round", "\uE8EA", "Linked phone", () => { settings.ShowPhone = !settings.ShowPhone; phone = LinkedPhone.Read() ?? phone; Side(settings.ShowPhone); widen?.Invoke(settings.ShowPhone ? Wide + PhoneSide.Wide : Wide); box.Focus(); }); PhoneButton.Width = PhoneButton.Height = 46; Shape.SetCorner(PhoneButton, new CornerRadius(23)); PhoneButton.Margin = new Thickness(8, 0, 0, 0); DockPanel.SetDock(PhoneButton, Dock.Right); top.Children.Add(PhoneButton); Side(settings.ShowPhone);
+            }
+            top.Children.Add(new Border { Height = 46, CornerRadius = new CornerRadius(23), Child = field }.Colour(Border.BackgroundProperty, "Tile"));
 
             scroll = new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Margin = new Thickness(18, 0, 10, 0) }; SetRow(scroll, 1); Children.Add(scroll);
             var foot = Foot(); SetRow(foot, 2); Children.Add(foot);

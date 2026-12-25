@@ -84,12 +84,22 @@ namespace PillDock
 
         public static void Escape() { var i = new[] { new INPUT { Type = 1, Key = new KEYBDINPUT { Vk = 0x1B } }, new INPUT { Type = 1, Key = new KEYBDINPUT { Vk = 0x1B, Flags = 2 } } }; SendInput(2, i, Marshal.SizeOf<INPUT>()); }
 
-        // Presses a Windows shortcut, e.g. Win alone, or Win+N.
-        public static void WinKey(ushort with = 0, bool ctrl = false)
+        public static readonly UIntPtr Ours = (UIntPtr)0x50494C4Cu; // marks key presses made here, which our own Windows key handling leaves alone
+
+        // Lets go of the Windows key without Windows opening its Start: 0xE8 is a key no keyboard has.
+        public static void ReleaseWin(ushort key)
+        {
+            var i = Array.ConvertAll(new[] { ((ushort)0xE8, 0u), ((ushort)0xE8, 2u), (key, 3u) }, k => new INPUT { Type = 1, Key = new KEYBDINPUT { Vk = k.Item1, Flags = k.Item2, Extra = (IntPtr)(long)(ulong)Ours } }); SendInput(3, i, Marshal.SizeOf<INPUT>());
+        }
+        // Windows only lets the program that handled the last input come to the front. An empty mouse event counts.
+        public static void MayComeForward() { var i = new[] { new INPUT { Type = 0 } }; SendInput(1, i, Marshal.SizeOf<INPUT>()); }
+
+        // Presses a Windows shortcut, e.g. Win alone, or Win+N. As a hand on the keyboard would: only for the self-test.
+        public static void WinKey(ushort with = 0, bool ctrl = false, bool byHand = false)
         {
             const ushort LWIN = 0x5B, CTRL = 0x11;
             var keys = with == 0 ? new[] { (LWIN, 0u), (LWIN, 2u) } : ctrl ? new[] { (LWIN, 0u), (CTRL, 0u), (with, 0u), (with, 2u), (CTRL, 2u), (LWIN, 2u) } : new[] { (LWIN, 0u), (with, 0u), (with, 2u), (LWIN, 2u) };
-            var input = Array.ConvertAll(keys, k => new INPUT { Type = 1, Key = new KEYBDINPUT { Vk = k.Item1, Flags = k.Item2 } });
+            var input = Array.ConvertAll(keys, k => new INPUT { Type = 1, Key = new KEYBDINPUT { Vk = k.Item1, Flags = k.Item2, Extra = byHand ? IntPtr.Zero : (IntPtr)(long)(ulong)Ours } });
             SendInput((uint)input.Length, input, Marshal.SizeOf<INPUT>());
         }
 
@@ -99,8 +109,8 @@ namespace PillDock
             var h = GetForegroundWindow();
             if (h == IntPtr.Zero || h == GetShellWindow() || MonitorFromWindow(h, 2) != d.Handle || !GetWindowRect(h, out var r)) return false;
             if (r.Left > d.Bounds.Left || r.Top > d.Bounds.Top || r.Right < d.Bounds.Right || r.Bottom < d.Bounds.Bottom) return false;
-            const int GWL_STYLE = -16, WS_CAPTION = 0xC00000;
-            if ((GetWindowLong(h, GWL_STYLE) & WS_CAPTION) == WS_CAPTION) return false;
+            const int GWL_STYLE = -16, WS_CAPTION = 0xC00000, MAXIMIZED = 0x1040000; int style = GetWindowLong(h, GWL_STYLE);
+            if ((style & WS_CAPTION) == WS_CAPTION || (style & MAXIMIZED) == MAXIMIZED) return false; // the second is an app that draws its own title bar
             string cls = ClassOf(h);
             // Desktop, Start, search and the like fill the screen without being full-screen apps.
             return cls != "WorkerW" && cls != "Progman" && cls != "Windows.UI.Core.CoreWindow" && cls != "XamlExplorerHostIslandWindow" && cls != "Shell_TrayWnd";

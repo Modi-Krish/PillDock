@@ -25,7 +25,7 @@ namespace PillDock
         [DllImport("kernel32.dll")] static extern bool GetSystemPowerStatus(out POWER p);
 
         readonly Dispatcher ui = Dispatcher.CurrentDispatcher;
-        readonly AudioMonitor audio;
+        readonly AudioMonitor audio; readonly DispatcherTimer ear = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1100) }; int listeners;
         Radio bluetooth, wifi; UserNotificationListener notifications; readonly Latest volume;
 
         public Link Network { get; private set; }
@@ -43,11 +43,15 @@ namespace PillDock
         public int? Volume { get; private set; }   // null without an output device
         public bool Muted { get; private set; }
         public int Notifications { get; private set; }
+        public List<AudioOutput> Outputs { get; private set; } = new List<AudioOutput>();
+        public AudioOutput Output => Outputs.FirstOrDefault(o => o.Default);
+        public List<SoundApp> Sounding { get; private set; } = new List<SoundApp>(); // apps heard right now that don't say what they play
+        public NowPlaying Media { get; } = new NowPlaying(); public AudioMonitor Audio => audio;
         public event Action Changed;
 
         public SystemInfo()
         {
-            audio = new AudioMonitor((v, m) => Post(() => { Volume = v; Muted = m; }));
+            audio = new AudioMonitor((v, m) => Post(() => { Volume = v; Muted = m; }), ReadOutputs); ear.Tick += (s, e) => Start("sound", Hear); Start("media", Media.Start);
             volume = new Latest(audio.SetVolume);
             NetworkInformation.NetworkStatusChanged += s => ReadNetwork();
             Battery.AggregateBattery.ReportUpdated += (s, e) => ReadBattery();
@@ -60,6 +64,22 @@ namespace PillDock
 
         void Post(Action set) => ui.BeginInvoke(new Action(() => { set(); Changed?.Invoke(); }));
         static async void Start(string what, Func<Task> run) { try { await run(); } catch (Exception ex) { Log.Error(what, ex); } }
+
+        public void ReadOutputs() => Start("outputs", async () => { var l = await audio.Outputs(); Post(() => Outputs = l); });
+
+        // Windows announces songs, but not which apps make sound. That is looked up once a second, and only while somebody can see it.
+        public void Listen(bool on) { listeners += on ? 1 : -1; if (listeners == 1 && on) { ear.Start(); Start("sound", Hear); } else if (listeners == 0) ear.Stop(); }
+        public static uint OnlyProcess;
+        public Task MuteApp(SoundApp a, bool on) { a.Muted = on; Changed?.Invoke(); return audio.MuteApp(a.Process, on); }
+        async Task Hear()
+        {
+            var all = await audio.Sounding(); if (NowPlaying.Only != null) all = all.Where(a => a.Process == OnlyProcess).ToList(); // the self-test leaves the user's own sound alone
+            var players = Media.All.Where(t => t.Playing).ToList();
+            // An app that already has a card isn't listed a second time.
+            bool Named(SoundApp a) { string exe = Path.GetFileNameWithoutExtension(a.Path); return players.Any(t => t.App.Equals(a.Name, StringComparison.OrdinalIgnoreCase) || t.AppId.Contains(exe, StringComparison.OrdinalIgnoreCase) || a.Name.Contains(t.App, StringComparison.OrdinalIgnoreCase)); }
+            var rest = players.Count > 0 && all.Count == 1 ? new List<SoundApp>() : all.Where(a => !Named(a)).ToList();
+            if (string.Join("|", rest.Select(a => a.Path + a.Muted)) != string.Join("|", Sounding.Select(a => a.Path + a.Muted))) { Sounding = rest; Changed?.Invoke(); }
+        }
 
         void ReadBattery()
         {

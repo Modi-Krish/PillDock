@@ -38,14 +38,17 @@ namespace PillDock
             {
                 case 0:
                     Card("Dock"); Toggle("Show the glass dock", "Replaces the Windows taskbar while PillDock runs.", nameof(Settings.DockEnabled));
-                    Toggle("Hide automatically", "Slides away until you rest the pointer on the bottom edge.", nameof(Settings.DockAutoHide));
+                    Toggle("Hide automatically", "Slides away until you rest the pointer on the bottom edge. Off keeps it there, floating over your windows.", nameof(Settings.DockAutoHide));
                     Card("Size and position"); Slide("Height", nameof(Settings.DockHeight), 44, 104, "{0:0} px"); Slide("Icon size", nameof(Settings.IconSize), 20, 72, "{0:0} px");
                     Slide("Minimum width", nameof(Settings.DockWidth), 0, 1800, "{0:0} px", "At 0 the dock fits its icons."); Slide("Space below", nameof(Settings.DockMargin), 0, 60, "{0:0} px");
-                    Card("Icons"); Toggle("Magnify on hover", "Icons swell under the pointer, like the Mac dock.", nameof(Settings.Magnify)); Toggle("Search button", null, nameof(Settings.ShowSearch));
+                    Card("Icons"); Toggle("Magnify on hover", "Icons swell under the pointer, like the Mac dock.", nameof(Settings.Magnify)); Toggle("Show open windows", "Rest on an app to see a small live picture of each window it has open.", nameof(Settings.Previews)); Toggle("Search button", null, nameof(Settings.ShowSearch));
+                    Card("Start"); Toggle("Open with the Windows key", "Off gives the key back to the Windows Start menu.", nameof(Settings.WindowsKey)); Toggle("Show the linked phone", "Your phone's battery, shortcuts and latest items beside Start, from Phone Link.", nameof(Settings.ShowPhone));
                     Note("Right-click an icon in the dock to pin, unpin or move it."); break;
                 case 1:
                     Card("Status pill"); Toggle("Show the status pill", "Notifications, Bluetooth, Wi-Fi, volume, battery, date and time.", nameof(Settings.StatusEnabled));
                     Toggle("Hide automatically", "Slides away until you rest the pointer on the top edge where it sits.", nameof(Settings.StatusAutoHide));
+                    Toggle("Show what is playing", "The song in the pill, and its card above your notifications.", nameof(Settings.ShowMedia));
+                    Choice("Full-screen player", "Appears by itself when you leave the PC alone while music plays. Esc or a click beside it closes it.", settings.PlayerAfter, v => settings.PlayerAfter = v, v => v switch { PlayerWait.Never => "Never", PlayerWait.TwoMinutes => "2 min", _ => "5 min" });
                     Card("Size and position"); Slide("Height", nameof(Settings.StatusHeight), 28, 60, "{0:0} px"); Slide("Space above", nameof(Settings.StatusTop), 0, 80, "{0:0} px");
                     Choice("Position", "In the middle of the top edge, or in its right corner.", settings.StatusPlace, v => { settings.StatusPlace = v; Nav_Changed(null, null); });
                     if (settings.StatusPlace == PillPlace.Right) Slide("Space to the right", nameof(Settings.StatusRight), 0, 400, "{0:0} px"); break;
@@ -95,12 +98,12 @@ namespace PillDock
             var both = new StackPanel { Orientation = Orientation.Horizontal }; both.Children.Add(s); both.Children.Add(v); Row(title, hint, both); AutomationProperties.SetName(s, title);
         }
 
-        void Choice<T>(string title, string hint, T now, Action<T> pick) where T : struct, Enum
+        void Choice<T>(string title, string hint, T now, Action<T> pick, Func<T, string> name = null) where T : struct, Enum
         {
             var bar = new StackPanel { Orientation = Orientation.Horizontal };
             foreach (T t in Enum.GetValues(typeof(T)))
             {
-                var r = new RadioButton { Content = t.ToString(), GroupName = typeof(T).Name, IsChecked = t.Equals(now) }; r.Checked += (s, e) => pick(t); bar.Children.Add(r);
+                var r = new RadioButton { Content = name?.Invoke(t) ?? t.ToString(), GroupName = typeof(T).Name, IsChecked = t.Equals(now) }; r.Checked += (s, e) => pick(t); bar.Children.Add(r);
             }
             Row(title, hint, new Border { Background = (Brush)Resources["Line"], CornerRadius = new CornerRadius(10), Padding = new Thickness(3), Child = bar });
         }

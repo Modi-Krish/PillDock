@@ -18,7 +18,7 @@ One file. Nothing else to install.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/start-dark.png">
-  <img src="docs/images/start-light.png" alt="PillDock on a desktop: the Start panel open above the dock, and the status pill at the top centre">
+  <img src="docs/images/start-light.png" alt="PillDock on a desktop: Start with a linked phone above the dock, and the status pill with a song at the top centre">
 </picture>
 
 </div>
@@ -32,8 +32,17 @@ One file. Nothing else to install.
 It takes the place of the Windows taskbar and gives it back when you exit.
 
 - **Out of the way until you need it.** Rest the pointer on the bottom edge and the dock slides up. Brushing past the edge doesn't trigger it, and it stays hidden in full-screen apps.
+- **Or always there.** Turn off auto-hide and it floats over your windows, which keep their full size.
 - **Magnification** that follows the pointer exactly, if you like that. It's off by default.
+- **Live pictures of open windows.** Rest on an app to see each of its windows. Click one to go there, or close it right from the picture. Marks under the icon show how many are open.
 - **Pinned and running apps** with indicators. Click to open, switch or minimise; right-click to pin, move or close.
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/windows-dark.png">
+  <img src="docs/images/windows-light.png" width="680" alt="Three small window pictures above the browser icon in the dock">
+</picture>
+</p>
 
 ## Quick settings and notifications
 
@@ -55,14 +64,59 @@ The status pill at the top of the screen shows notifications, Bluetooth, Wi-Fi, 
 </td>
 </tr>
 <tr>
-<td align="center"><b>Quick settings</b><br>Click Wi-Fi, volume or battery</td>
+<td align="center"><b>Quick settings</b><br>Click the volume or battery</td>
 <td align="center"><b>Notifications and calendar</b><br>Click the bell or the date</td>
 </tr>
 </table>
 
+Wi-Fi and Bluetooth open right in the panel: see what is nearby, type a password, pair a device, connect or disconnect. No trip to Windows settings.
+
+<table>
+<tr>
+<td width="50%" align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/wifi-dark.png">
+  <img src="docs/images/wifi-light.png" alt="Wi-Fi page with nearby networks and a password field">
+</picture>
+</td>
+<td width="50%" align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/bluetooth-dark.png">
+  <img src="docs/images/bluetooth-light.png" alt="Bluetooth page with paired and nearby devices and a pairing code">
+</picture>
+</td>
+</tr>
+<tr>
+<td align="center"><b>Wi-Fi</b><br>Click its symbol in the pill</td>
+<td align="center"><b>Bluetooth</b><br>Click its symbol in the pill</td>
+</tr>
+</table>
+
+Pick a day in the calendar to write notes for it. Days with notes have a dot, and today's notes are open when you look.
+
+## Now playing
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/playing-dark.png">
+  <img src="docs/images/playing-light.png" width="520" alt="A song in the status pill and the now-playing card below it">
+</picture>
+</p>
+
+When an app plays something, its cover and title appear in the pill. Click them for the full card: a seek bar whose wave follows the sound, play, skip, shuffle, repeat, volume, and the choice of speaker. The same card sits above your notifications.
+
+<p align="center">
+  <img src="docs/images/player.png" width="760" alt="Full-screen player with the time, the cover, a seek bar, buttons and volume">
+</p>
+
+- **Full-screen player.** One click fills the screen with the clock, the cover and the controls. It can also appear by itself when you step away while music plays, if you turn that on in the settings.
+- **Any app that tells Windows what it plays**, such as browsers and Spotify. Apps that only make sound are listed by name, with a mute button.
+
+The full-screen player doesn't lock your PC. Its lock button opens the Windows lock screen, where other apps aren't allowed to draw.
+
 ## Start and Search
 
-Start brings over the pins from your Windows Start menu, then shows recent files and every app. Start typing in either panel to find apps, Windows settings and files.
+Press the Windows key and the glass Start opens instead of the Windows one. Shortcuts such as Win+E keep working. Start brings over the pins from your Windows Start menu, then shows recent files and every app. Start typing in either panel to find apps, Windows settings and files.
 
 <table>
 <tr>
@@ -85,6 +139,8 @@ Start brings over the pins from your Windows Start menu, then shows recent files
 </tr>
 </table>
 
+If a phone is linked through Phone Link, it stands beside Start: battery and connection, messages, calls, photos, sending files, and its latest items. The phone button next to the search field hides it.
+
 ## Install
 
 1. [Download **PillDock.exe**](https://github.com/Modi-Krish/PillDock/releases/latest/download/PillDock.exe) and put it somewhere permanent, such as your Documents folder.
@@ -101,9 +157,12 @@ You need 64-bit Windows 11.
 | To do this | Do that |
 | --- | --- |
 | Show the dock | Rest the pointer on the bottom edge |
+| Open or close Start | The Windows key |
+| Write a note for a day | Click the date in the pill, then the day |
 | Show the status pill | Rest the pointer on the very top edge, in the middle |
 | Pin, unpin, move or close an app | Right-click its icon in the dock |
 | Pin an app to Start or the dock | Right-click it in Start or Search |
+| Play or pause in the full-screen player | Space; Esc closes it |
 | Move through search results | Up and Down, then Enter |
 | Close a panel | Esc, or click anywhere else |
 | Open the settings | Right-click a dock icon, or start PillDock again |
@@ -136,7 +195,7 @@ Right-click a dock icon and choose **Exit PillDock**. The taskbar also comes bac
 <summary><b>Does it send anything about me anywhere?</b></summary>
 <br>
 
-No. PillDock has no accounts, no tracking and no online service. Your apps, files and notifications are read on your PC and stay there. A web search opens in your browser, and only when you choose it.
+No. PillDock has no accounts, no tracking and no online service. Your apps, files, notifications, music, calendar notes and phone details are read on your PC and stay there. To open Start with the Windows key, PillDock has to notice whether another key is pressed with it; it never records what you type, and you can switch this off under **Dock**. Wi-Fi passwords go straight to Windows and are never kept by PillDock. A web search opens in your browser, and only when you choose it.
 
 </details>
 

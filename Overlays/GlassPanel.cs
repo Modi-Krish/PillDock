@@ -21,11 +21,11 @@ namespace PillDock.Overlays
         readonly GlassCapsule glass = new GlassCapsule(Corner);
         readonly ContainerVisual stage;
         readonly Window front; readonly Border body; readonly Grid frame = new Grid();
-        IntPtr before; RECT display; int x, y; bool up, middle; double scale = 1; bool closing, active; Vector2 shown;
+        IntPtr before; RECT display; int x, y; bool up, middle; double scale = 1; bool closing, active; Vector2 shown; GlassLook looks;
 
         public string Showing { get; private set; }  // which panel is open, or null
         public bool IsOpen => Showing != null && !closing;
-        public bool Dark { get; private set; }
+        public bool Dark { get; set; } // set just before the content is made, which may want to know
         public event Action Closed;
         public IntPtr Handle => new WindowInteropHelper(front).Handle;
         public FrameworkElement Content => (FrameworkElement)body.Child;
@@ -57,7 +57,7 @@ namespace PillDock.Overlays
         public void Show(string name, FrameworkElement content, GlassLook look, Display d, int atX, int atY, bool upwards, bool centred, double wide)
         {
             bool swap = Showing != null && !closing; Showing = name; closing = false; scale = d.Scale; display = d.Bounds; x = atX; y = atY; up = upwards; middle = centred; width = wide;
-            Dark = look.Dark; Colours(Dark); body.Child = content; content.SizeChanged += (s, e) => { if (body.Child == content && front.IsVisible) Fit(look, 220); };
+            looks = look; Dark = look.Dark; Colours(Dark); body.Child = content; content.SizeChanged += (s, e) => { if (body.Child == content && front.IsVisible) Fit(look, 220); };
             Fit(look, swap ? 240 : 0);
             if (swap) { Fade(content, 0, 1, 200, 40); return; }
 
@@ -88,6 +88,9 @@ namespace PillDock.Overlays
         // Windows never gave it the focus in the first place.
         public void FrontChanged() { var f = Native.GetForegroundWindow(); if (IsOpen && !active && f != Handle && f != before) Close(false); }
 
+        // Makes the open panel wider or narrower, evenly to both sides.
+        public void Widen(double wide) { if (!IsOpen || wide == width) return; width = wide; Fit(looks, 260); }
+
         // Sizes both windows to the content. The glass glides to a new height; the controls are simply there.
         void Fit(GlassLook look, double ms)
         {
@@ -97,9 +100,11 @@ namespace PillDock.Overlays
             if (ms > 0 && size == shown) return;
             var old = shown; shown = size;
             int left = middle ? Math.Clamp(x - w / 2, display.Left + 8, Math.Max(display.Left + 8, display.Right - w - 8)) : x - w, top = up ? y - h : y; Area = new RECT(left, top, left + w, top + h);
-            back.SetBounds(left - m, top - m, w + 2 * m, Math.Max(h, up ? 0 : (int)old.Y * (ms > 0 ? 1 : 0)) + 2 * m);
-            glass.Visual.StopAnimation("Size"); glass.Visual.Offset = new Vector3(m, m, 0); glass.Visual.Size = size; glass.Apply(h, scale, look);
-            if (ms > 0) { glass.Visual.Size = old; Motion.Stretch(glass.Visual, size, ms); }
+            // While it glides, the glass needs room for whichever of the two sizes is larger.
+            int spare = ms > 0 && middle ? (Math.Max(w, (int)old.X) - w) / 2 : 0;
+            back.SetBounds(left - m - spare, top - m, w + 2 * (m + spare), Math.Max(h, up ? 0 : (int)old.Y * (ms > 0 ? 1 : 0)) + 2 * m);
+            glass.Visual.StopAnimation("Size"); glass.Visual.StopAnimation("Offset"); glass.Visual.Offset = new Vector3(m + spare, m, 0); glass.Visual.Size = size; glass.Apply(h, scale, look);
+            if (ms > 0) { glass.Visual.Size = old; Motion.Stretch(glass.Visual, size, ms); if (middle && (int)old.X != w) { glass.Visual.Offset = new Vector3(m + spare + (w - old.X) / 2, m, 0); Motion.Move(glass.Visual, new Vector3(m + spare, m, 0), ms); } }
             SetWindowPos(Handle, (IntPtr)(-1), left, top, w, h, 0x10);
         }
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hgt, uint flags);
@@ -111,8 +116,9 @@ namespace PillDock.Overlays
         {
             void Put(string name, byte a, byte v) => front.Resources[name] = new SolidColorBrush(Color.FromArgb(a, v, v, v));
             Put("Ink", 255, (byte)(dark ? 250 : 20)); Put("Quiet", (byte)(dark ? 190 : 184), (byte)(dark ? 255 : 16));
-            Put("Tile", (byte)(dark ? 30 : 105), 255); Put("TileOver", (byte)(dark ? 52 : 165), 255);
+            Put("Tile", (byte)(dark ? 30 : 105), 255); Put("TileOver", (byte)(dark ? 52 : 165), 255); Put("Over", (byte)(dark ? 30 : 88), 255);
             Put("Track", (byte)(dark ? 56 : 38), (byte)(dark ? 255 : 0)); Put("Line", (byte)(dark ? 34 : 26), (byte)(dark ? 255 : 0));
+            if (dark) foreach (var tip in new[] { "TipBack", "TipInk", "TipEdge" }) front.Resources.Remove(tip); else { front.Resources["TipBack"] = new SolidColorBrush(Color.FromArgb(246, 252, 252, 254)); front.Resources["TipInk"] = new SolidColorBrush(Color.FromRgb(24, 26, 32)); front.Resources["TipEdge"] = new SolidColorBrush(Color.FromArgb(30, 0, 0, 0)); }
             var a = new Windows.UI.ViewManagement.UISettings().GetColorValue(dark ? Windows.UI.ViewManagement.UIColorType.AccentLight2 : Windows.UI.ViewManagement.UIColorType.Accent);
             front.Resources["Accent"] = new SolidColorBrush(Color.FromRgb(a.R, a.G, a.B));
             front.Resources["OnAccent"] = new SolidColorBrush(.299 * a.R + .587 * a.G + .114 * a.B > 150 ? Color.FromRgb(16, 18, 24) : Colors.White);
