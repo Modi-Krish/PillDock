@@ -14,8 +14,10 @@ namespace PillDock
 
         public const string Argument = "--watchdog";
 
-        public static void Launch() =>
-            Process.Start(new ProcessStartInfo(Environment.ProcessPath, $"{Argument} {Environment.ProcessId}") { UseShellExecute = false, CreateNoWindow = true })?.Dispose();
+        static Process mine;
+        public static void Launch() => mine = Process.Start(new ProcessStartInfo(Environment.ProcessPath, $"{Argument} {Environment.ProcessId}") { UseShellExecute = false, CreateNoWindow = true });
+        // Before an update takes over: the new copy brings its own, and this one would give the taskbar back in between.
+        public static void Dismiss() { try { if (mine?.HasExited == false) { mine.Kill(); mine.WaitForExit(2000); } } catch (Exception ex) when (ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception) { } }
 
         public static void Run(int pid)
         {
@@ -24,7 +26,7 @@ namespace PillDock
                 const uint SYNCHRONIZE = 0x100000, QUERY_LIMITED = 0x1000, FOREVER = 0xFFFFFFFF;
                 var started = Stopwatch.StartNew(); int code = 0;
                 var app = OpenProcess(SYNCHRONIZE | QUERY_LIMITED, false, pid);
-                if (app != IntPtr.Zero) { WaitForSingleObject(app, FOREVER); GetExitCodeProcess(app, out code); }
+                if (app != IntPtr.Zero) { Thrift.Sleep(); WaitForSingleObject(app, FOREVER); GetExitCodeProcess(app, out code); }
                 if (code == 0 && !NativeTaskbar.TakenOver) return; // clean exit
                 NativeTaskbar.Restore(true); if (Settings.Load() is var s && !s.DockEnabled && s.TrimTaskbar) TaskbarStyler.Restore();
                 // Crashes end with an NTSTATUS error or a .NET exception code (0xC... or 0xE...); being ended on purpose gives 1 or -1.

@@ -87,8 +87,8 @@ namespace PillDock
             var v = new DrawingVisual(); RenderOptions.SetBitmapScalingMode(v, BitmapScalingMode.HighQuality);
             double k = Out / side;
             using (var dc = v.RenderOpen()) dc.DrawImage(full, new Rect((side / 2 - cx) * k, (side / 2 - cy) * k, w * k, h * k));
-            var target = new RenderTargetBitmap(Out, Out, 96, 96, PixelFormats.Pbgra32); target.Render(v); target.Freeze();
-            return target;
+            var target = new RenderTargetBitmap(Out, Out, 96, 96, PixelFormats.Pbgra32); target.Render(v); var done = new byte[Out * Out * 4]; target.CopyPixels(done, Out * 4, 0);
+            var plainIcon = BitmapSource.Create(Out, Out, 96, 96, PixelFormats.Pbgra32, null, done, Out * 4); plainIcon.Freeze(); return plainIcon;
         }
 
         public static string DisplayName(string source)

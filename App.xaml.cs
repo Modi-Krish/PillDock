@@ -12,7 +12,7 @@ namespace PillDock
     // Wires the services to the pills and keeps them in step with settings, displays and Explorer.
     public partial class App : Application
     {
-        Mutex single; EventWaitHandle openSettings;
+        Mutex single; EventWaitHandle openSettings, exit; internal bool HandingOver { get; private set; }
         TaskbarStyler styler; MenuHost menus;
         internal SettingsWindow settingsWindow;
         System.Windows.Forms.NotifyIcon tray;
@@ -33,16 +33,47 @@ namespace PillDock
             openSettings = new EventWaitHandle(false, EventResetMode.AutoReset, "PillDock.OpenSettings");
             single = new Mutex(true, "PillDock.SingleInstance", out bool first);
             // Starting PillDock again opens the settings of the copy that is already running.
-            if (!first) { openSettings.Set(); Shutdown(); return; }
+            if (!first)
+            {
+                // Somebody opened a newer file they downloaded themselves: offer to put it in place of the one that runs.
+                if (Setup.OneFile && Setup.Running(out string there) is Version v && v < Setup.Parse(Setup.Version) && MessageBox.Show($"PillDock {v} is running. Replace it with version {Setup.Version}? Your settings are kept.", "PillDock", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                {
+                    if (Setup.AskToEnd()) { if (string.Equals(there, Setup.Home, StringComparison.OrdinalIgnoreCase)) Setup.Install(PillDock.Startup.Is(Setup.Home)); else System.Diagnostics.Process.Start(Environment.ProcessPath)?.Dispose(); }
+                    else MessageBox.Show("Please exit PillDock first: right-click an icon in the dock and choose Exit PillDock. Then open this file again.", "PillDock");
+                }
+                else openSettings.Set();
+                Shutdown(); return;
+            }
             ThreadPool.RegisterWaitForSingleObject(openSettings, (s, t) => Dispatcher.BeginInvoke(new Action(ShowSettings)), null, -1, false);
+
+            exit = new EventWaitHandle(false, EventResetMode.AutoReset, Setup.ExitEvent); ThreadPool.RegisterWaitForSingleObject(exit, (s, t) => Dispatcher.BeginInvoke(new Action(() => Shutdown())), null, -1, true);
 
             // Put the taskbar back at once, then let the process end; the watchdog restarts it.
             DispatcherUnhandledException += (s, a) => { Log.Error("crash", a.Exception); RestoreTaskbar(); };
             AppDomain.CurrentDomain.UnhandledException += (s, a) => { Log.Error("crash", a.ExceptionObject as Exception); RestoreTaskbar(); };
 
-            GlassEngine.Initialize();
-            bool firstRun = !Settings.Exists;
-            Settings = Settings.Load(); styler = new TaskbarStyler(Settings); menus = new MenuHost();
+            // The few ordinary controls are light enough to draw without the graphics card; the glass itself is drawn by Windows.
+            System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+            bool firstRun = !Settings.Exists, testing = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PILLDOCK_SELFTEST")); Settings = Settings.Load();
+            // Nothing on the PC changes before the terms are accepted.
+            if (Settings.TermsAccepted < Terms.Version && !testing)
+            {
+                // Also settles in a copy from before there was an installer.
+                ShutdownMode = ShutdownMode.OnExplicitShutdown; var w = new WelcomeWindow(Setup.OneFile && !Setup.Installed && !Store.Beside, firstRun || PillDock.Startup.Used);
+                bool settled = false; Exception trouble = null;
+                if (w.Installs) w.Install = async () =>
+                {
+                    Settings.TermsAccepted = Terms.Version; Settings.AutoUpdate = w.Updates; Settings.Save(); Release(); bool with = w.WithWindows;
+                    try { await System.Threading.Tasks.Task.Run(() => Setup.Install(with)); settled = true; } catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException || ex is System.ComponentModel.Win32Exception) { trouble = ex; }
+                };
+                // Without a clear yes, PillDock ends here.
+                if (w.ShowDialog() != true) { Settings = null; Release(); Store.LeaveNothing(); Shutdown(); return; }
+                Settings.TermsAccepted = Terms.Version; Settings.AutoUpdate = w.Updates; Settings.Save();
+                if (settled) { Settings = null; Shutdown(); return; }
+                if (trouble != null) { Log.Error("install", trouble); MessageBox.Show("PillDock couldn't be copied to your programs folder, so it runs from where it is now.\n\n" + trouble.Message, "PillDock"); single = new Mutex(true, "PillDock.SingleInstance"); }
+                else if (firstRun || w.WithWindows != PillDock.Startup.Used) PillDock.Startup.Enabled = w.WithWindows;
+            }
+            GlassEngine.Initialize(); styler = new TaskbarStyler(Settings); menus = new MenuHost();
             Hub = new MessageHub(); Apps = new AppTracker(Hub); Info = new SystemInfo();
 
             Hub.PointerMoved += p => { foreach (var o in Pills) o.PointerMoved(p); };
@@ -53,12 +84,13 @@ namespace PillDock
             displays.Tick += (s, a) => Rebuild();
             explorer.Tick += (s, a) => ApplyTaskbar();
             adapt.Tick += (s, a) => { foreach (var o in Pills) if (o.Hide.Shown) o.Adapt(); };
-            idle.Tick += (s, a) => Rested();
+            idle.Tick += (s, a) => Rested(); still.Tick += (s, a) => Settle(); Again(still);
             save.Tick += (s, a) => Settings.Save();
-            Settings.PropertyChanged += (s, a) => { Again(save); if (a.PropertyName == nameof(Settings.Pins)) Docks.ForEach(d => d.PinsChanged()); else if (a.PropertyName != nameof(Settings.StartPins) && a.PropertyName != nameof(Settings.ShowPhone)) QueueApply(); };
+            Settings.PropertyChanged += (s, a) => { Again(save); if (a.PropertyName == nameof(Settings.Pins)) Docks.ForEach(d => d.PinsChanged()); else if (a.PropertyName != nameof(Settings.StartPins) && a.PropertyName != nameof(Settings.ShowPhone) && a.PropertyName != nameof(Settings.AutoUpdate) && a.PropertyName != nameof(Settings.TermsAccepted)) QueueApply(); };
 
-            Watchdog.Launch(); Rebuild();
-            if (firstRun) { Settings.Save(); if (!e.Args.Contains("--quiet")) ShowSettings(); }
+            Watchdog.Launch(); Rebuild(); if (e.Args.Contains("--installed")) Setup.Register();
+            if (firstRun || e.Args.Contains("--installed")) { Settings.Save(); if (!e.Args.Contains("--quiet")) ShowSettings(); }
+            if (!testing || Environment.GetEnvironmentVariable("PILLDOCK_TEST_FEED") != null) StartUpdates(e.Args.Contains("--updated"));
             // Have apps and pins ready before Start is first opened, without slowing down sign-in.
             var warm = Once(4000); warm.Tick += (s, a) => LauncherPanel.Warm(Settings); warm.Start();
             Dev.SelfTest.RunIfAsked(this);
@@ -76,8 +108,9 @@ namespace PillDock
         {
             Motion.Speed = Settings.AnimationSpeed / 100;
             var all = Display.All(); var use = Settings.AllDisplays ? all : all.Where(d => d.Primary).ToList();
-            Match(Docks, Settings.DockEnabled, d => new DockOverlay(Settings, d, menus, Apps, ShowSettings));
-            Match(Statuses, Settings.StatusEnabled, d => new StatusOverlay(Settings, d, menus, Info, ShowSettings, () => ShowPlayer(d)));
+            Match(Docks, Settings.DockEnabled, d => Watched(new DockOverlay(Settings, d, menus, Apps, ShowSettings)));
+            Match(Statuses, Settings.StatusEnabled, d => Watched(new StatusOverlay(Settings, d, menus, Info, ShowSettings, () => ShowPlayer(d))));
+            T Watched<T>(T o) where T : PillOverlay { o.Hide.Changed += on => Used(); o.PanelClosed += Used; return o; }
             foreach (var o in Pills) o.HoldForSettings(settingsWindow?.Preview == true);
             // The key opens our Start only while there is a dock to open it from.
             bool take = Settings.WindowsKey && Docks.Count > 0; if (take && Key == null) Key = new WinKey(() => Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(StartKey))); else if (!take && Key != null) { Key.Dispose(); Key = null; }
@@ -101,6 +134,32 @@ namespace PillDock
             Native.GetCursorPos(out var p); var dock = Docks.FirstOrDefault(d => d.Display.Bounds.Contains(p)) ?? Docks.FirstOrDefault(); if (dock == null || ending) return;
             Player?.Leave(); foreach (var s in Statuses) s.Panel?.Close(false); Native.MayComeForward(); dock.OpenStart();
         }
+
+        // ---- saving memory
+
+        readonly DispatcherTimer still = Once(20000); bool rested;
+        // Starts the wait again whenever something of PillDock is used.
+        void Used() { rested = false; Again(still); }
+        void Settle() { if (rested || Player != null || settingsWindow != null || Docks.Any(d => d.Peek?.IsOpen == true) || Pills.Any(o => o.Panel?.IsOpen == true || o.Hide.Shown && o.Hide.Automatic)) { if (!rested) Again(still); return; } rested = true; foreach (var o in Pills) o.Tidy(); _ = Thrift.Rest(); }
+
+        // ---- updates
+
+        // Looks for a new version a minute after the start and then every six hours, and changes over when nobody would notice.
+        void StartUpdates(bool updated)
+        {
+            var here = Once(3000); here.Tick += (s, a) => Updater.Arrived(updated); here.Start();
+            bool hurry = Environment.GetEnvironmentVariable("PILLDOCK_TEST_FEED") != null; // the update test doesn't wait for a quiet evening
+            var look = new DispatcherTimer { Interval = hurry ? TimeSpan.FromSeconds(6) : TimeSpan.FromMinutes(1) }; look.Tick += (s, a) => { look.Interval = TimeSpan.FromHours(6); if (Settings.AutoUpdate) _ = Updater.Check(true); }; look.Start();
+            var quiet = new DispatcherTimer { Interval = TimeSpan.FromSeconds(hurry ? 2 : 30) }; quiet.Tick += (s, a) => { if (Settings.AutoUpdate && Updater.Ready && (hurry || Quiet())) UpdateNow(); }; quiet.Start();
+        }
+        bool Quiet() => PlayerScreen.Idle > TimeSpan.FromMinutes(3) && Player == null && settingsWindow == null && !Pills.Any(o => o.Panel?.IsOpen == true) && !Display.All().Any(Native.FullScreenOn);
+        bool offering;
+        internal async void UpdateNow()
+        {
+            if (!Updater.Ready || HandingOver || offering) return; offering = true;
+            try { if (await Updater.Offer()) { HandingOver = true; Shutdown(); } } finally { offering = false; }
+        }
+        void Release() { try { single?.ReleaseMutex(); } catch (ApplicationException) { } single?.Dispose(); single = null; }
 
         // ---- the full-screen player
 
@@ -139,7 +198,8 @@ namespace PillDock
             else if (Settings.DockEnabled && tray != null) { tray.Dispose(); tray = null; }
         }
 
-        internal void ShowSettings()
+        internal void ShowSettings() => ShowSettings(-1);
+        internal void ShowSettings(int page)
         {
             if (settingsWindow == null)
             {
@@ -147,7 +207,7 @@ namespace PillDock
                 settingsWindow.PreviewChanged += Hold; settingsWindow.Closed += (s, a) => { settingsWindow = null; Hold(); };
                 settingsWindow.Show(); Hold();
             }
-            settingsWindow.Activate();
+            if (page >= 0) settingsWindow.Nav.SelectedIndex = page; settingsWindow.Activate();
             void Hold() { foreach (var o in Pills) o.HoldForSettings(settingsWindow?.Preview == true); }
         }
 
@@ -163,8 +223,10 @@ namespace PillDock
             if (Settings != null)
             {
                 Settings.Save(); Key?.Dispose(); idle.Stop(); Player?.Close(); foreach (var o in Pills.ToList()) o.Dispose();
-                RestoreTaskbar(); tray?.Dispose(); Hub.Dispose();
+                // A new version takes over at once, so the Windows taskbar doesn't come back in between.
+                if (HandingOver) { styler?.Stop(); Watchdog.Dismiss(); } else RestoreTaskbar(); tray?.Dispose(); Hub.Dispose();
             }
+            if (HandingOver) Release();
             base.OnExit(e);
         }
     }

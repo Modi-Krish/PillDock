@@ -38,6 +38,7 @@ namespace PillDock.Overlays
         // The pictures of open windows: they come after a short rest on an icon, and wait a moment before they go.
         WindowPeek peek; readonly System.Windows.Threading.DispatcherTimer rest = new System.Windows.Threading.DispatcherTimer(), away = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(260) }; Tile hushed; // no pictures again right after a click
         internal WindowPeek Peek => peek;
+        public override void Tidy() { base.Tidy(); if (peek != null && !peek.IsOpen) { peek.Dispose(); peek = null; } }
 
         protected override int Edge => 1;
 
@@ -433,7 +434,7 @@ namespace PillDock.Overlays
                 if (t.App != null) m.Items.Add(MenuHost.Item(t.App.Windows.Count > 1 ? $"Close all {t.App.Windows.Count} windows" : "Close window", () => t.App.Windows.ForEach(AppTracker.Close), "\uE8BB"));
                 m.Items.Add(new Separator());
             }
-            else if (t?.Kind == Kind.Start) { m.Items.Add(MenuHost.Item("Windows Start menu", () => Native.WinKey(), "\uE782")); m.Items.Add(new Separator()); }
+            else if (t?.Kind == Kind.Start) { m.Items.Add(MenuHost.Item("Windows Start menu", () => Native.WinKey(), "\uE71D")); m.Items.Add(new Separator()); }
             else if (t?.Kind == Kind.Search) { m.Items.Add(MenuHost.Item("Windows search", () => { Native.WinKey(0x53); Hide.Dismiss(); }, "\uE721")); m.Items.Add(new Separator()); }
             m.Items.Add(MenuHost.Item("PillDock settings", openSettings, "\uE713"));
             m.Items.Add(MenuHost.Item("Exit PillDock", () => Application.Current.Shutdown(), "\uE7E8"));

@@ -12,7 +12,7 @@ Live blur, light that bends at the edges, and motion that follows your pointer.
 
 ### [Download PillDock.exe](https://github.com/Modi-Krish/PillDock/releases/latest/download/PillDock.exe)
 
-One file. Nothing else to install.
+One file. Nothing else to install. [Visit the website](https://modi-krish.github.io/PillDock/) to try the dock in your browser.
 
 <br>
 
@@ -141,11 +141,24 @@ Press the Windows key and the glass Start opens instead of the Windows one. Shor
 
 If a phone is linked through Phone Link, it stands beside Start: battery and connection, messages, calls, photos, sending files, and its latest items. The phone button next to the search field hides it.
 
+## Small and quiet
+
+Windows' own compositor draws the glass, and PillDock hands its memory back when you leave it alone.
+
+| At rest | Memory |
+| --- | --- |
+| PillDock with its helper | 12 MB |
+| The Windows parts it stands in for: Start, Search, notifications, quick settings, widgets | 97 MB |
+
+Measured on one Windows 11 laptop, as Task Manager counts it. While you use PillDock it takes up to about 95 MB. Windows keeps its own parts loaded, so PillDock's memory comes on top of theirs.
+
 ## Install
 
-1. [Download **PillDock.exe**](https://github.com/Modi-Krish/PillDock/releases/latest/download/PillDock.exe) and put it somewhere permanent, such as your Documents folder.
-2. Open it. The settings window appears the first time.
-3. To have it every day, turn on **Start with Windows** under **Behaviour**.
+1. [Download **PillDock.exe**](https://github.com/Modi-Krish/PillDock/releases/latest/download/PillDock.exe) and open it.
+2. Read the [terms](TERMS.md) and choose **Accept and install**. PillDock goes into your own user folder and needs no administrator rights.
+3. Rest the pointer on the bottom edge of the screen.
+
+From then on it keeps itself up to date: a new version is checked, installed while you're away, and undone if it doesn't start properly. You can switch that off under **Updates**. To remove PillDock, use **Installed apps** in Windows.
 
 > [!NOTE]
 > PillDock isn't signed by a registered publisher, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**. If you'd rather not, you can [build it yourself](#build-it-yourself).
@@ -195,7 +208,7 @@ Right-click a dock icon and choose **Exit PillDock**. The taskbar also comes bac
 <summary><b>Does it send anything about me anywhere?</b></summary>
 <br>
 
-No. PillDock has no accounts, no tracking and no online service. Your apps, files, notifications, music, calendar notes and phone details are read on your PC and stay there. To open Start with the Windows key, PillDock has to notice whether another key is pressed with it; it never records what you type, and you can switch this off under **Dock**. Wi-Fi passwords go straight to Windows and are never kept by PillDock. A web search opens in your browser, and only when you choose it.
+No. PillDock has no accounts and no tracking. It asks GitHub whether there is a new version, and nothing else; you can switch that off. Your apps, files, notifications, music, calendar notes and phone details are read on your PC and stay there. To open Start with the Windows key, PillDock has to notice whether another key is pressed with it; it never records what you type, and you can switch this off under **Dock**. Wi-Fi passwords go straight to Windows and are never kept by PillDock. A web search opens in your browser, and only when you choose it.
 
 </details>
 

@@ -70,6 +70,10 @@ namespace PillDock
         public double Opacity { get => Get(100.0); set => Set(Math.Clamp(value, 30, 100)); }
         public double Padding { get => Get(10.0); set => Set(Math.Clamp(value, 0, 60)); }
 
+        // Not touched by "Reset to defaults"
+        public bool AutoUpdate { get => Get(true); set => Set(value); }
+        public int TermsAccepted { get => Get(0); set => Set(value); }
+
         public List<Pin> Pins { get => Get<List<Pin>>(null); set => Set(value); }
         public List<string> StartPins { get => Get<List<string>>(null); set => Set(value); } // app ids; null until brought over from Windows
 
@@ -87,7 +91,7 @@ namespace PillDock
         // Back to factory look and behaviour; pinned apps stay.
         public void Reset()
         {
-            foreach (var name in values.Keys.Where(k => k != nameof(Pins) && k != nameof(StartPins)).ToList())
+            foreach (var name in values.Keys.Where(k => k != nameof(Pins) && k != nameof(StartPins) && k != nameof(AutoUpdate) && k != nameof(TermsAccepted)).ToList())
             {
                 values.Remove(name); PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
             }

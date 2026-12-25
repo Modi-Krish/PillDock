@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PillDock: your Windows taskbar, in glass</title>
+<meta name="description" content="A glass dock, status pill, music player, Start and Search for Windows 11. Free, open source, one file to install.">
+<meta name="theme-color" content="#1b1d45">
+<meta property="og:title" content="PillDock: your Windows taskbar, in glass">
+<meta property="og:description" content="A glass dock, status pill, music player, Start and Search for Windows 11. Free and open source.">
+<meta property="og:image" content="https://modi-krish.github.io/PillDock/images/start-dark.png">
+<meta property="og:url" content="https://modi-krish.github.io/PillDock/">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="images/icon.png">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="dark">
+<a class="skip" href="#dock">Skip to content</a>
+<canvas id="sky" aria-hidden="true"></canvas>
+<div id="dim" aria-hidden="true"></div>
+
+<!-- The status pill. Its clock follows the scroll. -->
+<div class="pill glass" id="pill">
+  <button class="song" id="pillsong" aria-label="Jump to the music section" tabindex="-1"><canvas width="48" height="48"></canvas><span></span><i class="bars" aria-hidden="true"><b></b><b></b><b></b><b></b></i></button>
+  <a class="part" href="#pill-demo" aria-label="Quick settings"><svg><use href="#i-bell"/></svg><svg id="pbt"><use href="#i-bt"/></svg><svg id="pwifi"><use href="#i-wifi"/></svg><svg><use href="#i-vol"/></svg><span class="batt" aria-hidden="true"><i></i></span></a>
+  <a class="part clock" href="#top" aria-label="Back to the top"><time id="clock">6:12</time></a>
+</div>
+
+<main>
+  <section id="top" class="hero" data-time="372">
+    <h1><span>Your taskbar,</span> <span>in glass.</span></h1>
+    <p class="lead">PillDock replaces the Windows 11 taskbar with a dock, a status pill and a Start that bend the light behind them.</p>
+    <p class="cta"><a class="get" data-download href="https://github.com/Modi-Krish/PillDock/releases/latest/download/PillDock.exe"><svg><use href="#i-down"/></svg>Download for Windows 11</a><a class="plain" href="https://github.com/Modi-Krish/PillDock">See the source</a></p>
+    <p class="fine">Free and open source. <span data-version>One file, 71 MB.</span></p>
+    <p class="nudge" aria-hidden="true">Move your pointer along the dock</p>
+  </section>
+
+  <section id="dock" data-time="560">
+    <div class="split">
+      <div class="words">
+        <h2>It moves the way your hand does</h2>
+        <p>The dock below is a working copy. It runs on the same curve as the app: the icon under your pointer stays exactly under your pointer, and its neighbours make room.</p>
+        <p>Rest on an icon and small live pictures of its open windows appear. Pick one, or close it right there.</p>
+      </div>
+      <figure class="shot tilt"><picture><source srcset="images/windows-light.png"><img src="images/windows-light.png" width="940" height="300" alt="Three small window pictures above the browser icon in the PillDock dock" loading="lazy"></picture><figcaption>From the app: three browser windows, one rest of the pointer</figcaption></figure>
+    </div>
+    <ul class="traits">
+      <li><b>Out of the way.</b> It slides up when you rest on the bottom edge, and stays down in games and films.</li>
+      <li><b>Or always there.</b> Pinned open, it floats over your windows. They keep their full size.</li>
+      <li><b>Never lost.</b> Exit PillDock and the Windows taskbar is back at once.</li>
+    </ul>
+  </section>
+
+  <section id="pill-demo" data-time="750">
+    <div class="split flip">
+      <div class="words">
+        <h2>Settings, without Settings</h2>
+        <p>Click the pill at the top of your screen and everything you change ten times a day is right there. Join a Wi-Fi network, pair your earphones, choose a speaker. No Windows settings page in between.</p>
+        <p>Go on, try it. The brightness slider really dims this page.</p>
+      </div>
+      <div class="panel glass" id="quick" role="group" aria-label="Quick settings you can try">
+        <div class="page home">
+          <div class="tiles">
+            <div class="tile"><button class="disc" data-flip="wifi" aria-pressed="true" aria-label="Wi-Fi"><svg><use href="#i-wifi"/></svg></button><button class="go" data-page="wifi"><b>Wi-Fi</b><small id="wname">Home Wi-Fi</small><svg><use href="#i-next"/></svg></button></div>
+            <div class="tile"><button class="disc" data-flip="bt" aria-pressed="true" aria-label="Bluetooth"><svg><use href="#i-bt"/></svg></button><button class="go" data-page="bt"><b>Bluetooth</b><small id="bname">Travel Buds</small><svg><use href="#i-next"/></svg></button></div>
+          </div>
+          <div class="sliders">
+            <label><svg><use href="#i-sun"/></svg><input id="bright" type="range" min="30" max="100" value="100" aria-label="Brightness of this page"></label>
+            <label><svg><use href="#i-vol"/></svg><input id="loud" type="range" min="0" max="100" value="55" aria-label="Volume of the song on this page"></label>
+          </div>
+          <p class="foot">Battery 84%, about 5 h 12 min left</p>
+        </div>
+        <div class="page sub" id="sub" hidden></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="music" data-time="1070">
+    <div class="split">
+      <div class="words">
+        <h2>The song gets the good seat</h2>
+        <p>Whatever plays, in the browser, Spotify or any other player, shows up in the pill with its cover. The line under the title rises and falls with the sound itself.</p>
+        <p>Press play. This page makes a little music of its own, so you can see it move.</p>
+        <p class="more"><a href="#player">There is a full-screen player too</a></p>
+      </div>
+      <div class="card" id="card" role="group" aria-label="Music card you can play">
+        <canvas id="cover" aria-hidden="true"></canvas>
+        <header><b>Your browser</b><span>Speakers <svg><use href="#i-spk"/></svg></span></header>
+        <p class="title" id="title"></p>
+        <canvas id="wave" aria-hidden="true"></canvas>
+        <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position in the song">
+        <div class="times"><span id="now">0:00</span><span id="len">0:00</span></div>
+        <div class="buttons"><button data-m="prev" aria-label="Previous"><svg><use href="#i-prev"/></svg></button><button data-m="play" class="big" aria-label="Play"><svg><use id="playicon" href="#i-play"/></svg></button><button data-m="next" aria-label="Next"><svg><use href="#i-nxt"/></svg></button></div>
+      </div>
+    </div>
+    <figure class="wide tilt" id="player"><img src="images/player.png" width="1600" height="900" alt="The full-screen player: time, cover, seek bar and volume" loading="lazy"><figcaption>Full screen, one click from the card</figcaption></figure>
+  </section>
+
+  <section id="start" data-time="1180">
+    <h2>Press the Windows key</h2>
+    <p class="lead">Your pins, your recent files, every app, and the phone you linked with its battery, messages and latest photos. Start typing and it searches.</p>
+    <figure class="wide tilt"><img src="images/start-dark.png" width="1600" height="900" alt="The glass Start with a linked phone beside it, above the dock" loading="lazy"><figcaption>Start, with sample apps and a sample phone</figcaption></figure>
+  </section>
+
+  <section id="light" data-time="1290">
+    <div class="split">
+      <div class="words">
+        <h2>Lighter than what it replaces</h2>
+        <p data-memtext>Windows' own compositor draws the glass, and PillDock hands its memory back when you leave it alone. Windows keeps its own parts loaded, so these few megabytes come on top.</p>
+        <details><summary>How this was measured</summary><p data-method></p></details>
+      </div>
+      <div class="bars2" id="mem" role="img" aria-label=""></div>
+    </div>
+    <ul class="traits">
+      <li><b>Always current.</b> New versions arrive by themselves while you're away. If one misbehaves, PillDock goes back to the last good one.</li>
+      <li><b>Nobody watching.</b> No account, no tracking, no ads. It talks to GitHub for updates and to nothing else.</li>
+      <li><b>Yours to read.</b> Every line is on GitHub under the MIT licence.</li>
+    </ul>
+  </section>
+
+  <section id="install" class="final" data-time="1365">
+    <h2>Tonight, then?</h2>
+    <p class="lead">It takes about a minute, and Windows gets its taskbar back whenever you say so.</p>
+    <p class="cta"><a class="get" data-download href="https://github.com/Modi-Krish/PillDock/releases/latest/download/PillDock.exe"><svg><use href="#i-down"/></svg>Download PillDock</a></p>
+    <ol class="steps">
+      <li><b>Open PillDock.exe.</b> Windows may say it doesn't know the publisher. Choose <em>More info</em>, then <em>Run anyway</em>.</li>
+      <li><b>Read the terms and accept.</b> They're short. PillDock installs itself for you alone, without administrator rights.</li>
+      <li><b>Rest your pointer on the bottom edge.</b> That's it.</li>
+    </ol>
+    <div class="faq">
+      <details><summary>Why does Windows warn me?</summary><p>The program isn't signed by a registered publisher, which costs money every year. The source is public, and each release lists the fingerprint of its file, so you can check that you have the real one.</p></details>
+      <details><summary>What do I need?</summary><p>64-bit Windows 11. Nothing else has to be installed.</p></details>
+      <details><summary>How do I get rid of it?</summary><p>Like any other app: Settings, Apps, Installed apps, PillDock, Uninstall. Your taskbar returns by itself.</p></details>
+      <details><summary>Does it change my taskbar for good?</summary><p>No. The Windows taskbar is only hidden while PillDock runs. It also comes back if PillDock crashes or is ended from Task Manager.</p></details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>PillDock is free software by Modi Krish, not made or approved by Microsoft. Names and files in the pictures are made up.</p>
+  <p><a href="https://github.com/Modi-Krish/PillDock">Source code</a><a href="https://github.com/Modi-Krish/PillDock/releases">All versions</a><a href="https://github.com/Modi-Krish/PillDock/blob/main/TERMS.md">Terms</a><a href="https://github.com/Modi-Krish/PillDock/issues">Report a problem</a></p>
+</footer>
+
+<!-- The dock is the navigation. -->
+<nav class="dock glass" id="nav" aria-label="Sections"></nav>
+<div class="peek glass" id="peek" aria-hidden="true"><b></b><img alt=""></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <filter id="bend" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feImage id="bendmap" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter>
+    <linearGradient id="gA" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#7cd3ff"/><stop offset="1" stop-color="#0a66d6"/></linearGradient>
+    <linearGradient id="gB" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffd59a"/><stop offset="1" stop-color="#ff6b4a"/></linearGradient>
+    <linearGradient id="gC" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ff9ac0"/><stop offset="1" stop-color="#c22b6b"/></linearGradient>
+    <linearGradient id="gD" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#9ff0c8"/><stop offset="1" stop-color="#0f8f6f"/></linearGradient>
+    <linearGradient id="gE" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#cfd8ea"/></linearGradient>
+    <linearGradient id="gF" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#4a5270"/><stop offset="1" stop-color="#161a2c"/></linearGradient>
+  </defs>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.6 1.6H4.400ZM10 20.200a2.200 2.200 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+  <symbol id="i-bt" viewBox="0 0 24 24"><path d="m7 7.500 10 9-5 4.500V3l5 4.500-10 9" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M3 9.500a13.500 13.500 0 0 1 18 0M6 13a9 9 0 0 1 12 0M9 16.400a4.600 4.600 0 0 1 6 0" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"/><circle cx="12" cy="19.400" r="1.500" fill="currentColor"/></symbol>
+  <symbol id="i-vol" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500ZM15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.800" fill="none" stroke="currentColor" stroke-width="1.700"/><path d="M12 3v2.200M12 18.800V21M3 12h2.200M18.800 12H21M5.600 5.600l1.600 1.600M16.800 16.800l1.600 1.600M5.600 18.400l1.600-1.600M16.800 7.200l1.600-1.600" stroke="currentColor" stroke-width="1.700" stroke-linecap="round"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="m9.500 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5.500" y="10.500" width="13" height="9.500" rx="2.500" fill="none" stroke="currentColor" stroke-width="1.700"/><path d="M8.500 10.500V8a3.500 3.500 0 0 1 7 0v2.500" fill="none" stroke="currentColor" stroke-width="1.700"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 24 24"><path d="m5.500 12.500 4.300 4.300 8.700-9.300" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5.500v13M5.500 12h13" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"/></symbol>
+  <symbol id="i-ear" viewBox="0 0 24 24"><path d="M5 14.500V12a7 7 0 0 1 14 0v2.500M5 14v4.500h2.700V14ZM19 14v4.500h-2.700V14Z" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linejoin="round"/></symbol>
+  <symbol id="i-mouse" viewBox="0 0 24 24"><rect x="7.500" y="3.500" width="9" height="17" rx="4.500" fill="none" stroke="currentColor" stroke-width="1.700"/><path d="M12 7v3" stroke="currentColor" stroke-width="1.700" stroke-linecap="round"/></symbol>
+  <symbol id="i-spk" viewBox="0 0 24 24"><rect x="6.500" y="3" width="11" height="18" rx="2.500" fill="none" stroke="currentColor" stroke-width="1.700"/><circle cx="12" cy="14.500" r="3" fill="none" stroke="currentColor" stroke-width="1.700"/><circle cx="12" cy="7.300" r="1.100" fill="currentColor"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.200c0-.9 1-1.500 1.800-1l10 6.800c.7.500.7 1.500 0 2l-10 6.800c-.8.500-1.800-.1-1.800-1Z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4.500" width="4.200" height="15" rx="1.400" fill="currentColor"/><rect x="13.800" y="4.500" width="4.200" height="15" rx="1.400" fill="currentColor"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M18.500 6.300v11.400c0 .8-.9 1.300-1.600.8L9 13v5H6.500V6H9v5l7.900-5.500c.7-.5 1.600 0 1.600.8Z" fill="currentColor"/></symbol>
+  <symbol id="i-nxt" viewBox="0 0 24 24"><path d="M5.500 6.300v11.400c0 .8.900 1.300 1.600.8L15 13v5h2.500V6H15v5L7.100 5.500c-.7-.5-1.600 0-1.600.8Z" fill="currentColor"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11m0 0 4.500-4.500M12 15l-4.500-4.500M5 19.500h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+<script>window.PILLDOCK_MEMORY={us:12,them:97,how:"Private memory, as Task Manager counts it, on one Windows 11 laptop with 16 GB on 26 December 2026. PillDock 1.3.0 and its small helper had been left alone for almost three minutes. While you use it, it takes up to about 95 MB and hands that back some 20 seconds later. The Windows parts are the Start, Search, notification, quick settings and widget processes, measured at the same moment. Your numbers will differ."}</script>
+<script src="site.js" defer></script>
+</body>
+</html>

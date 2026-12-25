@@ -45,9 +45,10 @@ namespace PillDock.Glass
         static void CreateDevice()
         {
             const uint BGRA = 0x20;
-            int hr = D3D11CreateDevice(IntPtr.Zero, 1, IntPtr.Zero, BGRA, IntPtr.Zero, 0, 7, out d3d, out _, out d3dContext);
-            // No usable GPU (remote session, driver update): use the software device.
-            if (hr < 0) Check(D3D11CreateDevice(IntPtr.Zero, 5, IntPtr.Zero, BGRA, IntPtr.Zero, 0, 7, out d3d, out _, out d3dContext));
+            // This device only carries finished pictures over to Windows' compositor, which does all the moving and blending on the graphics card
+            // itself. The software device does that just as well, without loading a second copy of the graphics driver into this process.
+            int hr = D3D11CreateDevice(IntPtr.Zero, 5, IntPtr.Zero, BGRA, IntPtr.Zero, 0, 7, out d3d, out _, out d3dContext);
+            if (hr < 0) Check(D3D11CreateDevice(IntPtr.Zero, 1, IntPtr.Zero, BGRA, IntPtr.Zero, 0, 7, out d3d, out _, out d3dContext));
             var interop = Query(Compositor, IID_CompositorInterop);
             try
             {
@@ -56,6 +57,13 @@ namespace PillDock.Glass
                 graphics = MarshalInspectable<CompositionGraphicsDevice>.FromAbi(result); Marshal.Release(result);
             }
             finally { Marshal.Release(interop); }
+        }
+
+        // Lets the graphics driver drop its spare buffers.
+        public static void Trim()
+        {
+            if (d3d == IntPtr.Zero) return; var iid = new Guid("6007896C-3244-4AFD-BF18-A6D3BEDA5023");
+            if (Marshal.QueryInterface(d3d, ref iid, out var p) == 0) { ((delegate* unmanaged<IntPtr, void>)Slot(p, 17))(p); Marshal.Release(p); }
         }
 
         static bool resetting;

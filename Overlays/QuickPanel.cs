@@ -8,7 +8,7 @@ namespace PillDock.Overlays
     // Wi-Fi, Bluetooth and the sound output each have a page of their own, which takes the place of the first one.
     sealed class QuickPanel : StackPanel // a stack may grow past the window, which is how the panel learns its new height
     {
-        readonly StackPanel home = new StackPanel(); public PanelPage Page { get; private set; } public PanelTile Wifi => wifi; public Button Speakers { get; private set; }
+        readonly StackPanel home = new StackPanel(); public PanelPage Page { get; private set; } public PanelTile Wifi => wifi; public Button Speakers { get; private set; } public Button News { get; private set; }
         readonly SystemInfo info; readonly PanelTile wifi, bluetooth, airplane, saver, captions, access;
         readonly PanelSlider brightness = new PanelSlider("Brightness"), volume = new PanelSlider("Volume");
         readonly Button mute; readonly TextBlock battery; readonly Latest dim = new Latest(v => Brightness.Write(v));
@@ -50,6 +50,12 @@ namespace PillDock.Overlays
             battery = Parts.Text("", 12.5, false, "Quiet"); var foot = new DockPanel { Margin = new Thickness(12, 6, 4, 0) };
             var gear = Parts.Button("Round", "\uE713", "Windows settings", () => Parts.Open("ms-settings:")); DockPanel.SetDock(gear, Dock.Right); foot.Children.Add(gear); foot.Children.Add(battery); home.Children.Add(foot);
 
+            // Only there while an update waits, or on the day one arrived.
+            if (Updater.Ready || Updater.State.Updated > DateTime.Now.AddHours(-20))
+            {
+                bool ready = Updater.Ready; var app = (App)Application.Current; var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 8, 0) }; words.Children.Add(Parts.Text(ready ? $"PillDock {Updater.State.Latest} is ready" : "Updated to PillDock " + Setup.Version, 12.5, true)); words.Children.Add(Parts.Text(ready ? "It installs when you step away" : "See what changed", 11.5, false, "Quiet"));
+                News = Parts.Button(ready ? "Main" : "Text", ready ? "Update now" : "What's new", ready ? "Update now" : "What's new", () => { if (ready) app.UpdateNow(); else app.ShowSettings(5); }); News.VerticalAlignment = VerticalAlignment.Center; var line = new DockPanel { Margin = new Thickness(6, 8, 10, 8) }; DockPanel.SetDock(News, Dock.Right); line.Children.Add(News); line.Children.Add(words); home.Children.Insert(0, new Border { CornerRadius = new CornerRadius(22), Margin = new Thickness(4, 2, 4, 6), Child = line }.Colour(Border.BackgroundProperty, "Tile"));
+            }
             settle.Tick += (s, e) => { if (--checks <= 0) settle.Stop(); Update(); };
             info.Changed += Update; Unloaded += (s, e) => { info.Changed -= Update; settle.Stop(); };
             Update(); Go(start);

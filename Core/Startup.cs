@@ -7,11 +7,17 @@ namespace PillDock
     static class Startup
     {
         const string Key = @"Software\Microsoft\Windows\CurrentVersion\Run", Name = "PillDock";
-        static string Command => $"\"{Environment.ProcessPath}\"";
+        static string Quoted(string path) => $"\"{path}\"";
+        static string Now { get { using var k = Registry.CurrentUser.OpenSubKey(Key); return k?.GetValue(Name) as string; } }
         public static bool Enabled
         {
-            get { using var k = Registry.CurrentUser.OpenSubKey(Key); return string.Equals(k?.GetValue(Name) as string, Command, StringComparison.OrdinalIgnoreCase); }
-            set { using var k = Registry.CurrentUser.CreateSubKey(Key); if (value) k.SetValue(Name, Command); else k.DeleteValue(Name, false); }
+            get => string.Equals(Now, Quoted(Environment.ProcessPath), StringComparison.OrdinalIgnoreCase);
+            set => Set(value, Environment.ProcessPath);
         }
+        public static bool Used => Now != null; // by any copy
+        public static bool Is(string path) => string.Equals(Now, Quoted(path), StringComparison.OrdinalIgnoreCase);
+        public static void Set(bool on, string path) { using var k = Registry.CurrentUser.CreateSubKey(Key); if (on) k.SetValue(Name, Quoted(path)); else k.DeleteValue(Name, false); }
+        // Takes the entry away only if it belongs to this copy.
+        public static void Forget(string path) { if (string.Equals(Now, Quoted(path), StringComparison.OrdinalIgnoreCase)) Set(false, path); }
     }
 }

@@ -178,7 +178,7 @@ namespace PillDock.Overlays
         protected void TogglePanel(string name, Func<System.Windows.FrameworkElement> content, double width, float gap)
         {
             if (PanelOpen && Panel.Showing == name) { Panel.Close(true); return; }
-            if (Panel == null) { Panel = new GlassPanel(); Panel.Closed += () => { if (disposed) return; Hide.Hold(HeldBySettings); Hide.Reconsider(); PanelChanged(); }; }
+            if (Panel == null) { Panel = new GlassPanel(); Panel.Closed += () => { if (disposed) return; PanelClosed?.Invoke(); Hide.Hold(HeldBySettings); Hide.Reconsider(); PanelChanged(); }; }
             var p = PillOnScreen; bool up = Edge > 0; bool middle = PanelsCentred; int x = middle ? (p.Left + p.Right) / 2 : p.Right, y = up ? p.Top - (int)gap : p.Bottom + (int)gap, w = (int)Px(width), h = (int)Px(400);
             int l = middle ? x - w / 2 : x - w; var behind = up ? new RECT(l, y - h, l + w, y) : new RECT(l, y, l + w, y + h);
             // More body than the pill, so small text stays easy to read whatever is behind it.
@@ -186,6 +186,9 @@ namespace PillDock.Overlays
             look.Dark = PanelOpen ? Panel.Dark : S.Theme == GlassTheme.Adaptive ? Brightness(behind) < .5 : S.Theme == GlassTheme.Dark;
             Panel.Dark = look.Dark; Hide.Hold(true); Panel.Show(name, content(), look, Display, x, y, up, middle, width); PanelChanged();
         }
+        public event Action PanelClosed;
+        // A panel that hasn't been needed for a while is let go; making a new one takes a few hundredths of a second.
+        public virtual void Tidy() { if (Panel != null && !Panel.IsOpen) { Panel.Dispose(); Panel = null; } }
         protected virtual void PanelChanged() { }
         protected virtual bool PanelsCentred => true; // under or over the middle of the pill, or in line with its right end
 

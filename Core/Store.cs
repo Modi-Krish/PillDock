@@ -10,6 +10,11 @@ namespace PillDock
         public static readonly string Folder = Pick();
         public static string File(string name) => Path.Combine(Folder, name);
 
+        public static bool Beside => string.Equals(Path.GetFullPath(Folder), Path.GetFullPath(AppContext.BaseDirectory), StringComparison.OrdinalIgnoreCase); // a copy that keeps everything in its own folder
+
+        // For somebody who declines the terms: not even an empty folder stays.
+        public static void LeaveNothing() { try { if (!Beside && Directory.Exists(Folder) && Directory.GetFileSystemEntries(Folder).Length == 0) Directory.Delete(Folder); } catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { } }
+
         static string Pick()
         {
             if (System.IO.File.Exists(Path.Combine(AppContext.BaseDirectory, "settings.json"))) return AppContext.BaseDirectory;

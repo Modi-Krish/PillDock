@@ -29,11 +29,12 @@ namespace PillDock
                 DwmSetWindowAttribute(h, 20, ref on, 4); DwmSetWindowAttribute(h, 35, ref colour, 4);
             };
         }
+        internal static ResourceDictionary Look() => (ResourceDictionary)Application.LoadComponent(new Uri("/PillDock;component/SettingsLook.xaml", UriKind.Relative));
         void Preview_Changed(object sender, RoutedEventArgs e) => PreviewChanged?.Invoke();
 
         void Nav_Changed(object sender, SelectionChangedEventArgs e)
         {
-            Page.Children.Clear(); Scroller.ScrollToTop();
+            Page.Children.Clear(); if (e != null) Scroller.ScrollToTop();
             switch (Nav.SelectedIndex)
             {
                 case 0:
@@ -66,7 +67,33 @@ namespace PillDock
                     Slide("Corner roundness", nameof(Settings.Roundness), 0, 100, "{0:0}%"); Slide("Opacity", nameof(Settings.Opacity), 30, 100, "{0:0}%"); Slide("Side padding", nameof(Settings.Padding), 0, 60, "{0:0} px");
                     Card(null); Buttons(("Windows taskbar settings", () => Process.Start(new ProcessStartInfo("ms-settings:taskbar") { UseShellExecute = true }))); break;
             }
+            if (Nav.SelectedIndex == 5) Updates();
             Page.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)));
+        }
+
+        // ---- updates
+
+        readonly System.Windows.Threading.DispatcherTimer watching = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) }; TextBlock news; Border filled; bool wired;
+        // For the self-test.
+        internal string News => news?.Text; internal Button CheckButton { get; private set; } internal Button RestartButton { get; private set; }
+
+        void Updates()
+        {
+            if (!wired) { wired = true; Updater.Changed += Again; watching.Tick += (s, e) => Follow(); Closed += (s, e) => { Updater.Changed -= Again; watching.Stop(); }; }
+            var u = Updater.State; Card("PillDock " + Setup.Version); news = new TextBlock { Foreground = (Brush)Resources["Quiet"], FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 2) }; card.Children.Add(news);
+            filled = new Border { Height = 4, CornerRadius = new CornerRadius(2), Background = (Brush)Resources["Accent"], HorizontalAlignment = HorizontalAlignment.Left, Width = 0 }; card.Children.Add(new Border { Height = 4, CornerRadius = new CornerRadius(2), Background = (Brush)Resources["Line"], Margin = new Thickness(0, 8, 0, 0), Child = filled, Visibility = Updater.Busy ? Visibility.Visible : Visibility.Collapsed });
+            var row = new WrapPanel { Margin = new Thickness(0, 12, 0, 12) }; CheckButton = new Button { Content = Updater.Busy ? "Looking\u2026" : "Check now", IsEnabled = !Updater.Busy, Margin = new Thickness(0, 0, 10, 0) }; CheckButton.Click += (s, e) => _ = Updater.Check(true); RestartButton = null;
+            if (Updater.Ready) { RestartButton = new Button { Content = "Update now", Margin = new Thickness(0, 0, 10, 0) }; RestartButton.SetResourceReference(StyleProperty, "Primary"); RestartButton.Click += (s, e) => ((App)Application.Current).UpdateNow(); row.Children.Add(RestartButton); }
+            row.Children.Add(CheckButton); if (Updater.Newer && !Updater.CanInstall) { var get = new Button { Content = "Open the download page" }; get.Click += (s, e) => Overlays.Parts.Open(Updater.Page + "/releases/latest"); row.Children.Add(get); } card.Children.Add(row);
+            Toggle("Update automatically", "Looks for a new version every few hours and installs it when you are not using the PC.", nameof(Settings.AutoUpdate)); Follow(); if (Updater.Busy) watching.Start(); else watching.Stop();
+            if (!string.IsNullOrWhiteSpace(u.Notes)) { Card(Updater.Newer ? "New in " + u.Latest : "What's new"); var n = WelcomeWindow.Write(u.Notes); n.Margin = new Thickness(0, 10, 0, 6); card.Children.Add(n); }
+            Card("About"); Buttons(("Website", () => Overlays.Parts.Open(Updater.Site)), ("Source code", () => Overlays.Parts.Open(Updater.Page)), ("Terms", () => new Window { Title = "PillDock terms", Owner = this, Width = 620, Height = 640, WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, Background = Background, Foreground = Foreground, FontFamily = FontFamily, Resources = Look(), Content = new ScrollViewer { Padding = new Thickness(26, 20, 20, 20), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = WelcomeWindow.Write(Terms.Text) } }.Show()));
+        }
+        void Again() { if (Nav.SelectedIndex == 5) Nav_Changed(null, null); }
+        void Follow()
+        {
+            var u = Updater.State; double done = Updater.Progress; if (filled?.Parent is Border b && b.ActualWidth > 0) filled.Width = b.ActualWidth * done;
+            news.Text = Updater.Busy ? done > 0 ? $"Downloading the new version, {done:0%}" : "Asking GitHub for the newest version" : u.Error != null ? u.Error + ". It is tried again later." : Updater.Ready ? $"Version {u.Latest} is ready. It installs by itself when you step away, or right now if you like." : Updater.Newer && u.Skip == u.Latest ? $"Version {u.Latest} didn't start properly here, so PillDock went back to this one." : Updater.Newer ? $"Version {u.Latest} is out." + (Updater.CanInstall ? "" : Setup.OneFile ? " PillDock can't write to its folder, so please replace the file yourself." : " This copy was built from source, so it doesn't update itself.") : u.Checked == default ? "Not checked yet" : "You have the newest version. Last checked " + char.ToLower(Catalog.When(u.Checked)[0]) + Catalog.When(u.Checked).Substring(1) + ".";
         }
 
         // ---- building blocks

@@ -34,7 +34,7 @@ namespace PillDock.Overlays
             Children.Add(new ScrollViewer { Content = List, MaxHeight = 380, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
             var foot = Parts.Button("Row", Parts.Text(more, 11.5, false, "Quiet"), more, () => Parts.Open(page)); foot.Padding = new Thickness(12, 5, 12, 6); foot.HorizontalAlignment = HorizontalAlignment.Left; foot.Margin = new Thickness(2, 6, 0, -4); Children.Add(foot);
             soon.Tick += (s, e) => { soon.Stop(); if (Here) Refresh(); };
-            Loaded += (s, e) => { Here = true; info.Changed += Refresh; Begin(); Refresh(); }; Unloaded += (s, e) => { Here = false; info.Changed -= Refresh; soon.Stop(); End(); };
+            Loaded += (s, e) => { Here = true; info.Changed += Refresh; Begin(); Refresh(); }; Unloaded += (s, e) => { Here = false; info.Changed -= Refresh; soon.Stop(); End(); Spin(false); }; // an endless turn would go on unseen
         }
         // Many reports arrive in a burst, from any thread; the list is brought up to date once.
         protected void Later() => Dispatcher.BeginInvoke(new Action(() => { if (Here && !soon.IsEnabled) soon.Start(); }));
@@ -44,7 +44,7 @@ namespace PillDock.Overlays
         protected void Spin(bool on)
         {
             if (on == searching || again == null) return;
-            searching = on; again.IsEnabled = !on; if (on) turn.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(1100)) { RepeatBehavior = RepeatBehavior.Forever }); else turn.BeginAnimation(RotateTransform.AngleProperty, null);
+            searching = on; again.IsEnabled = !on; if (on && Here) turn.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(1100)) { RepeatBehavior = RepeatBehavior.Forever }); else turn.BeginAnimation(RotateTransform.AngleProperty, null);
         }
 
         // Puts rows in order without disturbing one that is being used.

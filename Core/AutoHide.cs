@@ -13,7 +13,7 @@ namespace PillDock
         readonly Func<bool> blocked;
         POINT pointer; bool enabled = true, held, away;
 
-        public bool Shown { get; private set; }
+        public bool Shown { get; private set; } public bool Automatic => enabled;
         public event Action<bool> Changed;
 
         public AutoHide(Func<RECT> trigger, Func<RECT> keep, Func<bool> blocked)
