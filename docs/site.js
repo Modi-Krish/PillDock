@@ -129,6 +129,37 @@
   }
   let near = false; const pillSong = () => { const on = playing || near; $('#pill').classList.toggle('playing', on); $('#pillsong').tabIndex = on ? 0 : -1; }; $('#pillsong').addEventListener('click', () => $('#music').scrollIntoView());
 
+  // ---- the Windows taskbar, plain or in glass. The same proportions and the same wave as the dock.
+  const desk = $('#desk'), tb = $('#tb'), apps = [0, 5, 6, 4, 3].map((n, i) => {
+    const a = desk.appendChild(document.createElement('div')); a.className = 'app'; a.innerHTML = '<svg viewBox="0 0 48 48">' + ICONS[n][3] + '</svg>';
+    const dot = i > 1 ? desk.appendChild(document.createElement('i')) : null; if (dot) dot.className = i === 3 ? 'dot front' : 'dot'; return { a, dot };
+  });
+  const tune = { high: 60, size: 36, wide: 0 }, bar = { lit: false, moving: true, amount: 0, want: 0, x: 0 }; let real, goal;
+  function aim() {
+    const W = desk.clientWidth, n = apps.length; bar.moving = true; if (!bar.lit) { goal = { w: W, h: 48, size: 24, pitch: 44, pad: 0, under: 0, r: 0 }; real ??= { ...goal }; return; }
+    let size = Math.min(tune.size, tune.high - 14), gap = Math.max(8, size * .3), pad = (tune.high - size) / 2 + 2 - gap / 2; const room = W - 24, need = 2 * pad + n * (size + gap), k = Math.min(1, room / need); size *= k; pad *= k;
+    const w = Math.max(need * k, room * .8 * tune.wide / 100); goal = { w, h: tune.high, size, pitch: (w - 2 * pad) / n, pad, under: 12, r: tune.high / 2 }; real ??= { ...goal };
+  }
+  function stepBar(dt) {
+    const e = still ? 1 : 1 - Math.exp(-dt * 9); let left = 0; for (const k in goal) { real[k] += (goal[k] - real[k]) * e; left = Math.max(left, Math.abs(goal[k] - real[k])); }
+    bar.amount += (bar.want - bar.amount) * (still ? 1 : 1 - Math.exp(-dt * (bar.want ? 17 : 11)));
+    if (left < .05 && Math.abs(bar.want - bar.amount) < .002) { Object.assign(real, goal); bar.amount = bar.want; bar.moving = false; }
+    const W = desk.clientWidth, R = REACH * Math.min(real.pitch, real.size * 1.3), near = x => clamp((x - bar.x) / R, -1, 1), rise = x => bar.amount * Math.cos(Math.PI / 2 * near(x)) ** 2, shift = x => { const s = near(x); return bar.amount * MORE * R * (s / 2 + Math.sin(Math.PI * s) / (2 * Math.PI)); };
+    const a = (W - real.w) / 2, b = a + real.w, l = Math.max(0, a + shift(a)), r = Math.min(W, b + shift(b)); Object.assign(tb.style, { left: l + 'px', width: r - l + 'px', height: real.h + 'px', bottom: real.under + 'px', borderRadius: real.r + 'px' });
+    apps.forEach(({ a, dot }, i) => {
+      const c = W / 2 + (i - (apps.length - 1) / 2) * real.pitch, x = c + shift(c), y = real.under + (real.h - real.size) / 2; a.style.transform = 'translate(' + x + 'px, ' + -y + 'px) scale(' + real.size * (1 + MORE * rise(c)) / 120 + ')';
+      if (dot) dot.style.transform = 'translate(' + x + 'px, ' + -(real.under + (real.h - real.size) / 4 - 1.5) + 'px)';
+    });
+  }
+  function wear(lit) { bar.lit = lit; tb.classList.toggle('flat', !lit); desk.classList.toggle('lit', lit); $$('[data-look]').forEach(b => b.setAttribute('aria-pressed', (b.dataset.look === 'glass') === lit)); if (!lit) bar.want = 0; aim(); }
+  let chosen = false; $$('[data-look]').forEach(b => b.addEventListener('click', () => { chosen = true; wear(b.dataset.look === 'glass'); })); $$('[data-tune]').forEach(e => e.addEventListener('input', () => { chosen = true; tune[e.dataset.tune] = +e.value; wear(true); }));
+  if (!touch) {
+    desk.addEventListener('pointermove', e => { const d = desk.getBoundingClientRect(), up = d.bottom - e.clientY; bar.x = e.clientX - d.left; bar.want = bar.lit && up < real.under + real.h + 8 && Math.abs(bar.x - d.width / 2) < real.w / 2 + 12 ? 1 : 0; bar.moving = true; });
+    desk.addEventListener('pointerleave', () => { bar.want = 0; bar.moving = true; });
+  }
+  // It starts out plain and turns to glass once you are looking at it.
+  new IntersectionObserver((es, o) => es.forEach(e => { if (e.isIntersecting) { o.disconnect(); setTimeout(() => { if (!chosen) wear(true); }, still ? 0 : 1100); } }), { threshold: .8 }).observe(desk); aim(); stepBar(1);
+
   // ---- quick settings to play with
   const icon2 = n => `<svg><use href="#i-${n}"/></svg>`, sub = $('#sub'), home = $('.home'); const state = { wifi: true, bt: true }, nets = [['Home Wi-Fi', 'Connected', 1], ['Home 5G', 'Saved'], ['Studio Upstairs', 'Protected', 0, 'pw'], ['Coffee Corner', 'Open, not protected']], devs = [['Travel Buds', 'Connected', 1, 'ear'], ['Desk Mouse', 'Connects by itself when it is on', 0, 'mouse'], ['Kitchen Speaker', 'Audio, not paired yet', 0, 'spk', 'pair']];
   const range = e => e.style.setProperty('--v', (e.value - e.min) / (e.max - e.min)); $$('input[type=range]').forEach(e => { range(e); e.addEventListener('input', () => range(e)); }); $('#bright').addEventListener('input', e => { $('#dim').style.opacity = (100 - e.target.value) / 100 * .82; });
@@ -151,19 +182,20 @@
 
   // ---- pictures that stand up as you reach them, and things that rise
   const tilts = $$('.tilt img').map(e => ({ e, soft: !!e.closest('.shot') })); function stand() { if (still) return; for (const { e, soft } of tilts) { const r = e.parentElement.getBoundingClientRect(), t = clamp((innerHeight - r.top) / (innerHeight * .78), 0, 1), k = 1 - (1 - (1 - t) ** 3); e.style.transform = k < .001 ? 'none' : `perspective(1600px) rotateX(${(soft ? 14 : 34) * k}deg) scale(${1 - .1 * k})`; } }
-  const seen = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('on'); seen.unobserve(e.target); if (e.target.id === 'mem') count(); } }), { threshold: .22 }); $$('.words > *, section > h2, section > .lead, .traits li, .steps li, .faq details, .final .cta, .panel, .card').forEach(e => { if (e.closest('.hero')) return; e.classList.add('rise'); const k = [...e.parentElement.children].indexOf(e); e.style.setProperty('--d', Math.min(k, 4) * .08 + 's'); seen.observe(e); });
+  const seen = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('on'); seen.unobserve(e.target); if (e.target.id === 'mem') count(); } }), { threshold: .22 }); $$('.words > *, section > h2, section > .lead, .desk, .tune, .how, .traits li, .steps li, .faq details, .final .cta, .panel, .card').forEach(e => { if (e.closest('.hero')) return; e.classList.add('rise'); const k = [...e.parentElement.children].indexOf(e); e.style.setProperty('--d', Math.min(k, 4) * .08 + 's'); seen.observe(e); });
 
   // ---- memory, with the numbers that were really measured (see the note on the page)
   const MEM = window.PILLDOCK_MEMORY || { us: 0, them: 0 }; const mem = $('#mem'); if (MEM.them) { mem.innerHTML = [['us', MEM.us, 'PillDock at rest, its helper included'], ['them', MEM.them, 'The Windows parts it stands in for']].map(([c, v, t]) => `<div class="${c}"><b><em style="font-style:normal" data-to="${v}">${still ? v : 0}</em><small>MB</small></b><span>${t}</span><i style="--w:${v / Math.max(MEM.us, MEM.them) * 100}"></i></div>`).join(''); mem.setAttribute('aria-label', `PillDock uses ${MEM.us} MB at rest, the Windows parts it stands in for ${MEM.them} MB`); $('[data-method]').textContent = MEM.how; seen.observe(mem); }
   function count() { if (still) return; $$('[data-to]', mem).forEach(e => { const to = +e.dataset.to, t0 = performance.now(); (function go(n) { const t = clamp((n - t0) / 1500, 0, 1); e.textContent = Math.round(to * (1 - (1 - t) ** 4)); if (t < 1) requestAnimationFrame(go); })(t0); }); }
 
   // ---- one beat for everything
-  let dirty = true; addEventListener('scroll', () => dirty = true, { passive: true }); addEventListener('resize', () => { measure(); lay(); dirty = true; }); addEventListener('load', () => { measure(); dirty = true; }); addEventListener('pointermove', e => { mx = e.clientX / innerWidth; my = e.clientY / innerHeight; }, { passive: true });
-  function here() { let cur = stops[0]; for (const s of stops) if (scrollY + innerHeight * .5 >= s.top) cur = s; for (const i of items) if (!i.bar) i.e.classList.toggle('here', i.to === '#' + cur.e.id); const n = cur.e.id === 'music'; if (n !== near) { near = n; pillSong(); } }
+  let dirty = true; addEventListener('scroll', () => dirty = true, { passive: true }); addEventListener('resize', () => { measure(); lay(); aim(); dirty = true; }); addEventListener('load', () => { measure(); dirty = true; }); addEventListener('pointermove', e => { mx = e.clientX / innerWidth; my = e.clientY / innerHeight; }, { passive: true });
+  function here() { let cur = stops[0]; for (const s of stops) if (scrollY + innerHeight * .5 >= s.top) cur = s; for (const i of items) if (!i.bar) i.e.classList.toggle('here', i.to === '#' + (cur.e.dataset.nav || cur.e.id)); const n = cur.e.id === 'music'; if (n !== near) { near = n; pillSong(); } }
   function beat(now) {
     const dt = Math.min(.05, (now - last) / 1000); last = now; if (document.hidden) { requestAnimationFrame(beat); return; }
     if (dirty) { dirty = false; if (!stops[0].y || Math.abs(document.documentElement.scrollHeight - beat.h) > 2) { measure(); beat.h = document.documentElement.scrollHeight; } setTime(); here(); stand(); }
     if (Math.abs(want - amount) > .001) { amount += (want - amount) * (1 - Math.exp(-dt * (want ? 17 : 11))); if (Math.abs(want - amount) <= .001) amount = want; place(); }
+    if (bar.moving) stepBar(dt);
     if (playing) { compose(); pos += dt; if (pos >= song.len) pick(at + 1); const s = $('#seek'); if (document.activeElement !== s || !s.matches(':active')) s.value = pos / song.len * 1000; }
     if (playing || hills > 0 || near) { if (!playing && hills < .004) hills = 0; line(dt); const c = clock(pos); if ($('#now').textContent !== c) $('#now').textContent = c; }
     draw(now); requestAnimationFrame(beat);

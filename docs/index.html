@@ -53,6 +53,23 @@
     </ul>
   </section>
 
+  <section id="taskbar" data-nav="dock" data-time="655">
+    <h2>Or keep the one you have</h2>
+    <p class="lead">Happy with the Windows taskbar, just not with its looks? PillDock can give it the same glass. Every app button is still the one from Windows, with its previews and its right-click menu.</p>
+    <div class="desk" id="desk" role="group" aria-label="A Windows taskbar you can turn into glass">
+      <div class="tb glass flat" id="tb"></div>
+      <p class="side" aria-hidden="true"><svg><use href="#i-sun"/></svg>21° Sunny</p>
+      <p class="side tray" aria-hidden="true"><svg><use href="#i-wifi"/></svg><svg><use href="#i-vol"/></svg><span>10:55</span></p>
+    </div>
+    <div class="tune">
+      <div class="pick" role="group" aria-label="How the taskbar looks"><button data-look="plain" aria-pressed="true">Plain Windows</button><button data-look="glass" aria-pressed="false">Windows in glass</button></div>
+      <label>Height<input type="range" data-tune="high" min="44" max="104" value="60"></label>
+      <label>Icon size<input type="range" data-tune="size" min="20" max="72" value="36"></label>
+      <label>Width<input type="range" data-tune="wide" min="0" max="100" value="0"></label>
+    </div>
+    <details class="how"><summary>How does it do that?</summary><p>Windows Explorer draws the taskbar, and Microsoft offers no official way to restyle it. So while this is on, PillDock loads a small library of its own into Explorer. Exit PillDock and the normal taskbar is back. A Windows update may break it, and a security program may object to it. It was tested on Windows 11 26H1.</p></details>
+  </section>
+
   <section id="pill-demo" data-time="750">
     <div class="split flip">
       <div class="words">
@@ -139,7 +156,7 @@
       <details><summary>Why does Windows warn me?</summary><p>The program isn't signed by a registered publisher, which costs money every year. The source is public, and each release lists the fingerprint of its file, so you can check that you have the real one.</p></details>
       <details><summary>What do I need?</summary><p>64-bit Windows 11. Nothing else has to be installed.</p></details>
       <details><summary>How do I get rid of it?</summary><p>Like any other app: Settings, Apps, Installed apps, PillDock, Uninstall. Your taskbar returns by itself.</p></details>
-      <details><summary>Does it change my taskbar for good?</summary><p>No. The Windows taskbar is only hidden while PillDock runs. It also comes back if PillDock crashes or is ended from Task Manager.</p></details>
+      <details><summary>Does it change my taskbar for good?</summary><p>No. PillDock hides the Windows taskbar, or puts glass on it, only while it runs. The normal one also comes back if PillDock crashes or is ended from Task Manager.</p></details>
     </div>
   </section>
 </main>
