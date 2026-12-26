@@ -41,6 +41,19 @@ namespace PillDock.Overlays
             var b = new Button { Content = content }; b.SetResourceReference(FrameworkElement.StyleProperty, style); AutomationProperties.SetName(b, name); b.Click += (s, e) => click(); return b;
         }
 
+        // Everything drawn on glass takes its colours from here, for light or dark glass.
+        public static void Colours(ResourceDictionary to, bool dark)
+        {
+            void Put(string name, byte a, byte v) => to[name] = new SolidColorBrush(Color.FromArgb(a, v, v, v));
+            Put("Ink", 255, (byte)(dark ? 250 : 20)); Put("Quiet", (byte)(dark ? 190 : 184), (byte)(dark ? 255 : 16));
+            Put("Tile", (byte)(dark ? 30 : 105), 255); Put("TileOver", (byte)(dark ? 52 : 165), 255); Put("Over", (byte)(dark ? 30 : 88), 255);
+            Put("Track", (byte)(dark ? 56 : 38), (byte)(dark ? 255 : 0)); Put("Line", (byte)(dark ? 34 : 26), (byte)(dark ? 255 : 0));
+            if (dark) foreach (var tip in new[] { "TipBack", "TipInk", "TipEdge" }) to.Remove(tip); else { to["TipBack"] = new SolidColorBrush(Color.FromArgb(246, 252, 252, 254)); to["TipInk"] = new SolidColorBrush(Color.FromRgb(24, 26, 32)); to["TipEdge"] = new SolidColorBrush(Color.FromArgb(30, 0, 0, 0)); }
+            var a = new Windows.UI.ViewManagement.UISettings().GetColorValue(dark ? Windows.UI.ViewManagement.UIColorType.AccentLight2 : Windows.UI.ViewManagement.UIColorType.Accent);
+            to["Accent"] = new SolidColorBrush(Color.FromRgb(a.R, a.G, a.B));
+            to["OnAccent"] = new SolidColorBrush(.299 * a.R + .587 * a.G + .114 * a.B > 150 ? Color.FromRgb(16, 18, 24) : Colors.White);
+        }
+
         public static string Speaker(SystemInfo i) => i.Muted || i.Volume is null or 0 ? "\uE74F" : i.Volume < 34 ? "\uE993" : i.Volume < 67 ? "\uE994" : "\uE995";
 
         public static void Open(string target)

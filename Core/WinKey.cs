@@ -4,8 +4,8 @@ using System.Threading;
 
 namespace PillDock
 {
-    // Lets a press of the Windows key on its own open the glass Start instead of the Windows one. Shortcuts such as Win+E or Win+L are
-    // passed on untouched. Which other keys are pressed is only used to tell a shortcut from a single press; nothing is kept.
+    // Listens for a few keys that PillDock answers instead of Windows: the Windows key on its own (Start), Win+. (emoji), Win+V (what was copied) and
+    // Alt+Tab. Everything else is passed on untouched. Other keys are only looked at to tell a shortcut from a single press; nothing is kept.
     sealed class WinKey : IDisposable
     {
         delegate IntPtr Hook(int code, IntPtr w, ref KEY k);
@@ -19,12 +19,14 @@ namespace PillDock
         [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandle(string name);
 
-        const uint LWIN = 0x5B, RWIN = 0x5C, SHIFT = 0x10, CTRL = 0x11, ALT = 0x12;
-        readonly Action pressed; readonly Hook proc; readonly Thread thread; uint id; IntPtr hook; bool down, alone; readonly ManualResetEventSlim ready = new ManualResetEventSlim();
+        const uint TAB = 9, SHIFT = 0x10, CTRL = 0x11, ALT = 0x12, ESC = 0x1B, LEFT = 0x25, RIGHT = 0x27, V = 0x56, LWIN = 0x5B, RWIN = 0x5C, LALT = 0xA4, RALT = 0xA5, SEMICOLON = 0xBA, DOT = 0xBE;
+        readonly Action<string> pressed; readonly Hook proc; readonly Thread thread; uint id, eaten; IntPtr hook; bool down, alone, used, switching; readonly ManualResetEventSlim ready = new ManualResetEventSlim();
         public bool Working => hook != IntPtr.Zero;
+        public volatile bool Start, Emoji, Copied, Switch; // which of them PillDock answers
 
-        // The hook has a thread to itself, so typing never waits for whatever else the app is doing.
-        public WinKey(Action pressed)
+        // Tells "start", "emoji", "clips", and for Alt+Tab "next", "back", "done" or "cancel". The hook has a thread to itself, so typing never waits for
+        // whatever else the app is doing.
+        public WinKey(Action<string> pressed)
         {
             this.pressed = pressed; proc = Heard;
             thread = new Thread(() =>
@@ -41,24 +43,34 @@ namespace PillDock
             if (code == 0 && k.Extra != Native.Ours)
             {
                 bool press = (int)w is 0x100 or 0x104;
+                if (!press && eaten != 0 && k.Vk == eaten) { eaten = 0; return (IntPtr)1; } // the other half of a key that was taken
                 if (k.Vk is LWIN or RWIN)
                 {
                     if (press)
                     {
                         // After Win+L the release goes to the lock screen and never arrives here, so a key that wasn't held counts as a new press.
-                        if (!down || Native.GetAsyncKeyState((int)k.Vk) >= 0) { down = true; alone = !Held(SHIFT) && !Held(CTRL) && !Held(ALT); }
+                        if (!down || Native.GetAsyncKeyState((int)k.Vk) >= 0) { down = true; used = false; alone = !Held(SHIFT) && !Held(CTRL) && !Held(ALT); }
                     }
                     else if (down)
                     {
-                        bool single = alone; down = alone = false;
-                        if (single)
-                        {
-                            // Windows opens its Start when the key comes up with nothing pressed in between. An unused key in between prevents that.
-                            Native.ReleaseWin((ushort)k.Vk); pressed(); return (IntPtr)1;
-                        }
+                        bool single = alone && Start, taken = used; down = alone = used = false;
+                        // Windows opens its Start when the key comes up with nothing pressed in between. An unused key in between prevents that. It also
+                        // knows nothing of a key that was taken, and would think the same.
+                        if (single || taken) { Native.ReleaseWin((ushort)k.Vk); if (single) pressed("start"); return (IntPtr)1; }
                     }
                 }
-                else if (press && down) alone = false;
+                else if (press && down)
+                {
+                    alone = false; bool plain = !Held(SHIFT) && !Held(CTRL) && !Held(ALT);
+                    if (plain && (k.Vk == V && Copied || k.Vk is DOT or SEMICOLON && Emoji)) { if (eaten != k.Vk) { eaten = k.Vk; used = true; pressed(k.Vk == V ? "clips" : "emoji"); } return (IntPtr)1; }
+                }
+                // Alt+Tab. The program in front has seen Alt go down and will see it come up; the unused key keeps it from opening its menu then.
+                else if (k.Vk == TAB && press && Switch && (k.Flags & 0x20) != 0 && !Held(CTRL)) { if (!switching) { switching = true; Native.Tap(0xE8); } eaten = TAB; pressed(Held(SHIFT) ? "back" : "next"); return (IntPtr)1; }
+                else if (switching)
+                {
+                    if (k.Vk is LALT or RALT or ALT) { if (!press) { switching = false; pressed("done"); } }
+                    else if (press && k.Vk is ESC or LEFT or RIGHT) { eaten = k.Vk; if (k.Vk == ESC) switching = false; pressed(k.Vk == ESC ? "cancel" : k.Vk == LEFT ? "back" : "next"); return (IntPtr)1; }
+                }
             }
             return CallNextHookEx(hook, code, w, ref k);
             static bool Held(uint vk) => Native.GetAsyncKeyState((int)vk) < 0;

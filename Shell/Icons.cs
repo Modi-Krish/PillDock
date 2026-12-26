@@ -39,6 +39,12 @@ namespace PillDock
         public static void Get(string source, Action<BitmapSource> done, int side = 192)
         {
             string key = side + source; if (cache.TryGetValue(key, out var hit)) { done(hit); return; }
+            Load(source, side, () => true, (icon, _) => { cache[key] = icon; done(icon); });
+        }
+
+        // Always loads, keeps nothing, and finds out something else on the same background thread.
+        public static void Load<T>(string source, int side, Func<T> also, Action<BitmapSource, T> done)
+        {
             if (loader == null)
             {
                 loader = new Thread(() => { foreach (var job in work.GetConsumingEnumerable()) job(); }) { IsBackground = true, Name = "Icons" };
@@ -47,10 +53,24 @@ namespace PillDock
             var ui = Dispatcher.CurrentDispatcher;
             work.Add(() =>
             {
-                BitmapSource icon = null;
-                try { icon = Load(source, side); } catch (Exception ex) { Log.Error("icon " + source, ex); }
-                ui.BeginInvoke(new Action(() => { cache[key] = icon; done(icon); }));
+                BitmapSource icon = null; T more = default;
+                try { more = also(); icon = Load(source, side); } catch (Exception ex) { Log.Error("icon " + source, ex); }
+                ui.BeginInvoke(new Action(() => done(icon, more)));
             });
+        }
+
+        // A look into a file (a photo, the first page, a frame of a film), or null if there is none. Waits for the disk.
+        public static BitmapSource Look(string path, int side)
+        {
+            var iid = typeof(IShellItemImageFactory).GUID; if (SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out var item) != 0) return null;
+            const int THUMBNAILONLY = 8, BIGGER = 1; int hr = ((IShellItemImageFactory)item).GetImage(new SIZE { W = side, H = side }, THUMBNAILONLY | BIGGER, out var bmp); Marshal.ReleaseComObject(item); if (hr != 0) return null;
+            try
+            {
+                GetObject(bmp, Marshal.SizeOf<BITMAP>(), out var b); if (b.Width == 0) return null; var pixels = new byte[b.Width * b.Height * 4]; var info = new BITMAPINFO { Size = 40, Width = b.Width, Height = -b.Height, Planes = 1, Bits = 32 };
+                var dc = GetDC(IntPtr.Zero); GetDIBits(dc, bmp, 0, (uint)b.Height, pixels, ref info, 0); ReleaseDC(IntPtr.Zero, dc); bool clear = true; for (int i = 3; i < pixels.Length && clear; i += 4) clear = pixels[i] == 0; if (clear) for (int i = 3; i < pixels.Length; i += 4) pixels[i] = 255; // no alpha at all means solid
+                var s = BitmapSource.Create(b.Width, b.Height, 96, 96, PixelFormats.Pbgra32, null, pixels, b.Width * 4); double k = Math.Min(1, (double)side / Math.Max(b.Width, b.Height)); if (k < .9) { s = new CachedBitmap(new TransformedBitmap(s, new ScaleTransform(k, k)), BitmapCreateOptions.None, BitmapCacheOption.OnLoad); } s.Freeze(); return s;
+            }
+            finally { DeleteObject(bmp); }
         }
 
         static BitmapSource Load(string source, int side)

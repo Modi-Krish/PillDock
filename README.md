@@ -4,7 +4,7 @@
 
 # PillDock
 
-**A glass dock, status pill, Start and Search for Windows 11**
+**A glass dock, status pill, file manager, Start and Search for Windows 11**
 
 Live blur, light that bends at the edges, and motion that follows your pointer.
 
@@ -44,6 +44,39 @@ It takes the place of the Windows taskbar and gives it back when you exit.
 </picture>
 </p>
 
+## Files
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/files-dark.png">
+  <img src="docs/images/files-light.png" width="820" alt="PillDock Files: a glass window with places on the left and a folder of files">
+</picture>
+</p>
+
+The folder icon in the dock opens PillDock Files, a file manager in the same glass.
+
+- **Quick.** A folder of 100,000 files opens in about 0.2 seconds, and many small files are copied at the same time instead of one after the other.
+- **Look inside with Space.** Pictures, text, code, PDF, films, music and archives, without opening a program. The arrow keys go on to the next file.
+- **Tabs, and two folders side by side.** Pictures as large tiles, search in all folders below, and live updates when something changes.
+- **ZIP, 7z, RAR and tar open like folders.** Pack files into a ZIP with a right-click.
+- **Careful.** Delete goes to the Recycle Bin, Ctrl+Z takes back moving, renaming and deleting, and a file is only replaced once its successor has arrived completely.
+- **What takes the space?** One click sorts a folder by the real size of everything in it.
+
+Copying shows as a ring in the status pill, where you can pause or stop it. If you like it better than File Explorer, let it open all folders under **Settings › Files**. One switch brings Explorer back.
+
+## Keys that do more
+
+<p align="center">
+<img src="docs/images/emoji.png" width="360" alt="Emoji panel in glass with a search field">
+</p>
+
+- **Alt+Tab** shows every window as a live picture in glass.
+- **Win+.** opens all emoji Windows knows, with search. Enter types the first one.
+- **Win+V** shows the last 25 things you copied, if you switch that on. They stay in memory and never reach the disk.
+- **A word at the top** when the volume changes, the charger is plugged in, a USB drive arrives or a download is done. Click it to go there.
+
+Each of these can be switched off.
+
 ## Quick settings and notifications
 
 The status pill at the top of the screen shows notifications, Bluetooth, Wi-Fi, volume, battery, date and time. Click it to open a panel right below.
@@ -69,7 +102,7 @@ The status pill at the top of the screen shows notifications, Bluetooth, Wi-Fi, 
 </tr>
 </table>
 
-Wi-Fi and Bluetooth open right in the panel: see what is nearby, type a password, pair a device, connect or disconnect. No trip to Windows settings.
+Wi-Fi and Bluetooth open right in the panel: see what is nearby, type a password, pair a device, connect or disconnect. No trip to Windows settings. External monitors that can be dimmed over their cable get a brightness slider too.
 
 <table>
 <tr>
@@ -177,6 +210,10 @@ You need 64-bit Windows 11.
 | Pin an app to Start or the dock | Right-click it in Start or Search |
 | Play or pause in the full-screen player | Space; Esc closes it |
 | Move through search results | Up and Down, then Enter |
+| Look inside a file | Select it in PillDock Files and press Space |
+| Two folders side by side | Ctrl+Shift+D in PillDock Files |
+| Rename many files at once | Select them and press F2 |
+| Emoji; what you copied | Win+. and Win+V |
 | Close a panel | Esc, or click anywhere else |
 | Open the settings | Right-click a dock icon, or start PillDock again |
 | Exit | Right-click a dock icon, then **Exit PillDock** |
@@ -208,7 +245,7 @@ Right-click a dock icon and choose **Exit PillDock**. The taskbar also comes bac
 <summary><b>Does it send anything about me anywhere?</b></summary>
 <br>
 
-No. PillDock has no accounts and no tracking. It asks GitHub whether there is a new version, and nothing else; you can switch that off. Your apps, files, notifications, music, calendar notes and phone details are read on your PC and stay there. To open Start with the Windows key, PillDock has to notice whether another key is pressed with it; it never records what you type, and you can switch this off under **Dock**. Wi-Fi passwords go straight to Windows and are never kept by PillDock. A web search opens in your browser, and only when you choose it.
+No. PillDock has no accounts and no tracking. It asks GitHub whether there is a new version, and nothing else; you can switch that off. Your apps, files, notifications, music, calendar notes and phone details are read on your PC and stay there. To answer the Windows key, Alt+Tab, Win+. and Win+V, PillDock has to notice which keys are pressed together; it never records what you type, and you can switch each of them off under **Keys**. What you copy is only remembered if you switch that on, and only in memory. Wi-Fi passwords go straight to Windows and are never kept by PillDock. A web search opens in your browser, and only when you choose it.
 
 </details>
 
@@ -233,7 +270,8 @@ In `%LOCALAPPDATA%\PillDock`. To remove PillDock completely, turn off **Start wi
 <br>
 
 - Airplane mode and energy saver can't be switched by apps like this one, so those tiles open Windows Settings.
-- The Windows key still opens the Windows Start menu.
+- PillDock Files can't open archives that are locked with a password yet, and it doesn't replace the Open and Save windows of other programs.
+- While a program with administrator rights is in front, Windows answers the Windows key and Alt+Tab itself.
 - Tray icons of background apps are out of sight while the dock replaces the taskbar.
 - Clicking a notification opens the app, not the exact message.
 - Several displays are supported, but this hasn't been tested on real hardware yet.
@@ -262,6 +300,7 @@ The glass is drawn by the Windows compositor through `Windows.UI.Composition`, n
 | --- | --- |
 | `Glass` | The glass material, compositor windows and animation |
 | `Overlays` | The dock, status pill, panels and menus |
+| `Files` | The file manager: reading folders, copying, archives, previews and its window |
 | `Core` | Auto-hide, system information and controls, startup, crash recovery |
 | `Shell` | Apps, icons, search and the Windows taskbar |
 | `Dev` | A self-test that drives the running app |

@@ -17,6 +17,7 @@ namespace PillDock
 
         readonly Settings settings;
         StackPanel card;
+        internal const int UpdatesPage = 7;
         public bool Preview => PreviewSwitch.IsChecked == true;
         public event Action PreviewChanged;
 
@@ -43,31 +44,38 @@ namespace PillDock
                     Card("Size and position"); Slide("Height", nameof(Settings.DockHeight), 44, 104, "{0:0} px"); Slide("Icon size", nameof(Settings.IconSize), 20, 72, "{0:0} px");
                     Slide("Minimum width", nameof(Settings.DockWidth), 0, 1800, "{0:0} px", "At 0 the dock fits its icons."); Slide("Space below", nameof(Settings.DockMargin), 0, 60, "{0:0} px");
                     Card("Icons"); Toggle("Magnify on hover", "Icons swell under the pointer, like the Mac dock.", nameof(Settings.Magnify)); Toggle("Show open windows", "Rest on an app to see a small live picture of each window it has open.", nameof(Settings.Previews)); Toggle("Search button", null, nameof(Settings.ShowSearch));
-                    Card("Start"); Toggle("Open with the Windows key", "Off gives the key back to the Windows Start menu.", nameof(Settings.WindowsKey)); Toggle("Show the linked phone", "Your phone's battery, shortcuts and latest items beside Start, from Phone Link.", nameof(Settings.ShowPhone));
+                    Card("Start"); Toggle("Show the linked phone", "Your phone's battery, shortcuts and latest items beside Start, from Phone Link.", nameof(Settings.ShowPhone));
                     Note("Right-click an icon in the dock to pin, unpin or move it."); break;
                 case 1:
                     Card("Status pill"); Toggle("Show the status pill", "Notifications, Bluetooth, Wi-Fi, volume, battery, date and time.", nameof(Settings.StatusEnabled));
                     Toggle("Hide automatically", "Slides away until you rest the pointer on the top edge where it sits.", nameof(Settings.StatusAutoHide));
+                    Toggle("Show what just changed", "The volume, the charger, a USB drive or a finished download, for a moment.", nameof(Settings.ShowMoments));
                     Toggle("Show what is playing", "The song in the pill, and its card above your notifications.", nameof(Settings.ShowMedia));
                     Choice("Full-screen player", "Appears by itself when you leave the PC alone while music plays. Esc or a click beside it closes it.", settings.PlayerAfter, v => settings.PlayerAfter = v, v => v switch { PlayerWait.Never => "Never", PlayerWait.TwoMinutes => "2 min", _ => "5 min" });
                     Card("Size and position"); Slide("Height", nameof(Settings.StatusHeight), 28, 60, "{0:0} px"); Slide("Space above", nameof(Settings.StatusTop), 0, 80, "{0:0} px");
                     Choice("Position", "In the middle of the top edge, or in its right corner.", settings.StatusPlace, v => { settings.StatusPlace = v; Nav_Changed(null, null); });
                     if (settings.StatusPlace == PillPlace.Right) Slide("Space to the right", nameof(Settings.StatusRight), 0, 400, "{0:0} px"); break;
                 case 2:
+                    Card("PillDock Files"); Toggle("Open from the folder icon in the dock", "Off opens File Explorer from there.", nameof(Settings.FilesFromDock)); DefaultFiles(); Buttons(("Open PillDock Files", () => Files.FilesApp.Launch()));
+                    Card("Good to know"); foreach (var (keys, what) in new[] { ("Space", "Look into a file without opening it"), ("Ctrl+F", "Search here; Enter also looks in all folders below"), ("Ctrl+T", "New tab"), ("Ctrl+Shift+D", "Two folders side by side"), ("F2", "Rename, also many at once"), ("Ctrl+Z", "Take back what was moved, renamed or deleted") }) Row(what, null, new TextBlock { Text = keys, Foreground = (Brush)Resources["Quiet"] }); break;
+                case 3:
+                    Card("Instead of Windows"); Toggle("Start with the Windows key", "Off gives the key back to the Windows Start menu.", nameof(Settings.WindowsKey)); Toggle("Alt+Tab", "All open windows as live pictures in glass.", nameof(Settings.SwitchWindows)); Toggle("Emoji with Win and .", null, nameof(Settings.EmojiKey)); Toggle("What you copied with Win+V", null, nameof(Settings.ClipKey));
+                    Card("Privacy"); Toggle("Remember what I copy", "The last 25 things, in memory only. What password managers mark as private is never kept.", nameof(Settings.ClipHistory)); Note("While a program with administrator rights is in front, Windows answers these keys itself."); break;
+                case 4:
                     Card("Theme"); Choice("Glass", "Adaptive picks light or dark from what is behind each pill.", settings.Theme, v => settings.Theme = v);
                     Card("Material"); Slide("Transparency", nameof(Settings.Transparency), 0, 100, "{0:0}%"); Slide("Extra blur", nameof(Settings.Blur), 0, 100, "{0:0}%", "Added to the blur Windows always applies.");
                     Slide("Shadow", nameof(Settings.Shadow), 0, 100, "{0:0}%"); Toggle("Glass border", null, nameof(Settings.Border)); break;
-                case 3:
+                case 5:
                     Card("Movement"); Slide("Animation speed", nameof(Settings.AnimationSpeed), 40, 250, "{0:0}%"); Slide("Wait before showing", nameof(Settings.RevealDelay), 0, 1000, "{0:0} ms"); Slide("Wait before hiding", nameof(Settings.HideDelay), 100, 5000, "{0:0} ms");
                     Card("System"); Toggle("Show on every display", "Off shows the pills on the main display only.", nameof(Settings.AllDisplays)); StartWithWindows();
                     Card(null); Buttons(("Reset to defaults", settings.Reset), ("Exit PillDock", () => Application.Current.Shutdown())); break;
-                case 4:
+                case 6:
                     Note("These apply when the glass dock is switched off.");
                     Card("Trimmed taskbar"); Toggle("Trim the Windows taskbar into a pill", null, nameof(Settings.TrimTaskbar)); Toggle("Keep system tray and clock", null, nameof(Settings.ShowTray)); Toggle("Keep weather and widgets", null, nameof(Settings.ShowWidgets));
                     Slide("Corner roundness", nameof(Settings.Roundness), 0, 100, "{0:0}%"); Slide("Opacity", nameof(Settings.Opacity), 30, 100, "{0:0}%"); Slide("Side padding", nameof(Settings.Padding), 0, 60, "{0:0} px");
                     Card(null); Buttons(("Windows taskbar settings", () => Process.Start(new ProcessStartInfo("ms-settings:taskbar") { UseShellExecute = true }))); break;
             }
-            if (Nav.SelectedIndex == 5) Updates();
+            if (Nav.SelectedIndex == UpdatesPage) Updates();
             Page.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)));
         }
 
@@ -89,7 +97,7 @@ namespace PillDock
             if (!string.IsNullOrWhiteSpace(u.Notes)) { Card(Updater.Newer ? "New in " + u.Latest : "What's new"); var n = WelcomeWindow.Write(u.Notes); n.Margin = new Thickness(0, 10, 0, 6); card.Children.Add(n); }
             Card("About"); Buttons(("Website", () => Overlays.Parts.Open(Updater.Site)), ("Source code", () => Overlays.Parts.Open(Updater.Page)), ("Terms", () => new Window { Title = "PillDock terms", Owner = this, Width = 620, Height = 640, WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, Background = Background, Foreground = Foreground, FontFamily = FontFamily, Resources = Look(), Content = new ScrollViewer { Padding = new Thickness(26, 20, 20, 20), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = WelcomeWindow.Write(Terms.Text) } }.Show()));
         }
-        void Again() { if (Nav.SelectedIndex == 5) Nav_Changed(null, null); }
+        void Again() { if (Nav.SelectedIndex == UpdatesPage) Nav_Changed(null, null); }
         void Follow()
         {
             var u = Updater.State; double done = Updater.Progress; if (filled?.Parent is Border b && b.ActualWidth > 0) filled.Width = b.ActualWidth * done;
@@ -139,6 +147,13 @@ namespace PillDock
         {
             var c = new CheckBox { IsChecked = Startup.Enabled }; c.Click += (s, e) => { Startup.Enabled = c.IsChecked == true; c.IsChecked = Startup.Enabled; };
             Row("Start with Windows", null, c);
+        }
+
+        // This changes how Windows opens folders, so it is only done when somebody asks for it here.
+        void DefaultFiles()
+        {
+            bool here = Setup.Installed; var c = new CheckBox { IsChecked = Files.Default.On, IsEnabled = here || Files.Default.On }; c.Click += (s, e) => { try { Files.Default.Set(c.IsChecked == true); } catch (Exception ex) when (ex is UnauthorizedAccessException || ex is System.IO.IOException || ex is System.Security.SecurityException) { Log.Error("default", ex); } c.IsChecked = Files.Default.On; };
+            Row("Open all folders in PillDock Files", here ? "Also Win+E, the Recycle Bin and “show in folder” in other programs. Off brings File Explorer back." : "Only for an installed PillDock.", c);
         }
 
         void Buttons(params (string text, Action run)[] all)

@@ -14,7 +14,7 @@ namespace PillDock.Dev
 {
     // Drives the real running app with simulated pointer movement and records what happened.
     // Only runs when PILLDOCK_SELFTEST names an output folder.
-    static class SelfTest
+    static partial class SelfTest
     {
         [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
         static extern bool SystemParametersInfo(int action, int size, StringBuilder value, int flags);
@@ -73,6 +73,7 @@ namespace PillDock.Dev
             var dock = app.Docks[0]; var status = app.Statuses[0]; const uint L = 0x201, R = 0x204;
             OpenApp Calc() => app.Apps.Apps.FirstOrDefault(a => a.Aumid?.StartsWith("Microsoft.WindowsCalculator") == true);
             string Front() => Native.Text(Native.GetForegroundWindow());
+            var pins = app.Settings.Pins; app.Settings.Pins = Settings.DefaultPins(); await Task.Delay(700); // the icons of a new dock, whatever is pinned here
             bool alreadyOpen = Calc() != null; var c = dock.TestCenters(); var calc = c[6];
             to(cx, edge); await Task.Delay(700); to(calc.X, calc.Y); await Task.Delay(250);
             if (!alreadyOpen)
@@ -84,7 +85,7 @@ namespace PillDock.Dev
                 MenuHost.Current.IsOpen = false; await Task.Delay(250); Check("closing the menu gives focus back", Front().Contains("Calc"));
                 Calc()?.Windows.ForEach(AppTracker.Close); await Task.Delay(900); Check("closing the app clears its indicator", Calc() == null);
             }
-            else report.AppendLine("skip Calculator is already open, so it was left alone");
+            else report.AppendLine("skip Calculator is already open, so it was left alone"); app.Settings.Pins = pins; await Task.Delay(700); c = dock.TestCenters();
             foreach (var (what, o, p, name) in new[] { ("Start", (PillOverlay)dock, c[0], "Start"), ("Search", dock, c[1], "Search") })
             {
                 to(p.X, p.Y); ClickAt(o, p, L, 0x202); await Task.Delay(700); Check($"{what} opens", dock.Panel?.IsOpen == true && dock.Panel.Showing == name.ToLowerInvariant()); ClickAt(o, p, L, 0x202); await Task.Delay(500); Check($"{what} is closed again", !dock.Panel.IsOpen);
@@ -145,7 +146,7 @@ namespace PillDock.Dev
             void Rim(string when) { double v = RimDetail(app, low, d); rims.Add($"{when} {v:0.00}{(app.Docks[0].OnScreen ? "" : " not shown")}{(Native.FullScreenOn(d) ? " full-screen app: " + Native.ClassOf(Native.GetForegroundWindow()) : "")}"); clean &= app.Docks[0].OnScreen && v < .6; }
             async Task Calm() { await Task.Delay(260); await Until(() => NativeTaskbar.Settled); await Task.Delay(200); }
             async Task Recreate() { to(cx, cy); s.DockEnabled = false; await Calm(); s.DockEnabled = true; await Calm(); }
-            await Calm();
+            s.DockWidth = 460; await Calm(); // the check looks at the middle 300 pixels, however few icons there are
             to(cx, edge); await Task.Delay(780); Rim("first show");
             for (int i = 0; i < 2; i++) { await Recreate(); to(cx, edge); await Task.Delay(780); Rim("recreated"); }
             s.Shadow = 50; await Task.Delay(300); s.Shadow = 60; await Task.Delay(500); Rim("restyled");
@@ -175,7 +176,7 @@ namespace PillDock.Dev
             if (br.Top >= d.Bounds.Bottom - 4) report.AppendLine("skip trimming: the Windows taskbar is auto-hidden, so there is nothing to trim yet"); // it reports its buttons only while on screen
             else Check($"the Windows taskbar can be trimmed and put back (region {trimmed}, then {plain})", trimmed == 3 && plain == 0);
 
-            await Calm();
+            s.DockWidth = 460; await Calm(); // the check looks at the middle 300 pixels, however few icons there are
             s.IconSize = 41; s.Theme = GlassTheme.Dark; await Task.Delay(800); var again = Settings.Load(); Check($"settings are saved and read back (icon {again.IconSize}, theme {again.Theme}, pins {again.Pins.Count} of {s.Pins.Count}, start pins {again.StartPins?.Count} of {s.StartPins?.Count})", again.IconSize == 41 && again.Theme == GlassTheme.Dark && again.Pins.Count == s.Pins.Count);
             s.Reset(); await Task.Delay(800); again = Settings.Load(); Check("reset restores the defaults and keeps pins", again.IconSize == 36 && again.Theme == GlassTheme.Adaptive && again.Pins.Count == s.Pins.Count);
             using (var run = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run")) if (run?.GetValue("PillDock") != null) { report.AppendLine("skip start with Windows: a copy on this PC uses it"); return; } // never touches an entry that is really in use
@@ -270,8 +271,9 @@ namespace PillDock.Dev
             if (info.HasBluetooth && info.BluetoothOn) report.AppendLine("skip switching Bluetooth: it is on, and something may be using it");
             else if (info.HasBluetooth)
             {
-                bool was = info.BluetoothOn; Press(quick.Bluetooth.Flip); for (int i = 0; i < 30 && info.BluetoothOn == was; i++) await Task.Delay(150); bool flipped = info.BluetoothOn != was; await Task.Delay(300); Shot("bluetooth", area);
-                if (flipped) { Press(quick.Bluetooth.Flip); for (int i = 0; i < 30 && info.BluetoothOn != was; i++) await Task.Delay(150); }
+                bool was = info.BluetoothOn; Press(quick.Bluetooth.Flip); for (int i = 0; i < 100 && info.BluetoothOn == was; i++) await Task.Delay(150); /* some radios need ten seconds */ bool flipped = info.BluetoothOn != was; await Task.Delay(300); Shot("bluetooth", area);
+                if (flipped) { Press(quick.Bluetooth.Flip); for (int i = 0; i < 100 && info.BluetoothOn != was; i++) await Task.Delay(150); }
+                else { report.AppendLine("     the radio did not follow, asking for the old state once more"); await info.SetBluetooth(was); await Task.Delay(8000); } // however it went, the user's setting comes back
                 Check($"Bluetooth switches and switches back (now {(info.BluetoothOn ? "on" : "off")})", flipped && info.BluetoothOn == was);
             }
             if (Environment.GetEnvironmentVariable("PILLDOCK_TEST_CAPTIONS") != null)
@@ -523,7 +525,7 @@ namespace PillDock.Dev
 
             int port = 41873; var feed = new System.Net.HttpListener(); feed.Prefixes.Add($"http://127.0.0.1:{port}/"); feed.Start(); string answer = ""; _ = Task.Run(async () => { while (feed.IsListening) try { var c = await feed.GetContextAsync(); var bytes = Encoding.UTF8.GetBytes(answer); c.Response.OutputStream.Write(bytes); c.Response.Close(); } catch (Exception ex) when (ex is System.Net.HttpListenerException || ex is ObjectDisposedException) { return; } });
             Environment.SetEnvironmentVariable("PILLDOCK_TEST_FEED", $"http://127.0.0.1:{port}/latest"); string Release(string v) => System.Text.Json.JsonSerializer.Serialize(new { tag_name = "v" + v, body = "**New**\n\n- A made-up change to look at.\n- Another one with `code` in it.", assets = new[] { new { name = "PillDock.exe", size = 10, digest = "sha256:00", browser_download_url = $"http://127.0.0.1:{port}/PillDock.exe" } } });
-            answer = Release(Setup.Version); await Updater.Check(false); Check($"the same version is no update ({Updater.State.Latest})", !Updater.Newer && Updater.State.Error == null); app.ShowSettings(5); await Task.Delay(800); Shot("updates-current", Around(app.settingsWindow)); Check("the page says so: " + app.settingsWindow.News, app.settingsWindow.News.StartsWith("You have the newest version"));
+            answer = Release(Setup.Version); await Updater.Check(false); Check($"the same version is no update ({Updater.State.Latest})", !Updater.Newer && Updater.State.Error == null); app.ShowSettings(SettingsWindow.UpdatesPage); await Task.Delay(800); Shot("updates-current", Around(app.settingsWindow)); Check("the page says so: " + app.settingsWindow.News, app.settingsWindow.News.StartsWith("You have the newest version"));
             answer = Release("99.1.0"); app.settingsWindow.CheckButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); await Task.Delay(100); Check("it shows that it is looking", Updater.Busy); await Until(() => !Updater.Busy, 15000); await Task.Delay(500); Shot("updates-new", Around(app.settingsWindow)); Check($"a newer version is noticed ({Updater.State.Latest}): {app.settingsWindow.News}", Updater.Newer && (Updater.CanInstall ? app.settingsWindow.News.StartsWith("The download arrived damaged") && !Updater.Ready : app.settingsWindow.News.Contains("99.1.0"))); // the installed kind also tries to fetch it, and must refuse the made-up file
             answer = "not what was expected"; await Updater.Check(false); Check($"a strange answer does no harm ({Updater.State.Error?.Length > 0})", Updater.State.Error != null); feed.Stop(); await Updater.Check(false); await Task.Delay(300); Shot("updates-offline", Around(app.settingsWindow)); Check("without a connection it says so: " + app.settingsWindow.News, app.settingsWindow.News.StartsWith("GitHub couldn't be reached"));
             app.settingsWindow.Close(); File.Delete(Store.File("update.json")); await Task.Delay(400);
@@ -561,7 +563,7 @@ namespace PillDock.Dev
             Push(It().PhoneButton); await Task.Delay(120); Shot("start-narrowing", area); await Task.Delay(700); Check($"its button hides the phone ({wide} to {dock.Panel.Area.Width})", dock.Panel.IsOpen && It().Phone == null && dock.Panel.Area.Width == (int)Math.Round(LauncherPanel.Wide * d.Scale) && !s.ShowPhone); Shot("start-narrow", area); Push(It().PhoneButton); await Task.Delay(800); Check("and shows it again", It().Phone != null && dock.Panel.Area.Width == wide); Shot("start-wide", area);
             Native.WinKey(0, false, true); Check("pressing the key again closes it", await Until(() => dock.Panel.Showing == null)); await Task.Delay(300); Native.WinKey(0x7C, false, true); await Task.Delay(700); Check("a shortcut with the key opens nothing", dock.Panel.Showing == null && !WindowsStart());
             for (int i = 0; i < 6; i++) { Native.WinKey(0, false, true); await Task.Delay(140); } await Task.Delay(700); Check("pressing it quickly many times leaves everything in order", !WindowsStart() && Native.GetAsyncKeyState(0x5B) >= 0); dock.Panel?.Close(true); await Task.Delay(500);
-            s.WindowsKey = false; await Task.Delay(500); Native.WinKey(0, false, true); bool theirs = await Until(WindowsStart, 2500); Check("switched off, the key opens the Windows Start again", app.Key == null && theirs && dock.Panel.Showing == null); if (theirs) { await Task.Delay(500); Native.WinKey(0, false, true); await Until(() => !WindowsStart(), 2500); } s.WindowsKey = true; await Task.Delay(400); Check("and switched on it is ours", app.Key?.Working == true);
+            s.WindowsKey = false; await Task.Delay(500); Native.WinKey(0, false, true); bool theirs = await Until(WindowsStart, 2500); Check("switched off, the key opens the Windows Start again", app.Key?.Start != true && theirs && dock.Panel.Showing == null); if (theirs) { await Task.Delay(500); Native.WinKey(0, false, true); await Until(() => !WindowsStart(), 2500); } s.WindowsKey = true; await Task.Delay(400); Check("and switched on it is ours", app.Key?.Working == true);
             LinkedPhone.Source = Path.Combine(folder, "none.json"); await Task.Delay(300); Native.WinKey(0, false, true); await Until(() => dock.Panel.IsOpen); await Task.Delay(600); Check("without a linked phone Start looks as before", It().Phone == null && It().PhoneButton == null && dock.Panel.Area.Width == (int)Math.Round(LauncherPanel.Wide * d.Scale)); dock.Panel.Close(true); to(cx, cy); await Task.Delay((int)s.HideDelay + 700); Check("the dock hides again afterwards", !dock.OnScreen); sheet.Close();
         }
 
@@ -721,7 +723,7 @@ namespace PillDock.Dev
             Task Wait(double ms) => Task.Delay((int)ms);
 
             string mode = Environment.GetEnvironmentVariable("PILLDOCK_TEST_MODE");
-            if (mode == "looks" || mode == "clicks" || mode == "stress" || mode == "extras" || mode == "soak" || mode == "film" || mode == "panels" || mode == "panelsoak" || mode == "launcher" || mode == "launchsoak" || mode == "real" || mode == "taskbar" || mode == "place" || mode == "media" || mode == "connect" || mode == "keys" || mode == "notes" || mode == "peek" || mode == "memory" || mode == "pages") { await Wait(200); await Until(() => NativeTaskbar.Settled); To(cx, cy); await Wait(600); if (mode == "pages") await Pages(app, d); else if (mode == "memory") await Memory(app, d, To, cx, cy); else if (mode == "peek") await Peeks(app, d, To, cx, cy); else if (mode == "keys") await Keys(app, d, To, cx, cy); else if (mode == "notes") await DayNotes(app, d, To, cx, cy); else if (mode == "media") await Media(app, d, To, cx, cy); else if (mode == "connect") await Connections(app, d, To, cx, cy); else if (mode == "place") await Place(app, d, To, cx, cy); else if (mode == "taskbar") await Taskbar(app, d); else if (mode == "real") await RealClicks(app, d, To, cx, cy); else if (mode == "launchsoak") await LaunchSoak(app, d, To, cx, cy); else if (mode == "launcher") await Launchers(app, d, To, cx, cy); else if (mode == "panelsoak") await PanelSoak(app, d, To, cx, cy); else if (mode == "panels") await Panels(app, d, To, cx, cy); else if (mode == "film") await Film(app, low, d, To, cx, cy, edge); else if (mode == "soak") await Soak(app, To, cx, cy, edge); else if (mode == "extras") await Extras(app, low, d, To, cx, cy, edge); else if (mode == "stress") await Stress(app, low, high, d); else if (mode == "looks") await Looks(app, low, high, To, cx, edge, b.Right); else await Clicks(app, low, To, cx, edge); foreach (var s in sheets) s.Close(); return; }
+            if (mode == "looks" || mode == "clicks" || mode == "stress" || mode == "extras" || mode == "soak" || mode == "film" || mode == "panels" || mode == "panelsoak" || mode == "launcher" || mode == "launchsoak" || mode == "real" || mode == "taskbar" || mode == "place" || mode == "media" || mode == "connect" || mode == "keys" || mode == "notes" || mode == "peek" || mode == "memory" || mode == "pages" || mode == "news" || mode == "typing") { await Wait(200); await Until(() => NativeTaskbar.Settled); To(cx, cy); await Wait(600); if (mode == "news") await News(app, d, To, cx, cy); else if (mode == "typing") await Typing(app, d); else if (mode == "pages") await Pages(app, d); else if (mode == "memory") await Memory(app, d, To, cx, cy); else if (mode == "peek") await Peeks(app, d, To, cx, cy); else if (mode == "keys") await Keys(app, d, To, cx, cy); else if (mode == "notes") await DayNotes(app, d, To, cx, cy); else if (mode == "media") await Media(app, d, To, cx, cy); else if (mode == "connect") await Connections(app, d, To, cx, cy); else if (mode == "place") await Place(app, d, To, cx, cy); else if (mode == "taskbar") await Taskbar(app, d); else if (mode == "real") await RealClicks(app, d, To, cx, cy); else if (mode == "launchsoak") await LaunchSoak(app, d, To, cx, cy); else if (mode == "launcher") await Launchers(app, d, To, cx, cy); else if (mode == "panelsoak") await PanelSoak(app, d, To, cx, cy); else if (mode == "panels") await Panels(app, d, To, cx, cy); else if (mode == "film") await Film(app, low, d, To, cx, cy, edge); else if (mode == "soak") await Soak(app, To, cx, cy, edge); else if (mode == "extras") await Extras(app, low, d, To, cx, cy, edge); else if (mode == "stress") await Stress(app, low, high, d); else if (mode == "looks") await Looks(app, low, high, To, cx, edge, b.Right); else await Clicks(app, low, To, cx, edge); foreach (var s in sheets) s.Close(); return; }
             await Until(() => NativeTaskbar.Settled); To(cx, cy); await Wait(900);
             Check("both hidden at rest", !dock.Hide.Shown && !status.Hide.Shown && !dock.OnScreen && !status.OnScreen);
             To(cx, edge); await Wait(show * .4); To(cx, cy); await Wait(show + 150);

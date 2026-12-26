@@ -46,7 +46,7 @@ namespace PillDock
         public event Action Changed, ForegroundChanged;
 
         public AppTracker(MessageHub hub)
-        {
+        { shared = this;
             settle.Tick += (s, e) => { settle.Stop(); Refresh(); };
             hub.ShellEvent += OnShell;
             hub.ExplorerRestarted += () => settle.Start();
@@ -91,6 +91,14 @@ namespace PillDock
             if (!same) Changed?.Invoke();
         }
 
+        // Every window Alt+Tab offers, the one used last first.
+        public static List<(IntPtr window, string icon)> InOrder()
+        {
+            var list = new List<(IntPtr, string)>(); var me = shared; if (me == null) return list; EnumWindows((h, l) => { if (Only != 0) { Native.GetWindowThreadProcessId(h, out uint owner); if (owner != Only) return true; } if (BelongsOnTaskbar(h)) { var (_, exe, aumid) = me.Identify(h); if (exe != null || aumid != null) list.Add((h, aumid != null ? @"shell:AppsFolder\" + aumid : exe)); } return true; }, IntPtr.Zero); return list;
+        }
+        internal static uint Only; // the self-test never shows the user's own windows
+        static AppTracker shared; public static bool InFront(IntPtr h) { var f = Native.GetForegroundWindow(); return f == h || Native.GetWindow(f, 4) == h; }
+
         static bool BelongsOnTaskbar(IntPtr h)
         {
             if (!Native.IsWindowVisible(h) || h == Native.GetShellWindow()) return false;
@@ -115,6 +123,8 @@ namespace PillDock
             }
             // Store apps are drawn inside a shared frame process; the real app is named on the window.
             if (string.Equals(Path.GetFileName(exe), "ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase)) { exe = null; aumid = WindowAumid(h); }
+            // Windows of PillDock Files belong to the folder icon, wherever that opens them.
+            if (pid != Environment.ProcessId && string.Equals(exe, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase)) exe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
             var id = (pid, exe, aumid);
             if (exe != null || aumid != null) known[h] = id;
             return id;

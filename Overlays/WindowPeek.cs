@@ -18,7 +18,7 @@ namespace PillDock.Overlays
     sealed class WindowPeek : IDisposable
     {
         // One live picture in a window of its own, because Windows rounds the corners of windows, not of pictures.
-        sealed class Picture : IDisposable
+        internal sealed class Picture : IDisposable
         {
             delegate IntPtr WndProc(IntPtr h, uint msg, IntPtr w, IntPtr l);
             [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct WNDCLASS { public uint Style; public WndProc Proc; public int ClsExtra, WndExtra; public IntPtr Instance, Icon, Cursor, Background; public string Menu, Name; }

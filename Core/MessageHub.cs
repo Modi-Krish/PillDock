@@ -20,6 +20,7 @@ namespace PillDock
         public IntPtr Handle => window.Handle;
         public event Action<POINT> PointerMoved;
         public event Action<int, IntPtr> ShellEvent;
+        public event Action<string> DriveCame, DriveWent; public event Action ClipboardChanged;
         public event Action ExplorerRestarted, DisplaysChanged, WallpaperOrThemeChanged, WokeUp, SessionEnding;
 
         public MessageHub()
@@ -42,6 +43,10 @@ namespace PillDock
                 case 0x7E: DisplaysChanged?.Invoke(); break;                      // WM_DISPLAYCHANGE
                 case 0x1A: case 0x31A: WallpaperOrThemeChanged?.Invoke(); break;  // WM_SETTINGCHANGE, WM_THEMECHANGED
                 case 0x218: if ((int)w == 0x12 || (int)w == 7) WokeUp?.Invoke(); break; // WM_POWERBROADCAST: resumed
+                case 0x31D: ClipboardChanged?.Invoke(); break;                    // WM_CLIPBOARDUPDATE, only when asked for
+                case 0x219:                                                       // WM_DEVICECHANGE: a drive with a letter has come or gone
+                    if ((int)w is 0x8000 or 0x8004 && l != IntPtr.Zero && Marshal.ReadInt32(l, 4) == 2) { int letters = Marshal.ReadInt32(l, 12); for (int i = 0; i < 26; i++) if ((letters >> i & 1) != 0) ((int)w == 0x8000 ? DriveCame : DriveWent)?.Invoke((char)('A' + i) + @":\"); }
+                    break;
                 case 0x16: if (w != IntPtr.Zero) SessionEnding?.Invoke(); break;  // WM_ENDSESSION
                 default:
                     if (msg == shellHook) ShellEvent?.Invoke((int)w, l);

@@ -1,6 +1,6 @@
 <Window x:Class="PillDock.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="PillDock settings" Icon="Assets/PillDock.ico" Width="780" Height="620" MinWidth="680" MinHeight="460" WindowStartupLocation="CenterScreen"
+        Title="PillDock settings" Icon="Assets/PillDock.ico" Width="780" Height="660" MinWidth="680" MinHeight="460" WindowStartupLocation="CenterScreen"
         Background="#17191F" Foreground="#F3F4F7" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" UseLayoutRounding="True">
   <Window.Resources><ResourceDictionary Source="SettingsLook.xaml"/></Window.Resources>
 
@@ -13,7 +13,7 @@
       </StackPanel>
       <TextBlock DockPanel.Dock="Top" Text="PillDock" FontSize="22" FontWeight="SemiBold" Margin="12,0,0,14"/>
       <ListBox x:Name="Nav" Background="Transparent" BorderThickness="0" SelectionChanged="Nav_Changed">
-        <ListBoxItem Tag="&#xECAA;" Content="Dock"/><ListBoxItem Tag="&#xE7F4;" Content="Status pill"/><ListBoxItem Tag="&#xE790;" Content="Glass"/>
+        <ListBoxItem Tag="&#xECAA;" Content="Dock"/><ListBoxItem Tag="&#xE7F4;" Content="Status pill"/><ListBoxItem Tag="&#xE8B7;" Content="Files"/><ListBoxItem Tag="&#xE765;" Content="Keys"/><ListBoxItem Tag="&#xE790;" Content="Glass"/>
         <ListBoxItem Tag="&#xE945;" Content="Behaviour"/><ListBoxItem Tag="&#xE90E;" Content="Windows taskbar"/><ListBoxItem Tag="&#xE895;" Content="Updates"/>
       </ListBox>
     </DockPanel>

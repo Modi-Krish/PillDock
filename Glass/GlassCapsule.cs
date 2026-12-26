@@ -28,7 +28,10 @@ namespace PillDock.Glass
         static readonly (double inset, float bend)[] Rim = { (0, -1f), (2.2, 1.7f), (4.4, 1.3f) };
         // A panel is too tall to mirror; its edge only stretches a little.
         static readonly (double inset, float bend)[] PanelRim = { (0, 1.07f), (2.2, 1.045f), (4.4, 1.02f) };
-        const double ClearInset = 7;
+        // A sheet is a whole window. Its edge isn't bent: Windows only renews the copy that takes when the glass itself changes, not when the window
+        // moves over something else, and the edge would go on showing the old place.
+        static readonly (double inset, float bend)[] SheetRim = { };
+        const double ClearInset = 7, SheetEnd = 72;
 
         readonly Compositor c = GlassEngine.Compositor;
         readonly SpriteVisual backdrop, tint, shine, shadow;
@@ -37,18 +40,19 @@ namespace PillDock.Glass
         readonly double[] insets = new double[5];
         readonly CompositionColorBrush tintBrush;
         readonly CompositionEffectBrush glass;
-        readonly (double inset, float bend)[] rim; readonly double corner;
+        readonly (double inset, float bend)[] rim; double corner; readonly bool sheet;
         float height, blur; double scale;
 
         public ContainerVisual Visual { get; }
         public float Height => height;
+        public SpriteVisual Shadow => shadow; // a sheet leaves it out, so that it can lie in a window of its own
 
         // Without a corner radius the ends are fully round.
-        public GlassCapsule(double corner = 0)
+        public GlassCapsule(double corner = 0, bool sheet = false)
         {
-            this.corner = corner; rim = corner > 0 ? PanelRim : Rim;
+            this.corner = corner; this.sheet = sheet; rim = sheet ? SheetRim : corner > 0 ? PanelRim : Rim;
             Visual = c.CreateContainerVisual();
-            shadow = Full(c.CreateSpriteVisual()); Visual.Children.InsertAtTop(shadow);
+            shadow = Full(c.CreateSpriteVisual()); if (!sheet) Visual.Children.InsertAtTop(shadow);
 
             // Host backdrop = the live, blurred picture of whatever is behind the window.
             var graph = D2DEffect.Saturation("Vivid", D2DEffect.Blur("Blur", new CompositionEffectSourceParameter("behind"), 0), 1.5f);
@@ -66,7 +70,7 @@ namespace PillDock.Glass
                 var ring = Full(c.CreateSpriteVisual()); ring.Brush = bends[i];
                 Clip(ring, i, rim[i].inset); Visual.Children.InsertAtTop(ring);
             }
-            var middle = Full(c.CreateContainerVisual()); Clip(middle, rim.Length, ClearInset);
+            var middle = Full(c.CreateContainerVisual()); Clip(middle, rim.Length, sheet ? 0 : ClearInset);
             middle.Children.InsertAtTop(backdrop); Visual.Children.InsertAtTop(middle);
 
             tint = Full(c.CreateSpriteVisual()); tintBrush = c.CreateColorBrush(); tint.Brush = tintBrush;
@@ -86,11 +90,12 @@ namespace PillDock.Glass
         public void Apply(double heightPx, double dpiScale, GlassLook look)
         {
             height = (float)heightPx; scale = dpiScale;
-            Visual.Size = new Vector2(Visual.Size.X, height);
+            if (!sheet) Visual.Size = new Vector2(Visual.Size.X, height);
             for (int i = 0; i < shapes.Length; i++)
             {
+                if (shapes[i] == null) continue;
                 float inset = (float)(insets[i] * scale);
-                shapes[i].Offset = new Vector2(inset); shapes[i].CornerRadius = new Vector2((corner > 0 ? (float)(corner * scale) : height / 2) - inset);
+                shapes[i].Offset = new Vector2(inset); shapes[i].CornerRadius = new Vector2(Math.Max(0, (corner > 0 ? (float)(corner * scale) : height / 2) - inset));
                 var e = c.CreateExpressionAnimation("Vector2(Max(0, v.Size.X - inset * 2), Max(0, v.Size.Y - inset * 2))");
                 e.SetReferenceParameter("v", Visual); e.SetScalarParameter("inset", inset);
                 shapes[i].StartAnimation("Size", e);
@@ -101,6 +106,13 @@ namespace PillDock.Glass
             }
             Restyle(look);
         }
+
+        // Only for a sheet: a new size costs nothing but this, because its light and border are drawn once and stretched in the middle.
+        public void Resize(Vector2 size)
+        {
+            height = size.Y; Visual.Size = size;
+        }
+        public void Reshape(double newCorner, GlassLook look) { corner = Math.Max(.01, newCorner); Apply(height, scale, look); Resize(Visual.Size); }
 
         public void Restyle(GlassLook look)
         {
@@ -121,11 +133,17 @@ namespace PillDock.Glass
         }
 
         // The capsule ends are drawn once at exact pixels; only the straight middle stretches.
+        bool late; GlassLook lastLook;
         void DrawChrome(GlassLook look)
         {
-            double h = height / scale, r = corner > 0 ? corner : h / 2, px = 1 / scale, room = Math.Round(ShadowRoom * scale) / scale, w = Math.Round((2 * r + 8) * scale) / scale;
+            if (!GlassEngine.CanDraw)
+            {
+                lastLook = look; if (late) return; late = true; shine.Opacity = 0; shadow.Opacity = 0;
+                GlassEngine.NowCanDraw += () => { DrawChrome(lastLook); Motion.Fade(shine, 1, 350); Motion.Fade(shadow, 1, 350); }; return;
+            }
+            double h = sheet ? 2 * SheetEnd + 8 : height / scale, r = corner > 0 ? corner : h / 2, px = 1 / scale, room = Math.Round(ShadowRoom * scale) / scale, w = Math.Round((2 * r + 8) * scale) / scale;
             double end = Math.Min(1, 64 / h); // light falls off over the same distance on tall glass
-            Geometry Shape(double inset) => new RectangleGeometry(new Rect(room + inset, room + inset, w - 2 * inset, h - 2 * inset), r - inset, r - inset);
+            Geometry Shape(double inset) => new RectangleGeometry(new Rect(room + inset, room + inset, w - 2 * inset, h - 2 * inset), Math.Max(0, r - inset), Math.Max(0, r - inset));
             Brush Tone(byte shade, double o) => new SolidColorBrush(Color.FromArgb((byte)(255 * o), shade, shade, shade));
             Brush White(Point from, Point to, params (double at, double o)[] stops)
             {
@@ -168,7 +186,7 @@ namespace PillDock.Glass
                 var grid = c.CreateNineGridBrush(); grid.Source = picture;
                 float side = (float)Math.Round((room + r + 2) * scale), roomPx = (float)Math.Round(room * scale);
                 grid.LeftInset = side; grid.RightInset = side;
-                if (corner > 0) { grid.TopInset = side; grid.BottomInset = side; }
+                if (corner > 0) { float end = sheet ? (float)Math.Round((room + SheetEnd) * scale) : side; grid.TopInset = end; grid.BottomInset = end; }
                 var old = v.Brush as CompositionNineGridBrush; v.Brush = grid;
                 if (old != null) { var was = old.Source as CompositionSurfaceBrush; var pixels = was?.Surface as IDisposable; old.Dispose(); was?.Dispose(); pixels?.Dispose(); }
                 v.Offset = new Vector3(-roomPx, -roomPx, 0); v.Size = new Vector2(2 * roomPx, 2 * roomPx);

@@ -20,7 +20,7 @@ namespace PillDock
         public bool Installs { get; } public bool WithWindows => start.IsChecked == true; public bool Updates => updates.IsChecked == true; public Button Accept { get; } public Button Decline { get; } public ScrollViewer Reading { get; }
         public Func<System.Threading.Tasks.Task> Install; // done while the window still shows that something happens
 
-        public WelcomeWindow(bool installs, bool withWindows = true)
+        public WelcomeWindow(bool installs, bool withWindows = true, bool changed = false)
         {
             Installs = installs; start.IsChecked = withWindows; Title = "Welcome to PillDock"; Width = 860; Height = 640; ResizeMode = ResizeMode.NoResize; WindowStartupLocation = WindowStartupLocation.CenterScreen; UseLayoutRounding = true; FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"); FontSize = 14; Foreground = Hex("#F3F4F7"); Background = Hex("#17191F"); Icon = Picture(32);
             Resources.MergedDictionaries.Add(SettingsWindow.Look());
@@ -30,7 +30,7 @@ namespace PillDock
             var side = new Border { Background = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Color.FromRgb(20, 30, 58), 0), new GradientStop(Color.FromRgb(94, 44, 74), .6), new GradientStop(Color.FromRgb(196, 92, 62), 1) }, 62), Child = Greeting() }; all.Children.Add(side);
 
             var right = new DockPanel { Margin = new Thickness(30, 26, 30, 24) }; Grid.SetColumn(right, 1); all.Children.Add(right);
-            var title = new TextBlock { Text = "Before you start", FontSize = 22, FontWeight = FontWeights.SemiBold }; DockPanel.SetDock(title, Dock.Top); right.Children.Add(title); var lead = new TextBlock { Text = "Please read the terms. They are short and in plain words.", Foreground = Hex("#A3A9B6"), Margin = new Thickness(0, 4, 0, 14) }; DockPanel.SetDock(lead, Dock.Top); right.Children.Add(lead);
+            var title = new TextBlock { Text = changed ? "The terms have changed" : "Before you start", FontSize = 22, FontWeight = FontWeights.SemiBold }; DockPanel.SetDock(title, Dock.Top); right.Children.Add(title); var lead = new TextBlock { Text = changed ? "PillDock now has a file manager and answers more keys, so please read them again. Until you accept, your Windows taskbar is there as usual." : "Please read the terms. They are short and in plain words.", Foreground = Hex("#A3A9B6"), Margin = new Thickness(0, 4, 0, 14) }; DockPanel.SetDock(lead, Dock.Top); right.Children.Add(lead);
             Decline = new Button { Content = "Decline", MinWidth = 104 }; Accept = new Button { Content = installs ? "Accept and install" : "Accept", MinWidth = 168, FontWeight = FontWeights.SemiBold, Margin = new Thickness(10, 0, 0, 0), Background = Hex("#4C9BFF") }; Accept.SetResourceReference(StyleProperty, "Primary"); Decline.Click += (s, e) => { DialogResult = false; }; Accept.Click += async (s, e) =>
             {
                 if (Install != null) { Accept.IsEnabled = Decline.IsEnabled = start.IsEnabled = updates.IsEnabled = false; Accept.Content = "Installing\u2026"; working = true; try { await Install(); } finally { working = false; } }

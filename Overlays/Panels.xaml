@@ -139,4 +139,20 @@
       </Setter.Value>
     </Setter>
   </Style>
+  <!-- Emoji, and what was copied. -->
+  <Style x:Key="PickRow" TargetType="ListBoxItem">
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="Focusable" Value="False"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Grid Background="#01808080"><Border x:Name="b" CornerRadius="13" Margin="1" Background="{DynamicResource Tile}" Opacity="0"/><ContentPresenter/></Grid>
+      <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Opacity" Value=".75"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter TargetName="b" Property="Opacity" Value="1"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="PickList" TargetType="ListBox">
+    <Setter Property="ItemContainerStyle" Value="{StaticResource PickRow}"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/><Setter Property="Focusable" Value="False"/><Setter Property="ScrollViewer.CanContentScroll" Value="True"/><Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel"/><Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBox"><ScrollViewer Focusable="False" Background="#01808080" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" CanContentScroll="True"><ItemsPresenter/></ScrollViewer></ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="EmojiList" TargetType="ListBox" BasedOn="{StaticResource PickList}"><Setter Property="ItemTemplate"><Setter.Value><DataTemplate><Image Source="{Binding Picture}" ToolTip="{Binding Name}" Width="32" Height="32" Margin="8" RenderOptions.BitmapScalingMode="HighQuality"/></DataTemplate></Setter.Value></Setter></Style>
+  <Style x:Key="ClipList" TargetType="ListBox" BasedOn="{StaticResource PickList}"><Setter Property="ItemTemplate"><Setter.Value><DataTemplate>
+    <Grid MinHeight="46" Margin="12,6"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <TextBlock Text="{Binding Glyph}" FontFamily="{StaticResource Symbols}" FontSize="15" Width="30" VerticalAlignment="Center" Foreground="{DynamicResource Quiet}"/>
+      <StackPanel Grid.Column="1" VerticalAlignment="Center"><Image Source="{Binding Small}" MaxHeight="72" MaxWidth="180" HorizontalAlignment="Left" Stretch="Uniform"/><TextBlock Text="{Binding Text}" TextWrapping="Wrap" MaxHeight="36" TextTrimming="CharacterEllipsis" FontSize="13"/></StackPanel>
+      <TextBlock Grid.Column="2" Text="{Binding When}" FontSize="11.5" Foreground="{DynamicResource Quiet}" VerticalAlignment="Center" Margin="12,0,4,0"/></Grid></DataTemplate></Setter.Value></Setter></Style>
 </ResourceDictionary>

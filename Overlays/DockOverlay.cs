@@ -405,8 +405,16 @@ namespace PillDock.Overlays
         }
         protected override void PanelChanged() => ShowLabel();
 
-        static void Launch(Tile t)
+        // Emoji and what was copied rise from the dock too. What is chosen goes to where the cursor was.
+        public void OpenPick(string kind, Clips clips)
         {
+            float gap = Math.Max(Px(12), S.Magnify ? (float)(icon * Zoomed + (height - icon) / 2 - height) + Px(8) : 0); TogglePanel(kind, () => new PickPanel(kind, clips, S, async what => { var back = Panel.Before; Panel.Close(true); for (int i = 0; i < 40 && Native.GetForegroundWindow() != back; i++) await System.Threading.Tasks.Task.Delay(20); await System.Threading.Tasks.Task.Delay(90); if (what is string s) Native.Type(s); else if (what is Clips.One o && clips.Put(o)) { await System.Threading.Tasks.Task.Delay(30); Native.Paste(); } }), PickPanel.Wide, gap);
+        }
+
+        static bool IsFolderIcon(string path) => string.Equals(System.IO.Path.GetFileName(path), "explorer.exe", StringComparison.OrdinalIgnoreCase);
+        void Launch(Tile t)
+        {
+            if (S.FilesFromDock && IsFolderIcon(t.Pin?.Path ?? t.App?.Exe)) { Files.FilesApp.Launch(); return; }
             string target = t.Pin == null ? t.App.IconSource : Installed(t.Pin) ? @"shell:AppsFolder\" + t.Pin.Aumid : t.Pin.Path;
             try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is FileNotFoundException) { Log.Error("launch " + target, ex); MessageBox.Show($"Windows couldn't open {t.Name}.\n\n{ex.Message}", "PillDock"); }

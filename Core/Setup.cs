@@ -15,7 +15,7 @@ namespace PillDock
         const string Key = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\PillDock"; public const string Remove = "--uninstall", Probe = "--probe", ExitEvent = "PillDock.Exit";
         public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\PillDock");
         public static string Home => Path.Combine(Folder, "PillDock.exe");
-        static string Shortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "PillDock.lnk");
+        static string Shortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "PillDock.lnk"); static string FilesShortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "PillDock Files.lnk");
 
         // The published program is one file. A copy built from source has its libraries beside it and is left where it is.
         public static bool OneFile { get; } = string.IsNullOrEmpty(typeof(Setup).Assembly.Location);
@@ -47,7 +47,7 @@ namespace PillDock
                     k.SetValue("DisplayName", "PillDock"); k.SetValue("DisplayVersion", Version); k.SetValue("Publisher", "Modi Krish"); k.SetValue("DisplayIcon", Home); k.SetValue("InstallLocation", Folder); k.SetValue("UninstallString", $"\"{Home}\" {Remove}"); k.SetValue("URLInfoAbout", Updater.Page);
                     k.SetValue("NoModify", 1); k.SetValue("NoRepair", 1); k.SetValue("EstimatedSize", (int)(new FileInfo(Home).Length / 1024));
                 }
-                dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")); var l = shell.CreateShortcut(Shortcut); l.TargetPath = Home; l.WorkingDirectory = Folder; l.Description = "Glass dock, status pill and Start"; l.Save();
+                dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")); var l = shell.CreateShortcut(Shortcut); l.TargetPath = Home; l.WorkingDirectory = Folder; l.Description = "Glass dock, status pill and Start"; l.Save(); var f = shell.CreateShortcut(FilesShortcut); f.TargetPath = Home; f.Arguments = Files.FilesApp.Argument; f.WorkingDirectory = Folder; f.Description = "Glass file manager"; f.IconLocation = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "imageres.dll") + ",3"; f.Save();
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is COMException) { Log.Error("register", ex); }
         }
@@ -61,8 +61,9 @@ namespace PillDock
         }
         internal static void TakeAway(bool data)
         {
-            AskToEnd(); Startup.Forget(Home); if (File.Exists(Shortcut)) File.Delete(Shortcut); Registry.CurrentUser.DeleteSubKeyTree(Key, false);
-            if (data) foreach (var f in new[] { "settings.json", "notes.json", "error.log", "taskbar.state" }) try { File.Delete(Store.File(f)); } catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
+            for (int i = 0; i < 20 && !Files.FilesApp.MakeWay(); i++) Thread.Sleep(500); AskToEnd(); Files.Default.Set(false); Startup.Forget(Home); // folders open in File Explorer again
+            foreach (var link in new[] { Shortcut, FilesShortcut }) if (File.Exists(link)) File.Delete(link); Registry.CurrentUser.DeleteSubKeyTree(Key, false);
+            if (data) foreach (var f in new[] { "settings.json", "notes.json", "error.log", "taskbar.state", "update.json", "files.json", "files.unfinished" }) try { File.Delete(Store.File(f)); } catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
             if (data) try { Directory.Delete(Store.Folder); } catch (IOException) { } // only when nothing else is in it
             // A running program can't delete itself, so Windows does it a moment later.
             if (Directory.Exists(Folder)) Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/c ping -n 4 127.0.0.1 >nul & del /q \"{Folder}\\PillDock.*\" & rmdir \"{Folder}\"") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetTempPath() })?.Dispose();
@@ -70,7 +71,7 @@ namespace PillDock
         // Asks a running copy to end, which gives the taskbar back. False if it is too old to understand or doesn't react.
         public static bool AskToEnd()
         {
-            if (Running(out _) == null) return true; if (!EventWaitHandle.TryOpenExisting(ExitEvent, out var e)) return false; e.Set(); e.Dispose();
+            Files.FilesApp.MakeWay(); if (Running(out _) == null) return true; if (!EventWaitHandle.TryOpenExisting(ExitEvent, out var e)) return false; e.Set(); e.Dispose();
             for (int i = 0; i < 80; i++) { if (Running(out _) == null) return true; Thread.Sleep(150); } return false;
         }
         // The version of the copy that runs now, or null.

@@ -42,13 +42,14 @@ namespace PillDock
             State = Load(); Busy = false; Changed?.Invoke();
         }
 
+        public static void SayAlive() { if (EventWaitHandle.TryOpenExisting(Alive, out var e)) { e.Set(); e.Dispose(); } }
         // The new version is up and running: tidy up and remember when it came.
         public static void Arrived(bool updated)
         {
             if (updated)
             {
                 State.Updated = DateTime.Now; State.Ready = false; Save(State); if (Setup.Installed) Setup.Register();
-                if (EventWaitHandle.TryOpenExisting(Alive, out var e)) { e.Set(); e.Dispose(); }
+                SayAlive();
             }
             Task.Delay(updated ? 15000 : 3000).ContinueWith(t => { foreach (var f in Ready ? new[] { Old, Part } : new[] { Old, Part, Fresh, Beside("PillDock.next"), Beside("PillDock.bad") }) try { File.Delete(f); } catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { } });
         }

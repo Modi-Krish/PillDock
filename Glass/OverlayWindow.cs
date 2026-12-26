@@ -46,14 +46,14 @@ namespace PillDock.Glass
         // Return true when the message was dealt with.
         public Func<uint, IntPtr, IntPtr, bool> Message;
 
-        public OverlayWindow(string title)
+        public OverlayWindow(string title, bool topmost = true)
         {
             if (!registered)
             {
                 var c = new WNDCLASS { Proc = proc, Name = ClassName, Instance = GetModuleHandle(null), Cursor = LoadCursor(IntPtr.Zero, (IntPtr)32512) };
                 RegisterClass(ref c); registered = true;
             }
-            Handle = CreateWindowEx(EX_TOPMOST | EX_TRANSPARENT | EX_TOOLWINDOW | EX_LAYERED | EX_NOREDIRECT | EX_NOACTIVATE,
+            Handle = CreateWindowEx((topmost ? EX_TOPMOST : 0) | EX_TRANSPARENT | EX_TOOLWINDOW | EX_LAYERED | EX_NOREDIRECT | EX_NOACTIVATE,
                 ClassName, title, WS_POPUP, 0, 0, 1, 1, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
             if (Handle == IntPtr.Zero) throw new System.ComponentModel.Win32Exception();
             windows[Handle] = this;
@@ -72,6 +72,8 @@ namespace PillDock.Glass
             X = x; Y = y; Width = w; Height = h;
             SetWindowPos(Handle, (IntPtr)(-1), x, y, w, h, 0x10); // topmost, no activate
         }
+        // Lies directly behind another window and is shown.
+        public void Behind(IntPtr front, int x, int y, int w, int h) { X = x; Y = y; Width = w; Height = h; Visible = true; SetWindowPos(Handle, front, x, y, w, h, 0x10 | 0x40); }
         public void Show() { Visible = true; SetWindowPos(Handle, (IntPtr)(-1), 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | 0x40); }
         public void Hide() { if (Visible) { Visible = false; SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, 0x1 | 0x2 | 0x4 | 0x10 | 0x80); } }
 

@@ -21,7 +21,7 @@ namespace PillDock.Overlays
         readonly GlassCapsule glass = new GlassCapsule(Corner);
         readonly ContainerVisual stage;
         readonly Window front; readonly Border body; readonly Grid frame = new Grid();
-        IntPtr before; RECT display; int x, y; bool up, middle; double scale = 1; bool closing, active; Vector2 shown; GlassLook looks;
+        IntPtr before; public IntPtr Before => before; RECT display; int x, y; bool up, middle; double scale = 1; bool closing, active; Vector2 shown; GlassLook looks;
 
         public string Showing { get; private set; }  // which panel is open, or null
         public bool IsOpen => Showing != null && !closing;
@@ -57,7 +57,7 @@ namespace PillDock.Overlays
         public void Show(string name, FrameworkElement content, GlassLook look, Display d, int atX, int atY, bool upwards, bool centred, double wide)
         {
             bool swap = Showing != null && !closing; Showing = name; closing = false; scale = d.Scale; display = d.Bounds; x = atX; y = atY; up = upwards; middle = centred; width = wide;
-            looks = look; Dark = look.Dark; Colours(Dark); body.Child = content; content.SizeChanged += (s, e) => { if (body.Child == content && front.IsVisible) Fit(look, 220); };
+            looks = look; Dark = look.Dark; Parts.Colours(front.Resources, Dark); body.Child = content; content.SizeChanged += (s, e) => { if (body.Child == content && front.IsVisible) Fit(look, 220); };
             Fit(look, swap ? 240 : 0);
             if (swap) { Fade(content, 0, 1, 200, 40); return; }
 
@@ -111,18 +111,6 @@ namespace PillDock.Overlays
 
         static void Fade(UIElement e, double from, double to, double ms, double wait) =>
             e.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(ms / Motion.Speed)) { BeginTime = TimeSpan.FromMilliseconds(wait), FillBehavior = FillBehavior.HoldEnd });
-
-        void Colours(bool dark)
-        {
-            void Put(string name, byte a, byte v) => front.Resources[name] = new SolidColorBrush(Color.FromArgb(a, v, v, v));
-            Put("Ink", 255, (byte)(dark ? 250 : 20)); Put("Quiet", (byte)(dark ? 190 : 184), (byte)(dark ? 255 : 16));
-            Put("Tile", (byte)(dark ? 30 : 105), 255); Put("TileOver", (byte)(dark ? 52 : 165), 255); Put("Over", (byte)(dark ? 30 : 88), 255);
-            Put("Track", (byte)(dark ? 56 : 38), (byte)(dark ? 255 : 0)); Put("Line", (byte)(dark ? 34 : 26), (byte)(dark ? 255 : 0));
-            if (dark) foreach (var tip in new[] { "TipBack", "TipInk", "TipEdge" }) front.Resources.Remove(tip); else { front.Resources["TipBack"] = new SolidColorBrush(Color.FromArgb(246, 252, 252, 254)); front.Resources["TipInk"] = new SolidColorBrush(Color.FromRgb(24, 26, 32)); front.Resources["TipEdge"] = new SolidColorBrush(Color.FromArgb(30, 0, 0, 0)); }
-            var a = new Windows.UI.ViewManagement.UISettings().GetColorValue(dark ? Windows.UI.ViewManagement.UIColorType.AccentLight2 : Windows.UI.ViewManagement.UIColorType.Accent);
-            front.Resources["Accent"] = new SolidColorBrush(Color.FromRgb(a.R, a.G, a.B));
-            front.Resources["OnAccent"] = new SolidColorBrush(.299 * a.R + .587 * a.G + .114 * a.B > 150 ? Color.FromRgb(16, 18, 24) : Colors.White);
-        }
 
         bool gone;
         public void Dispose() { if (gone) return; gone = true; Showing = null; front.Close(); back.Dispose(); }

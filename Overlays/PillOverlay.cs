@@ -37,7 +37,7 @@ namespace PillDock.Overlays
         public AutoHide Hide { get; }
         protected double Scale => Display.Scale;
         protected float Px(double dip) => (float)Math.Round(dip * Scale);
-        protected bool Dark => Look.Dark;
+        protected bool Dark => Look.Dark; public bool IsDark => Look.Dark;
 
         // The pill in window pixels, at rest.
         protected RECT Pill;
@@ -126,7 +126,7 @@ namespace PillDock.Overlays
             Look.Dark = !Look.Dark; Repaint();
         }
 
-        static double Brightness(RECT r)
+        internal static double Brightness(RECT r)
         {
             if (r.Width <= 0 || r.Height <= 0) return .5;
             const int W = 16, H = 4; const int SRCCOPY = 0xCC0020, HALFTONE = 4;

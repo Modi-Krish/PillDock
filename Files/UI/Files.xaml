@@ -1,0 +1,82 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:o="clr-namespace:PillDock.Overlays">
+  <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="/PillDock;component/Overlays/Panels.xaml"/></ResourceDictionary.MergedDictionaries>
+  <!-- The header and every row share these widths. -->
+  <GridLength x:Key="WideChanged">168</GridLength><GridLength x:Key="WideKind">150</GridLength><GridLength x:Key="WideSize">84</GridLength>
+
+  <DataTemplate x:Key="Entry">
+    <Grid Height="34" Opacity="{Binding Strength}">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="42"/><ColumnDefinition/><ColumnDefinition Width="{DynamicResource WideChanged}"/><ColumnDefinition Width="{DynamicResource WideKind}"/><ColumnDefinition Width="{DynamicResource WideSize}"/></Grid.ColumnDefinitions>
+      <Image Source="{Binding Icon}" Width="22" Height="22" RenderOptions.BitmapScalingMode="HighQuality"/>
+      <Rectangle Grid.ColumnSpan="5" HorizontalAlignment="Stretch" RadiusX="9" RadiusY="9" Margin="1,2" Fill="{DynamicResource Pick}" RenderTransformOrigin="0,.5"><Rectangle.RenderTransform><ScaleTransform ScaleX="{Binding Share}"/></Rectangle.RenderTransform></Rectangle>
+      <TextBlock x:Name="name" Grid.Column="1" Text="{Binding Name, Mode=OneTime}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,14,1"/>
+      <ContentControl x:Name="edit" Grid.Column="1" Focusable="False" VerticalAlignment="Center" Margin="-7,0,10,0"/>
+      <TextBlock Grid.Column="2" Text="{Binding Changed, Mode=OneTime}" Foreground="{DynamicResource Quiet}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,10,1"/>
+      <TextBlock Grid.Column="3" Text="{Binding Detail}" Foreground="{DynamicResource Quiet}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,10,1"/>
+      <TextBlock Grid.Column="4" Text="{Binding Size}" Foreground="{DynamicResource Quiet}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,1"/>
+    </Grid>
+    <DataTemplate.Triggers><DataTrigger Binding="{Binding Renaming}" Value="True"><Setter TargetName="name" Property="Visibility" Value="Hidden"/><Setter TargetName="edit" Property="ContentTemplate" Value="{DynamicResource Rename}"/><Setter TargetName="edit" Property="Content" Value="{Binding}"/></DataTrigger></DataTemplate.Triggers>
+  </DataTemplate>
+  <DataTemplate x:Key="Rename"><TextBox Tag="rename" Text="{Binding Name, Mode=OneTime}" Foreground="{DynamicResource Ink}" CaretBrush="{DynamicResource Ink}" SelectionBrush="{DynamicResource Accent}" Padding="4,2" FontSize="13" MinWidth="60" HorizontalAlignment="Stretch">
+    <TextBox.Template><ControlTemplate TargetType="TextBox"><Border CornerRadius="7" Background="{DynamicResource Card}" BorderBrush="{DynamicResource Accent}" BorderThickness="1.5"><ScrollViewer x:Name="PART_ContentHost" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/></Border></ControlTemplate></TextBox.Template></TextBox></DataTemplate>
+
+  <!-- The picture view. -->
+  <DataTemplate x:Key="PictureTile">
+    <Grid Width="140" Height="148" Opacity="{Binding Strength}">
+      <Grid.RowDefinitions><RowDefinition Height="104"/><RowDefinition/></Grid.RowDefinitions>
+      <Border x:Name="photo" Margin="8,8,8,2" HorizontalAlignment="Center" VerticalAlignment="Center"><Image x:Name="pic" Source="{Binding Picture}" MaxWidth="58" MaxHeight="58" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/></Border>
+      <TextBlock x:Name="name" Grid.Row="1" Text="{Binding Name, Mode=OneTime}" TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" FontSize="12" MaxHeight="34" Margin="8,3,8,0" VerticalAlignment="Top"/>
+      <ContentControl x:Name="edit" Grid.Row="1" Focusable="False" VerticalAlignment="Top" Margin="4,0"/>
+    </Grid>
+    <DataTemplate.Triggers>
+      <DataTrigger Binding="{Binding IsPhoto}" Value="True"><Setter TargetName="pic" Property="MaxWidth" Value="124"/><Setter TargetName="pic" Property="MaxHeight" Value="92"/></DataTrigger>
+      <DataTrigger Binding="{Binding Renaming}" Value="True"><Setter TargetName="name" Property="Visibility" Value="Hidden"/><Setter TargetName="edit" Property="ContentTemplate" Value="{DynamicResource Rename}"/><Setter TargetName="edit" Property="Content" Value="{Binding}"/></DataTrigger>
+    </DataTemplate.Triggers>
+  </DataTemplate>
+
+  <Style x:Key="EntryRow" TargetType="ListBoxItem">
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ListBoxItem">
+          <Grid Background="#01808080">
+            <Border x:Name="over" CornerRadius="10" Background="{DynamicResource Over}" Opacity="0" Margin="0,1"/>
+            <Border x:Name="pick" CornerRadius="10" Background="{DynamicResource Pick}" BorderBrush="{DynamicResource PickEdge}" BorderThickness="1" Visibility="Collapsed" Margin="0,1"/>
+            <ContentPresenter/>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="over" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.08"/></Storyboard></BeginStoryboard></Trigger.EnterActions>
+              <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="over" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.2"/></Storyboard></BeginStoryboard></Trigger.ExitActions>
+            </Trigger>
+            <Trigger Property="IsSelected" Value="True"><Setter TargetName="pick" Property="Visibility" Value="Visible"/></Trigger>
+            <DataTrigger Binding="{Binding IsTarget}" Value="True"><Setter TargetName="pick" Property="Visibility" Value="Visible"/><Setter TargetName="pick" Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter TargetName="pick" Property="BorderThickness" Value="2"/></DataTrigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- Only the rows on the screen exist, and they are used again while scrolling. -->
+  <Style x:Key="EntryList" TargetType="ListBox">
+    <Setter Property="ItemTemplate" Value="{StaticResource Entry}"/><Setter Property="ItemContainerStyle" Value="{StaticResource EntryRow}"/><Setter Property="SelectionMode" Value="Extended"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/><Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel"/><Setter Property="VirtualizingPanel.CacheLength" Value="0"/>
+    <Setter Property="ScrollViewer.CanContentScroll" Value="True"/><Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/><Setter Property="TextSearch.TextPath" Value="Name"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ListBox">
+          <ScrollViewer x:Name="scroll" Background="#01808080" Focusable="False">
+            <ScrollViewer.Template>
+              <ControlTemplate TargetType="ScrollViewer">
+                <Grid Background="{TemplateBinding Background}">
+                  <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" CanContentScroll="True" Margin="6,0,12,0"/>
+                  <ScrollBar x:Name="PART_VerticalScrollBar" Width="10" HorizontalAlignment="Right" Minimum="0" Maximum="{TemplateBinding ScrollableHeight}" ViewportSize="{TemplateBinding ViewportHeight}" Value="{TemplateBinding VerticalOffset}" Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"/>
+                </Grid>
+              </ControlTemplate>
+            </ScrollViewer.Template>
+            <ItemsPresenter/>
+          </ScrollViewer>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+</ResourceDictionary>

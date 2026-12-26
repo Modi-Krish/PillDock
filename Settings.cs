@@ -38,6 +38,14 @@ namespace PillDock
         public bool WindowsKey { get => Get(true); set => Set(value); }
         public bool ShowPhone { get => Get(true); set => Set(value); }
         public bool ShowSearch { get => Get(true); set => Set(value); }
+        public bool FilesFromDock { get => Get(true); set => Set(value); } // the folder icon opens PillDock Files
+
+        // Keys and events
+        public bool SwitchWindows { get => Get(true); set => Set(value); }  // Alt+Tab
+        public bool EmojiKey { get => Get(true); set => Set(value); }       // Win+.
+        public bool ClipKey { get => Get(true); set => Set(value); }        // Win+V
+        public bool ClipHistory { get => Get(false); set => Set(value); }   // only once somebody has said yes
+        public bool ShowMoments { get => Get(true); set => Set(value); }    // volume, charger, USB drives, downloads
 
         // Status pill
         public bool StatusEnabled { get => Get(true); set => Set(value); }
@@ -72,6 +80,7 @@ namespace PillDock
 
         // Not touched by "Reset to defaults"
         public bool AutoUpdate { get => Get(true); set => Set(value); }
+        public bool FilesSeen { get => Get(false); set => Set(value); } // its icon has been put into the dock once
         public int TermsAccepted { get => Get(0); set => Set(value); }
 
         public List<Pin> Pins { get => Get<List<Pin>>(null); set => Set(value); }
@@ -91,11 +100,14 @@ namespace PillDock
         // Back to factory look and behaviour; pinned apps stay.
         public void Reset()
         {
-            foreach (var name in values.Keys.Where(k => k != nameof(Pins) && k != nameof(StartPins) && k != nameof(AutoUpdate) && k != nameof(TermsAccepted)).ToList())
+            foreach (var name in values.Keys.Where(k => k != nameof(Pins) && k != nameof(StartPins) && k != nameof(AutoUpdate) && k != nameof(FilesSeen) && k != nameof(TermsAccepted)).ToList())
             {
                 values.Remove(name); PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
             }
         }
+
+        // PillDock Files opens from the folder icon. Whoever has none gets it once, at the front; taken off again it stays off.
+        public void Introduce() { if (FilesSeen) return; FilesSeen = true; if (Pins.Any(p => string.Equals(Path.GetFileName(p.Path), "explorer.exe", StringComparison.OrdinalIgnoreCase))) return; Pins.Insert(0, new Pin { Name = "Files", Path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe") }); PinsEdited(); }
 
         public static bool Exists => File.Exists(FilePath);
         public static Settings Load()
@@ -127,7 +139,7 @@ namespace PillDock
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { Log.Error("settings", ex); }
         }
 
-        static List<Pin> DefaultPins()
+        internal static List<Pin> DefaultPins()
         {
             string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
             return new List<Pin>

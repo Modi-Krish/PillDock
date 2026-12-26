@@ -45,7 +45,7 @@ namespace PillDock.Overlays
             mute = Parts.Button("Round", "\uE767", "Mute", () => info.SetMuted(!info.Muted));
             if (Brightness.Read() is int now) { brightness.Report(now); brightness.Moved += dim.Set; rows.Children.Add(Row(new Border { Width = 34, Height = 34, Child = Parts.Symbol("\uE706", 16) }, brightness, new Border { Width = 34 })); }
             volume.Moved += info.SetVolume; Speakers = Parts.Button("Round", "\uE76C", "Choose the sound output", () => Go("sound")); Speakers.FontSize = 11; Speakers.ToolTip = "Choose the sound output"; rows.Children.Add(Row(mute, volume, Speakers));
-            home.Children.Add(sliders);
+            home.Children.Add(sliders); Others(rows);
 
             battery = Parts.Text("", 12.5, false, "Quiet"); var foot = new DockPanel { Margin = new Thickness(12, 6, 4, 0) };
             var gear = Parts.Button("Round", "\uE713", "Windows settings", () => Parts.Open("ms-settings:")); DockPanel.SetDock(gear, Dock.Right); foot.Children.Add(gear); foot.Children.Add(battery); home.Children.Add(foot);
@@ -54,11 +54,18 @@ namespace PillDock.Overlays
             if (Updater.Ready || Updater.State.Updated > DateTime.Now.AddHours(-20))
             {
                 bool ready = Updater.Ready; var app = (App)Application.Current; var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 8, 0) }; words.Children.Add(Parts.Text(ready ? $"PillDock {Updater.State.Latest} is ready" : "Updated to PillDock " + Setup.Version, 12.5, true)); words.Children.Add(Parts.Text(ready ? "It installs when you step away" : "See what changed", 11.5, false, "Quiet"));
-                News = Parts.Button(ready ? "Main" : "Text", ready ? "Update now" : "What's new", ready ? "Update now" : "What's new", () => { if (ready) app.UpdateNow(); else app.ShowSettings(5); }); News.VerticalAlignment = VerticalAlignment.Center; var line = new DockPanel { Margin = new Thickness(6, 8, 10, 8) }; DockPanel.SetDock(News, Dock.Right); line.Children.Add(News); line.Children.Add(words); home.Children.Insert(0, new Border { CornerRadius = new CornerRadius(22), Margin = new Thickness(4, 2, 4, 6), Child = line }.Colour(Border.BackgroundProperty, "Tile"));
+                News = Parts.Button(ready ? "Main" : "Text", ready ? "Update now" : "What's new", ready ? "Update now" : "What's new", () => { if (ready) app.UpdateNow(); else app.ShowSettings(SettingsWindow.UpdatesPage); }); News.VerticalAlignment = VerticalAlignment.Center; var line = new DockPanel { Margin = new Thickness(6, 8, 10, 8) }; DockPanel.SetDock(News, Dock.Right); line.Children.Add(News); line.Children.Add(words); home.Children.Insert(0, new Border { CornerRadius = new CornerRadius(22), Margin = new Thickness(4, 2, 4, 6), Child = line }.Colour(Border.BackgroundProperty, "Tile"));
             }
             settle.Tick += (s, e) => { if (--checks <= 0) settle.Stop(); Update(); };
             info.Changed += Update; Unloaded += (s, e) => { info.Changed -= Update; settle.Stop(); };
             Update(); Go(start);
+        }
+
+        // External monitors that can be dimmed get a slider each. Asking them takes a moment, so they join a little later.
+        async void Others(StackPanel rows)
+        {
+            var found = await System.Threading.Tasks.Task.Run(Monitors.Find); bool gone = false; Unloaded += (s, e) => { gone = true; System.Threading.Tasks.Task.Delay(1500).ContinueWith(t => found.ForEach(m => m.Dispose())); };
+            foreach (var m in found) { if (gone) return; var s = new PanelSlider("Brightness of " + m.Name); s.Report(m.Now); var set = new Latest(m.Set); s.Moved += set.Set; rows.Children.Insert(rows.Children.Count - 1, Row(new Border { Width = 34, Height = 34, Child = Parts.Symbol("\uE7F4", 16), ToolTip = m.Name }, s, new Border { Width = 34 })); }
         }
 
         static DockPanel Row(FrameworkElement left, Slider s, FrameworkElement right)

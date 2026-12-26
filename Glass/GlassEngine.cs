@@ -34,21 +34,42 @@ namespace PillDock.Glass
         // Raised after the GPU device was lost and rebuilt; every surface must be drawn again.
         public static event Action DeviceReset;
 
-        public static void Initialize()
+        // Pictures can be drawn as soon as there is a device. On a laptop with two graphics chips Windows first wakes the sleeping one for that, whichever
+        // is asked for, and this takes about a second. A window that should open at once doesn't wait: its glass needs no pictures, only its edge does.
+        public static bool CanDraw => graphics != null;
+        public static event Action NowCanDraw;
+
+        public static void Initialize(bool atOnce = false)
         {
             if (Compositor != null) return;
             Check(CreateDispatcherQueueController(new QueueOptions { Size = sizeof(QueueOptions), ThreadType = 2, ApartmentType = 0 }, out queue));
             Compositor = new Compositor();
-            CreateDevice();
+            if (!atOnce) CreateDevice();
         }
 
-        static void CreateDevice()
+        // For a window that opened at once: called when everything else is on the screen, because Windows also holds up the rest of the process meanwhile.
+        static bool asked;
+        public static void PrepareToDraw()
+        {
+            if (CanDraw || asked) return; asked = true; var ui = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                try { MakeDevice(); ui.BeginInvoke(new Action(() => { UseDevice(); NowCanDraw?.Invoke(); NowCanDraw = null; })); }
+                catch (Exception ex) { Log.Error("graphics device", ex); } // the glass then simply has no edge
+            });
+        }
+
+        static void CreateDevice() { MakeDevice(); UseDevice(); }
+        static void MakeDevice()
         {
             const uint BGRA = 0x20;
             // This device only carries finished pictures over to Windows' compositor, which does all the moving and blending on the graphics card
             // itself. The software device does that just as well, without loading a second copy of the graphics driver into this process.
             int hr = D3D11CreateDevice(IntPtr.Zero, 5, IntPtr.Zero, BGRA, IntPtr.Zero, 0, 7, out d3d, out _, out d3dContext);
             if (hr < 0) Check(D3D11CreateDevice(IntPtr.Zero, 1, IntPtr.Zero, BGRA, IntPtr.Zero, 0, 7, out d3d, out _, out d3dContext));
+        }
+        static void UseDevice()
+        {
             var interop = Query(Compositor, IID_CompositorInterop);
             try
             {
@@ -79,13 +100,14 @@ namespace PillDock.Glass
             finally { resetting = false; }
         }
 
-        public static DesktopWindowTarget CreateTarget(IntPtr hwnd)
+        // On top of what the window holds, or below its child windows.
+        public static DesktopWindowTarget CreateTarget(IntPtr hwnd, bool above = true)
         {
             var interop = Query(Compositor, IID_DesktopInterop);
             try
             {
                 IntPtr result;
-                Check(((delegate* unmanaged<IntPtr, IntPtr, int, IntPtr*, int>)Slot(interop, 3))(interop, hwnd, 1, &result));
+                Check(((delegate* unmanaged<IntPtr, IntPtr, int, IntPtr*, int>)Slot(interop, 3))(interop, hwnd, above ? 1 : 0, &result));
                 var target = MarshalInspectable<DesktopWindowTarget>.FromAbi(result); Marshal.Release(result);
                 return target;
             }

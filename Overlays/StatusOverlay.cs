@@ -24,7 +24,7 @@ namespace PillDock.Overlays
         readonly DispatcherTimer minute = new DispatcherTimer();
         (double from, double to, Action click)[] parts = Array.Empty<(double, double, Action)>();
         // The first three are always there. The others exist only while they have something to show.
-        const int Bell = 0, Quick = 1, Date = 2, Wifi = 3, Bluetooth = 4, Media = 5;
+        const int Bell = 0, Quick = 1, Date = 2, Wifi = 3, Bluetooth = 4, Media = 5, Work = 6;
         int hot = -1, seenNotifications; bool wasCharging; string drawn;
         float height;
 
@@ -39,18 +39,20 @@ namespace PillDock.Overlays
             face = C.CreateSpriteVisual(); badge = C.CreateSpriteVisual(); badge.Scale = Vector3.Zero; charge = C.CreateSpriteVisual(); charge.Opacity = 0;
             foreach (var v in new[] { wash, face, charge, badge }) Content.Children.InsertAtTop(v);
             for (int i = 0; i < bars.Length; i++) { bars[i] = C.CreateSpriteVisual(); bars[i].Opacity = 0; Content.Children.InsertAtTop(bars[i]); }
-            info.Changed += InfoChanged; info.Media.Changed += InfoChanged; minute.Tick += (a, b) => Tick(); beat.Tick += (a, b) => Beat();
+            info.Changed += InfoChanged; info.Media.Changed += InfoChanged; Works.Changed += InfoChanged; minute.Tick += (a, b) => Tick(); beat.Tick += (a, b) => Beat();
             Hide.Changed += on => { info.Listen(on); if (on) { info.Refresh(); Tick(); Charge(true); if (parts[Media].click != null) beat.Start(); } else { minute.Stop(); beat.Stop(); } };
             Apply();
         }
-        public override void Dispose() { info.Changed -= InfoChanged; info.Media.Changed -= InfoChanged; if (Hide.Shown) info.Listen(false); minute.Stop(); beat.Stop(); base.Dispose(); }
+        public override void Dispose() { info.Changed -= InfoChanged; info.Media.Changed -= InfoChanged; Works.Changed -= InfoChanged; if (Hide.Shown) info.Listen(false); minute.Stop(); beat.Stop(); base.Dispose(); }
 
         void Toggle(string name) => TogglePanel(name, () => name switch
         {
             "quick" or "wifi" or "bluetooth" => new QuickPanel(info, name),
+            "work" => new WorkPanel(),
             "media" => new MediaStack(info, Expand, true),
             _ => new NoticePanel(info, S.ShowMedia ? Expand : null, Display.Bounds.Height / Scale - S.StatusTop - S.StatusHeight - 10, name == "date"),
         }, GlassPanel.Narrow, Px(10));
+        public void OpenWork() { if (!PanelOpen || Panel.Showing != "work") Toggle("work"); }
         void Expand() { Panel?.Close(false); fullScreen(); }
 
         void InfoChanged() => Draw(Hide.Shown ? 320 : 0);
@@ -81,12 +83,12 @@ namespace PillDock.Overlays
             double h = S.StatusHeight, k = h / 38, mid = h / 2, icon = 15.5 * k, size = 13 * k, gap = 11 * k, end = 16 * k;
             var now = DateTime.Now; string date = now.ToString("ddd d MMM", CultureInfo.CurrentCulture), time = now.ToShortTimeString();
             var song = S.ShowMedia && info.Media.Playing ? info.Media.Current : null; var other = S.ShowMedia && song == null ? info.Sounding.FirstOrDefault(a => !a.Muted) : null;
-            string key = $"{song?.Title}{song?.Art?.GetHashCode()}{song?.Tint}{other?.Name}|{info.Notifications > 0}|{info.HasBluetooth}{info.BluetoothOn}|{info.Network}{info.WifiBars}|{info.Volume}{info.Muted}|{info.HasBattery}{info.BatteryPercent}{info.Charging}|{date}|{time}|{Dark}|{h}|{Scale}";
+            int work = Works.Now.Count == 0 ? -1 : (int)(Works.Part * 100); string key = $"{work}|{song?.Title}{song?.Art?.GetHashCode()}{song?.Tint}{other?.Name}|{info.Notifications > 0}|{info.HasBluetooth}{info.BluetoothOn}|{info.Network}{info.WifiBars}|{info.Volume}{info.Muted}|{info.HasBattery}{info.BatteryPercent}{info.Charging}|{date}|{time}|{Dark}|{h}|{Scale}";
             if (key == drawn) return;
             drawn = key;
 
             var ink = Ink(Dark, .95); var faint = Ink(Dark, .32); double x = end, badgeAt = 0, fillFrom = 0;
-            var group = new DrawingGroup(); var found = new List<(double, double, Action)>(new (double, double, Action)[Media + 1]); double barsAt = -1;
+            var group = new DrawingGroup(); var found = new List<(double, double, Action)>(new (double, double, Action)[Work + 1]); double barsAt = -1;
             using (var dc = group.Open())
             {
                 // Symbols share one em box, so centring that box keeps them all on the same line.
@@ -110,6 +112,12 @@ namespace PillDock.Overlays
                     else { dc.DrawRoundedRectangle(Ink(Dark, .16), null, spot, 7 * k, 7 * k); var note = Type("\uE8D6", Symbols, 13 * k, ink, FontWeights.Normal); dc.DrawText(note, new Point(x + (side - note.Width) / 2, mid - note.Height / 2)); }
                     x += side + 8 * k; var name = Type(song?.Title ?? other.Name, Words, size, ink, FontWeights.Medium); name.MaxTextWidth = 128 * k; name.MaxLineCount = 1; name.Trimming = TextTrimming.CharacterEllipsis; dc.DrawText(name, new Point(x, mid - name.Height / 2)); x += name.Width + 9 * k;
                     barsAt = x; x += 17 * k; found[Media] = (left, x + gap / 2, () => Toggle("media")); left = x + gap / 2; x += gap;
+                }
+                if (work >= 0)
+                {
+                    // A ring that fills while PillDock Files is copying.
+                    double rad = 7.6 * k, cx = x + rad; dc.DrawEllipse(null, new Pen(Ink(Dark, .25), 2.4 * k), new Point(cx, mid), rad, rad); double turn = Math.Min(.9999, work / 100.0) * 2 * Math.PI; if (work > 0) { var arc = new StreamGeometry(); using (var g = arc.Open()) { g.BeginFigure(new Point(cx, mid - rad), false, false); g.ArcTo(new Point(cx + rad * Math.Sin(turn), mid - rad * Math.Cos(turn)), new Size(rad, rad), 0, turn > Math.PI, SweepDirection.Clockwise, true, false); } dc.DrawGeometry(null, new Pen(new SolidColorBrush(Color.FromRgb(10, 132, 255)), 2.4 * k) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, arc); }
+                    x += 2 * rad + 6 * k; Word(work + "%", FontWeights.Medium, ink); found[Work] = (left, x + gap / 2, () => Toggle("work")); left = x + gap / 2; x += gap;
                 }
                 badgeAt = x + icon * .80; Symbol("\uEA8F", ink); found[Bell] = (left, x + gap / 2, () => Toggle("notices"));
                 x += gap; double from = x - gap / 2;

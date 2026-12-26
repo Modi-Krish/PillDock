@@ -94,6 +94,17 @@ namespace PillDock
         // Windows only lets the program that handled the last input come to the front. An empty mouse event counts.
         public static void MayComeForward() { var i = new[] { new INPUT { Type = 0 } }; SendInput(1, i, Marshal.SizeOf<INPUT>()); }
 
+        static void Send(params (ushort key, ushort scan, uint flags)[] keys) { var i = Array.ConvertAll(keys, k => new INPUT { Type = 1, Key = new KEYBDINPUT { Vk = k.key, Scan = k.scan, Flags = k.flags, Extra = (IntPtr)(long)(ulong)Ours } }); SendInput((uint)i.Length, i, Marshal.SizeOf<INPUT>()); }
+        public static void ByHand(params (ushort key, uint flags)[] keys) { var i = Array.ConvertAll(keys, k => new INPUT { Type = 1, Key = new KEYBDINPUT { Vk = k.key, Flags = k.flags } }); SendInput((uint)i.Length, i, Marshal.SizeOf<INPUT>()); } // only for the self-test
+        public static void Tap(ushort key) => Send((key, 0, 0), (key, 0, 2));
+        public static void Paste() => Send((0x11, 0, 0), (0x56, 0, 0), (0x56, 0, 2), (0x11, 0, 2));
+        // Types any characters into whatever has the keyboard, whether or not there are keys for them.
+        public static void Type(string text)
+        {
+            // The two halves of one emoji have to arrive together: both down, then both up.
+            var all = new System.Collections.Generic.List<(ushort, ushort, uint)>(); for (int i = 0; i < text.Length; i++) { bool pair = char.IsHighSurrogate(text[i]) && i + 1 < text.Length; var part = pair ? text.Substring(i++, 2) : text[i].ToString(); foreach (uint up in new[] { 4u, 6u }) foreach (char c in part) all.Add((0, c, up)); } Send(all.ToArray());
+        }
+
         // Presses a Windows shortcut, e.g. Win alone, or Win+N. As a hand on the keyboard would: only for the self-test.
         public static void WinKey(ushort with = 0, bool ctrl = false, bool byHand = false)
         {

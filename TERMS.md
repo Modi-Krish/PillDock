@@ -7,7 +7,9 @@ Please read this before you install PillDock. By choosing **Accept**, you agree 
 ## What PillDock does to your PC
 
 - While it runs, it hides the Windows taskbar and shows its own dock, status pill, Start and Search instead. The taskbar comes back when you exit PillDock.
-- It opens its own Start when you press the Windows key. You can switch that off.
+- It answers a few keys instead of Windows: the Windows key (Start), Alt+Tab, Win+. (emoji) and Win+V (what you copied). You can switch each of them off.
+- **PillDock Files works with your real files.** It copies, moves, renames, packs and deletes what you tell it to. Deleting goes to the Recycle Bin; deleting for good is asked about first. Keep a backup of anything you can't lose, as with any program that handles files.
+- Folders only open in PillDock Files everywhere in Windows if you switch that on in its settings. Switching it off, or removing PillDock, brings File Explorer back.
 - When you install it, it copies itself into your user folder and adds itself to the Start menu and to Installed apps. It starts with Windows only if you allow that.
 - It works with parts of Windows that Microsoft may change at any time. After a Windows update, something may stop working until PillDock is updated.
 
@@ -15,8 +17,9 @@ Please read this before you install PillDock. By choosing **Accept**, you agree 
 
 - PillDock has no accounts, no advertising and no tracking. Nobody receives information about you or how you use it.
 - To do its job it reads things on your PC, such as your open windows, installed apps, recent files, notifications, the song that is playing, nearby Wi-Fi networks and Bluetooth devices, and the phone you linked through Phone Link. All of this stays on your PC.
-- Settings and calendar notes are saved in a folder on your PC. Wi-Fi passwords go straight to Windows and are not kept.
-- To open Start with the Windows key, PillDock notices whether another key is pressed with it. It never records what you type.
+- What you copy is only remembered if you switch that on. It is kept in memory, never on the disk, and is gone when PillDock ends. What password managers mark as private is left out.
+- PillDock Files remembers which folders were open and pinned. Settings and calendar notes are saved in a folder on your PC. Wi-Fi passwords go straight to Windows and are not kept.
+- To answer those keys, PillDock notices which keys are pressed together with them. It never records what you type.
 
 ## When it uses the internet
 
