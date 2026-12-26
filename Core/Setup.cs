@@ -63,7 +63,8 @@ namespace PillDock
         {
             for (int i = 0; i < 20 && !Files.FilesApp.MakeWay(); i++) Thread.Sleep(500); AskToEnd(); Files.Default.Set(false); Startup.Forget(Home); // folders open in File Explorer again
             foreach (var link in new[] { Shortcut, FilesShortcut }) if (File.Exists(link)) File.Delete(link); Registry.CurrentUser.DeleteSubKeyTree(Key, false);
-            if (data) foreach (var f in new[] { "settings.json", "notes.json", "error.log", "taskbar.state", "update.json", "files.json", "files.unfinished" }) try { File.Delete(Store.File(f)); } catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
+            TaskbarGlass.LeaveNothing();
+            if (data) foreach (var f in new[] { "settings.json", "notes.json", "error.log", "taskbar.state", "taskbar.hide", "update.json", "files.json", "files.unfinished" }) try { File.Delete(Store.File(f)); } catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
             if (data) try { Directory.Delete(Store.Folder); } catch (IOException) { } // only when nothing else is in it
             // A running program can't delete itself, so Windows does it a moment later.
             if (Directory.Exists(Folder)) Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/c ping -n 4 127.0.0.1 >nul & del /q \"{Folder}\\PillDock.*\" & rmdir \"{Folder}\"") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetTempPath() })?.Dispose();

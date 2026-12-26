@@ -9,4 +9,7 @@ settings.json
 settings.json.*
 error.log
 taskbar.state
+taskbar.hide
+taskbar/icons/
+taskbar/look.*
 notes.json*

@@ -13,7 +13,7 @@ namespace PillDock
         [DllImport("user32.dll")] static extern bool DeregisterShellHookWindow(IntPtr h);
 
         readonly HwndSource window;
-        readonly uint shellHook = Native.RegisterWindowMessage("SHELLHOOK"), taskbarCreated = Native.RegisterWindowMessage("TaskbarCreated");
+        readonly uint shellHook = Native.RegisterWindowMessage("SHELLHOOK"), taskbarCreated = Native.RegisterWindowMessage("TaskbarCreated"), startAsked = Native.RegisterWindowMessage("PillDock.Start"), iconAsked = Native.RegisterWindowMessage("PillDock.Icon");
         POINT last;
         public bool SimulatedOnly; // the self-test ignores the real mouse
 
@@ -21,7 +21,7 @@ namespace PillDock
         public event Action<POINT> PointerMoved;
         public event Action<int, IntPtr> ShellEvent;
         public event Action<string> DriveCame, DriveWent; public event Action ClipboardChanged;
-        public event Action ExplorerRestarted, DisplaysChanged, WallpaperOrThemeChanged, WokeUp, SessionEnding;
+        public event Action<ushort, int> IconAsked; public event Action StartAsked, ExplorerRestarted, DisplaysChanged, WallpaperOrThemeChanged, WokeUp, SessionEnding;
 
         public MessageHub()
         {
@@ -50,6 +50,8 @@ namespace PillDock
                 case 0x16: if (w != IntPtr.Zero) SessionEnding?.Invoke(); break;  // WM_ENDSESSION
                 default:
                     if (msg == shellHook) ShellEvent?.Invoke((int)w, l);
+                    else if (msg == startAsked) StartAsked?.Invoke();
+                    else if (msg == iconAsked) IconAsked?.Invoke((ushort)w, (int)l);
                     else if (msg == taskbarCreated) { RegisterShellHookWindow(window.Handle); ExplorerRestarted?.Invoke(); }
                     break;
             }

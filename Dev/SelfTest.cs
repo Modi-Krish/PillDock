@@ -102,7 +102,7 @@ namespace PillDock.Dev
             Check("settings keep both pills visible", app.Docks[0].Hide.Shown && app.Statuses[0].Hide.Shown);
             var w = app.settingsWindow;
             Check("the settings window is in front", Native.GetForegroundWindow() == new System.Windows.Interop.WindowInteropHelper(w).Handle); if (failed > 0) return;
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < 7; i++)
             {
                 w.Nav.SelectedIndex = i; await Task.Delay(350);
                 Native.GetWindowRect(new System.Windows.Interop.WindowInteropHelper(w).Handle, out var r); Shot("settings-" + i, new RECT(r.Left + 8, r.Top, r.Right - 8, r.Bottom - 8));
@@ -170,11 +170,23 @@ namespace PillDock.Dev
             using (var second = System.Diagnostics.Process.Start(Environment.ProcessPath, "--quiet")) { await Task.Delay(1500); Check("starting it twice opens settings and leaves one copy", app.settingsWindow != null && second.HasExited); }
             app.settingsWindow?.Close();
 
-            var bar = Native.FindWindow("Shell_TrayWnd", null); s.DockEnabled = false; s.TrimTaskbar = true; await Task.Delay(1300); int trimmed = GetWindowRgnBox(bar, out _);
-            s.TrimTaskbar = false; await Task.Delay(400); int plain = GetWindowRgnBox(bar, out _); s.DockEnabled = true; await Task.Delay(300);
-            Native.GetWindowRect(bar, out var br);
-            if (br.Top >= d.Bounds.Bottom - 4) report.AppendLine("skip trimming: the Windows taskbar is auto-hidden, so there is nothing to trim yet"); // it reports its buttons only while on screen
-            else Check($"the Windows taskbar can be trimmed and put back (region {trimmed}, then {plain})", trimmed == 3 && plain == 0);
+            var bar = Native.FindWindow("Shell_TrayWnd", null); string Said() { try { using var r = new StreamReader(new FileStream(TaskbarGlass.LogFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)); return r.ReadToEnd(); } catch (IOException) { return ""; } }
+            async Task<bool> Tells(string what, int after) { for (int i = 0; i < 100; i++) { if (Said() is var t && t.IndexOf(what, Math.Min(after, t.Length)) >= 0) return true; await Task.Delay(100); } return false; }
+            try { File.Delete(TaskbarGlass.LogFile); } catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
+            int heard = Said().Length; s.Taskbar = TaskbarKind.Glass; Check("the Windows taskbar takes our glass", await Tells("glass is on", heard)); const int NOTHING = 1; int late = 0; while (GetWindowRgnBox(bar, out _) == NOTHING && late < 30) { late++; await Task.Delay(100); } Check($"and is in sight again (after another {late * 100} ms, docks {app.Docks.Count})", app.Docks.Count == 0 && late < 30);
+            await Task.Delay(400); GetWindowRgnBox(bar, out RECT middle); Check($"only the middle of it is there ({middle.Left} to {middle.Right} of {d.Bounds.Width})", middle.Left > 0 && middle.Right < d.Bounds.Width);
+            // Every size on the Dock page has to reach the Windows taskbar too.
+            RECT Bar() { Native.GetWindowRect(bar, out var r); return r; } async Task<bool> Until(Func<bool> ok) { for (int i = 0; i < 40; i++) { if (ok()) return true; await Task.Delay(100); } return false; }
+            s.Magnify = false; await Task.Delay(700); int tall = Bar().Height; Check($"it is as tall as our dock and the space around it ({tall})", tall == (int)Math.Round(70 * d.Scale) + (int)Math.Ceiling(16 * d.Scale)); s.DockHeight = 96; Check("a new height makes it taller", await Until(() => Bar().Height == tall + (int)Math.Round(36 * d.Scale)));
+            int under = Bar().Height; s.DockMargin = 50; Check("space below lifts it", await Until(() => Bar().Height == under + (int)Math.Round(40 * d.Scale))); GetWindowRgnBox(bar, out RECT slim);
+            s.DockWidth = 900; Check("a minimum width widens it", await Until(() => { GetWindowRgnBox(bar, out RECT wide); return wide.Width >= slim.Width + (int)(150 * d.Scale); }));
+            s.IconSize = 60; await Task.Delay(500); s.DockHeight = 60; s.DockMargin = 10; s.DockWidth = 0; s.IconSize = 36; Check("and it goes back", await Until(() => Bar().Height == tall));
+            void AskStart() => Native.PostMessage(app.Hub.Handle, Native.RegisterWindowMessage("PillDock.Start"), IntPtr.Zero, IntPtr.Zero);
+            AskStart(); await Task.Delay(900); Check("its Start button opens our Start", app.Stands.Count > 0 && app.Stands[0].Panel?.IsOpen == true && app.Stands[0].Panel.Showing == "start"); AskStart(); await Task.Delay(600); Check("and closes it again", app.Stands[0].Panel?.IsOpen != true);
+            heard = Said().Length; s.Taskbar = TaskbarKind.Windows; Check("choosing the plain taskbar takes the glass off", await Tells("glass is off", heard));
+            heard = Said().Length; s.Taskbar = TaskbarKind.Glass; Check("the glass comes back", await Tells("glass is on", heard)); heard = Said().Length; s.Taskbar = TaskbarKind.Dock; Check("and leaves again for our dock", await Tells("glass is off", heard) && app.Docks.Count > 0 && app.Stands.Count == 0); await Task.Delay(1500); Check("which takes its place for good", GetWindowRgnBox(bar, out _) == NOTHING); Check($"with its own height again ({Bar().Height})", Bar().Height == (int)Math.Round(48 * d.Scale));
+            // Explorer still has the library open here, which is what the uninstaller meets as well.
+            TaskbarGlass.LeaveNothing(); Check("and nothing of it stays behind for the uninstaller", !Directory.Exists(Path.GetDirectoryName(TaskbarGlass.LogFile)));
 
             s.DockWidth = 460; await Calm(); // the check looks at the middle 300 pixels, however few icons there are
             s.IconSize = 41; s.Theme = GlassTheme.Dark; await Task.Delay(800); var again = Settings.Load(); Check($"settings are saved and read back (icon {again.IconSize}, theme {again.Theme}, pins {again.Pins.Count} of {s.Pins.Count}, start pins {again.StartPins?.Count} of {s.StartPins?.Count})", again.IconSize == 41 && again.Theme == GlassTheme.Dark && again.Pins.Count == s.Pins.Count);

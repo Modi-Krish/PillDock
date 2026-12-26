@@ -59,6 +59,19 @@ namespace PillDock
             if (wait) queue.Wait(5000);
         }
 
+        // ---- with our glass on it: whether it hides is then our setting, and what it was before comes back afterwards
+
+        static readonly string Before = Store.File("taskbar.hide");
+        public static bool Changed => TakenOver || File.Exists(Before);
+        public static void Hide(bool on) => Later(() =>
+        {
+            int now = State(), want = on ? now | AUTOHIDE : now & ~AUTOHIDE; if (now == want) return; // nothing to change, nothing to remember
+            if (!File.Exists(Before)) File.WriteAllText(Before, now.ToString()); Insist(want);
+        });
+        // A busy Explorer can let a request go by, so it is asked again until it has taken it.
+        static void Insist(int want) { for (int i = 0; i < 5; i++) { SetState(want); Thread.Sleep(150); if (State() == want) return; } Log.Error("taskbar", new InvalidOperationException($"Windows kept its auto-hide at {State()} instead of {want}")); }
+        public static void GiveBack() => Later(() => { if (!File.Exists(Before)) return; if (int.TryParse(File.ReadAllText(Before), out int was) && was != State()) Insist(was); File.Delete(Before); });
+
         // Emptying the bar makes it invisible and unclickable at once. Even this can wait on a busy Explorer.
         static readonly object region = new object(); static int emptying;
         static void Empty()
@@ -129,7 +142,7 @@ namespace PillDock
             });
         }
 
-        static IEnumerable<IntPtr> Bars()
+        internal static IEnumerable<IntPtr> Bars()
         {
             var main = Native.FindWindow("Shell_TrayWnd", null);
             if (main != IntPtr.Zero) yield return main;

@@ -13,16 +13,17 @@ namespace PillDock
     public partial class App : Application
     {
         Mutex single; EventWaitHandle openSettings, exit; internal bool HandingOver { get; private set; }
-        TaskbarStyler styler; MenuHost menus;
+        TaskbarGlass glass; MenuHost menus;
         internal SettingsWindow settingsWindow;
         System.Windows.Forms.NotifyIcon tray;
         readonly DispatcherTimer save = Once(500), displays = Once(400), explorer = Once(1500), adapt = Once(250), idle = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
         bool applyQueued, ending; internal WinKey Key { get; private set; } internal Clips Clips { get; private set; } internal Moments Moments { get; private set; } internal Moment Moment { get; private set; } internal Switcher Switcher { get; private set; }
 
         internal Settings Settings; internal MessageHub Hub; internal AppTracker Apps; internal SystemInfo Info;
-        internal readonly List<DockOverlay> Docks = new List<DockOverlay>();
+        internal readonly List<DockOverlay> Docks = new List<DockOverlay>(); internal readonly List<StandOverlay> Stands = new List<StandOverlay>(); // our Start needs one or the other
+        IEnumerable<BottomOverlay> Floor => Docks.Cast<BottomOverlay>().Concat(Stands);
         internal readonly List<StatusOverlay> Statuses = new List<StatusOverlay>();
-        IEnumerable<PillOverlay> Pills => Docks.Cast<PillOverlay>().Concat(Statuses);
+        IEnumerable<PillOverlay> Pills => Floor.Cast<PillOverlay>().Concat(Statuses);
 
         static DispatcherTimer Once(double ms) { var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) }; t.Tick += (s, e) => t.Stop(); return t; }
         static void Again(DispatcherTimer t) { t.Stop(); t.Start(); }
@@ -74,15 +75,16 @@ namespace PillDock
                 if (trouble != null) { Log.Error("install", trouble); MessageBox.Show("PillDock couldn't be copied to your programs folder, so it runs from where it is now.\n\n" + trouble.Message, "PillDock"); single = new Mutex(true, "PillDock.SingleInstance"); }
                 else if (firstRun || w.WithWindows != PillDock.Startup.Used) PillDock.Startup.Enabled = w.WithWindows;
             }
-            Settings.Introduce(); GlassEngine.Initialize(); styler = new TaskbarStyler(Settings); menus = new MenuHost();
-            Hub = new MessageHub(); Apps = new AppTracker(Hub); Info = new SystemInfo();
+            Settings.Introduce(); GlassEngine.Initialize(); menus = new MenuHost();
+            Hub = new MessageHub(); Hub.StartAsked += () => StartKey("start"); glass = new TaskbarGlass(Settings, Hub.Handle); Hub.IconAsked += glass.Picture; glass.GaveUp += () => Dispatcher.BeginInvoke(new Action(() => { Settings.TrimTaskbar = false; if (tray != null) tray.ShowBalloonTip(8000, "Taskbar glass is off", "Windows Explorer restarted twice, so PillDock gave you the plain taskbar back. You can turn the glass on again in Settings.", System.Windows.Forms.ToolTipIcon.Info); }));
+            Apps = new AppTracker(Hub); Info = new SystemInfo();
 
             Hub.PointerMoved += p => { foreach (var o in Pills) o.PointerMoved(p); Moment.PointerMoved(p); };
             Works.Start(); Clips = new Clips(Hub.Handle) { On = Settings.ClipHistory }; Hub.ClipboardChanged += () => Clips.Heard(); Switcher = new Switcher(Settings);
             Moment = new Moment(Settings, d => { var pill = Statuses.FirstOrDefault(x => x.Display.Handle == d.Handle); return (pill?.Hide.Shown == true ? pill.PillArea : null, pill?.IsDark ?? true); });
             Moments = new Moments(Info, Hub, Moment, () => Pills.Any(o => o.Panel?.IsOpen == true) || Player != null, () => Statuses.FirstOrDefault()?.OpenWork());
             Hub.DisplaysChanged += () => Again(displays); Hub.WokeUp += () => { Again(displays); Info.Refresh(); };
-            Hub.WallpaperOrThemeChanged += () => { Again(adapt); NativeTaskbar.Disturbed(); }; Hub.ExplorerRestarted += () => Again(explorer); Hub.SessionEnding += RestoreTaskbar;
+            Hub.WallpaperOrThemeChanged += () => { Again(adapt); NativeTaskbar.Disturbed(); if (glass.On) Again(explorer); }; Hub.ExplorerRestarted += () => Again(explorer); Hub.SessionEnding += RestoreTaskbar;
             Apps.ForegroundChanged += () => { foreach (var o in Pills) o.Hide.Reconsider(); foreach (var o in Pills) o.Panel?.FrontChanged(); Again(adapt); };
             GlassEngine.DeviceReset += () => Again(displays);
             displays.Tick += (s, a) => Rebuild();
@@ -113,11 +115,12 @@ namespace PillDock
             Motion.Speed = Settings.AnimationSpeed / 100;
             var all = Display.All(); var use = Settings.AllDisplays ? all : all.Where(d => d.Primary).ToList();
             Match(Docks, Settings.DockEnabled, d => Watched(new DockOverlay(Settings, d, menus, Apps, ShowSettings)));
+            Match(Stands, Settings.Taskbar == TaskbarKind.Glass, d => Watched(new StandOverlay(Settings, d, menus)));
             Match(Statuses, Settings.StatusEnabled, d => Watched(new StatusOverlay(Settings, d, menus, Info, ShowSettings, () => ShowPlayer(d))));
             T Watched<T>(T o) where T : PillOverlay { o.Hide.Changed += on => { Used(); if (on && o is StatusOverlay) Moment.Close(); }; o.PanelClosed += Used; return o; }
             foreach (var o in Pills) o.HoldForSettings(settingsWindow?.Preview == true);
             // The key opens our Start only while there is a dock to open it from.
-            bool dock = Docks.Count > 0, take = dock && (Settings.WindowsKey || Settings.EmojiKey || Settings.ClipKey) || Settings.SwitchWindows; if (take && Key == null) Key = new WinKey(what => Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => Pressed(what)))); else if (!take && Key != null) { Key.Dispose(); Key = null; }
+            bool dock = Floor.Any(), take = dock && (Settings.WindowsKey || Settings.EmojiKey || Settings.ClipKey) || Settings.SwitchWindows; if (take && Key == null) Key = new WinKey(what => Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => Pressed(what)))); else if (!take && Key != null) { Key.Dispose(); Key = null; }
             if (Key != null) { Key.Start = dock && Settings.WindowsKey; Key.Emoji = dock && Settings.EmojiKey; Key.Copied = dock && Settings.ClipKey; Key.Switch = Settings.SwitchWindows; }
             idle.IsEnabled = Settings.PlayerAfter != PlayerWait.Never; ApplyTaskbar();
 
@@ -138,7 +141,7 @@ namespace PillDock
         // Opens or closes Start, emoji or what was copied, on the display the pointer is on.
         void StartKey(string what)
         {
-            Native.GetCursorPos(out var p); var dock = Docks.FirstOrDefault(d => d.Display.Bounds.Contains(p)) ?? Docks.FirstOrDefault(); if (dock == null || ending) return;
+            Native.GetCursorPos(out var p); var dock = Floor.FirstOrDefault(d => d.Display.Bounds.Contains(p)) ?? Floor.FirstOrDefault(); if (dock == null || ending) return;
             Player?.Leave(); foreach (var s in Statuses) s.Panel?.Close(false); Native.MayComeForward(); if (what == "start") dock.OpenStart(); else dock.OpenPick(what, Clips);
         }
 
@@ -187,8 +190,8 @@ namespace PillDock
 
         void ApplyTaskbar()
         {
-            if (Settings.DockEnabled) { styler.Stop(); NativeTaskbar.TakeOver(); }
-            else { NativeTaskbar.Restore(); if (Settings.TrimTaskbar) styler.Start(); else styler.Stop(); }
+            if (Settings.DockEnabled) { glass.Stop(); NativeTaskbar.GiveBack(); NativeTaskbar.TakeOver(); }
+            else { NativeTaskbar.Restore(); if (Settings.TrimTaskbar) { NativeTaskbar.Hide(Settings.DockAutoHide); glass.Start(); } else { glass.Stop(); NativeTaskbar.GiveBack(); } }
 
             NativeTaskbar.WhenSettled(ApplyTray); // adding an icon waits for Explorer too
         }
@@ -222,7 +225,7 @@ namespace PillDock
 
         void RestoreTaskbar()
         {
-            try { styler?.Stop(); NativeTaskbar.Restore(true); } catch (Exception ex) { Log.Error("restore", ex); }
+            try { glass?.Finish(); NativeTaskbar.GiveBack(); NativeTaskbar.Restore(true); } catch (Exception ex) { Log.Error("restore", ex); }
         }
 
         protected override void OnExit(ExitEventArgs e)
@@ -233,7 +236,7 @@ namespace PillDock
             {
                 Settings.Save(); Key?.Dispose(); Moments?.Dispose(); Switcher?.Dispose(); Clips?.Dispose(); idle.Stop(); Player?.Close(); foreach (var o in Pills.ToList()) o.Dispose();
                 // A new version takes over at once, so the Windows taskbar doesn't come back in between.
-                if (HandingOver) { styler?.Stop(); Watchdog.Dismiss(); } else RestoreTaskbar(); tray?.Dispose(); Hub.Dispose();
+                if (HandingOver) { glass?.Finish(); Watchdog.Dismiss(); } else RestoreTaskbar(); tray?.Dispose(); Hub.Dispose();
             }
             if (HandingOver) Release();
             base.OnExit(e);

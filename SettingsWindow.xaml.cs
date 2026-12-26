@@ -39,13 +39,14 @@ namespace PillDock
             switch (Nav.SelectedIndex)
             {
                 case 0:
-                    Card("Dock"); Toggle("Show the glass dock", "Replaces the Windows taskbar while PillDock runs.", nameof(Settings.DockEnabled));
-                    Toggle("Hide automatically", "Slides away until you rest the pointer on the bottom edge. Off keeps it there, floating over your windows.", nameof(Settings.DockAutoHide));
+                    // Our dock and the Windows taskbar in our glass follow the same settings; what only one of them can do is only shown there.
+                    bool ours = settings.Taskbar == TaskbarKind.Dock; Card("Taskbar"); Kind(); if (settings.Taskbar == TaskbarKind.Windows) { Note("Choose PillDock or Windows in glass to change how it looks."); break; }
+                    Card(ours ? "Dock" : "Behaviour"); Toggle("Hide automatically", ours ? "Slides away until you rest the pointer on the bottom edge. Off keeps it there, floating over your windows." : "Slides away until you rest the pointer on the bottom edge. This is the setting of Windows itself, and it goes back to what it was when the glass goes.", nameof(Settings.DockAutoHide));
                     Card("Size and position"); Slide("Height", nameof(Settings.DockHeight), 44, 104, "{0:0} px"); Slide("Icon size", nameof(Settings.IconSize), 20, 72, "{0:0} px");
-                    Slide("Minimum width", nameof(Settings.DockWidth), 0, 1800, "{0:0} px", "At 0 the dock fits its icons."); Slide("Space below", nameof(Settings.DockMargin), 0, 60, "{0:0} px");
-                    Card("Icons"); Toggle("Magnify on hover", "Icons swell under the pointer, like the Mac dock.", nameof(Settings.Magnify)); Toggle("Show open windows", "Rest on an app to see a small live picture of each window it has open.", nameof(Settings.Previews)); Toggle("Search button", null, nameof(Settings.ShowSearch));
+                    Slide("Minimum width", nameof(Settings.DockWidth), 0, 1800, "{0:0} px", "At 0 it fits its icons."); Slide("Space below", nameof(Settings.DockMargin), 0, 60, "{0:0} px");
+                    Card("Icons"); Toggle("Magnify on hover", "Icons swell under the pointer, like the Mac dock.", nameof(Settings.Magnify)); if (ours) { Toggle("Show open windows", "Rest on an app to see a small live picture of each window it has open.", nameof(Settings.Previews)); Toggle("Search button", null, nameof(Settings.ShowSearch)); }
                     Card("Start"); Toggle("Show the linked phone", "Your phone's battery, shortcuts and latest items beside Start, from Phone Link.", nameof(Settings.ShowPhone));
-                    Note("Right-click an icon in the dock to pin, unpin or move it."); break;
+                    if (ours) Note("Right-click an icon in the dock to pin, unpin or move it."); break;
                 case 1:
                     Card("Status pill"); Toggle("Show the status pill", "Notifications, Bluetooth, Wi-Fi, volume, battery, date and time.", nameof(Settings.StatusEnabled));
                     Toggle("Hide automatically", "Slides away until you rest the pointer on the top edge where it sits.", nameof(Settings.StatusAutoHide));
@@ -70,9 +71,9 @@ namespace PillDock
                     Card("System"); Toggle("Show on every display", "Off shows the pills on the main display only.", nameof(Settings.AllDisplays)); StartWithWindows();
                     Card(null); Buttons(("Reset to defaults", settings.Reset), ("Exit PillDock", () => Application.Current.Shutdown())); break;
                 case 6:
-                    Note("These apply when the glass dock is switched off.");
-                    Card("Trimmed taskbar"); Toggle("Trim the Windows taskbar into a pill", null, nameof(Settings.TrimTaskbar)); Toggle("Keep system tray and clock", null, nameof(Settings.ShowTray)); Toggle("Keep weather and widgets", null, nameof(Settings.ShowWidgets));
-                    Slide("Corner roundness", nameof(Settings.Roundness), 0, 100, "{0:0}%"); Slide("Opacity", nameof(Settings.Opacity), 30, 100, "{0:0}%"); Slide("Side padding", nameof(Settings.Padding), 0, 60, "{0:0} px");
+                    Card("Windows taskbar"); Kind(); Slide("Corner roundness", nameof(Settings.Roundness), 20, 100, "{0:0}%"); Toggle("Magnify on hover", "Icons swell under the pointer, like in our dock.", nameof(Settings.Magnify));
+                    Toggle("Tray and clock", "The status pill at the top already shows the time, Wi-Fi, volume and battery. Without that pill they always stay.", nameof(Settings.TaskbarTray)); Toggle("Weather and widgets", null, nameof(Settings.TaskbarWidgets));
+                    Note("With the glass on, every button is still the one from Windows. Transparency, blur and shadow come from the Glass page. Light or dark follows Windows, so the clock stays readable.");
                     Card(null); Buttons(("Windows taskbar settings", () => Process.Start(new ProcessStartInfo("ms-settings:taskbar") { UseShellExecute = true }))); break;
             }
             if (Nav.SelectedIndex == UpdatesPage) Updates();
@@ -132,6 +133,9 @@ namespace PillDock
             var v = new TextBlock { Width = 62, TextAlignment = TextAlignment.Right, Foreground = (Brush)Resources["Quiet"], VerticalAlignment = VerticalAlignment.Center }; v.SetBinding(TextBlock.TextProperty, new Binding(property) { StringFormat = format });
             var both = new StackPanel { Orientation = Orientation.Horizontal }; both.Children.Add(s); both.Children.Add(v); Row(title, hint, both); AutomationProperties.SetName(s, title);
         }
+
+        // Which taskbar there is: ours, the one from Windows in our glass, or the plain one.
+        void Kind() => Choice("Use", settings.Taskbar switch { TaskbarKind.Dock => "PillDock's own dock takes the place of the Windows taskbar.", TaskbarKind.Glass => "The Windows taskbar with PillDock's glass.", _ => "The Windows taskbar as it comes." }, settings.Taskbar, v => { settings.Taskbar = v; Dispatcher.BeginInvoke(new Action(() => Nav_Changed(null, null))); }, v => v switch { TaskbarKind.Dock => "PillDock", TaskbarKind.Glass => "Windows in glass", _ => "Plain Windows" });
 
         void Choice<T>(string title, string hint, T now, Action<T> pick, Func<T, string> name = null) where T : struct, Enum
         {

@@ -1,0 +1,15 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" RequestedTheme="Dark">
+  <UserControl x:Name="TaskbarFrame"><Grid x:Name="RootGrid" Background="Transparent">
+    <UserControl x:Name="BackgroundControl"><Grid><Rectangle x:Name="BackgroundFill" Fill="#F0202020"/><Rectangle x:Name="BackgroundStroke" Height="1" VerticalAlignment="Top" Fill="#40FFFFFF"/></Grid></UserControl>
+    <Grid x:Name="TaskbarFrameRepeater">
+      <Grid x:Name="b1" Width="44" HorizontalAlignment="Center" Margin="-220,0,0,0" Background="Transparent"><Border x:Name="BackgroundElement" Margin="2,4" CornerRadius="4" Background="#22FFFFFF"/><Rectangle x:Name="Icon" Width="24" Height="24" Fill="#4CC2FF"/></Grid>
+      <Grid x:Name="b2" Width="44" HorizontalAlignment="Center" Margin="-132,0,0,0" Background="Transparent"><Border x:Name="BackgroundElement" Margin="2,4" CornerRadius="4"/><Rectangle x:Name="Icon" Width="24" Height="24" Fill="#FFB900"/></Grid>
+      <Grid x:Name="b3" Width="44" HorizontalAlignment="Center" Margin="-44,0,0,0" Background="Transparent"><Border x:Name="BackgroundElement" Margin="2,4" CornerRadius="4"/><Rectangle x:Name="Icon" Width="24" Height="24" Fill="#E74856"/><Rectangle Width="16" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="#4CC2FF" VerticalAlignment="Bottom"/></Grid>
+      <Grid x:Name="b4" Width="44" HorizontalAlignment="Center" Margin="44,0,0,0" Background="Transparent"><Border x:Name="BackgroundElement" Margin="2,4" CornerRadius="4"/><Rectangle x:Name="Icon" Width="24" Height="24" Fill="#16C60C"/></Grid>
+      <Grid x:Name="b5" Width="44" HorizontalAlignment="Center" Margin="132,0,0,0" Background="Transparent"><Border x:Name="BackgroundElement" Margin="2,4" CornerRadius="4"/><Rectangle x:Name="Icon" Width="24" Height="24" Fill="#8E8CD8"/></Grid>
+      <Grid x:Name="b6" Width="44" HorizontalAlignment="Center" Margin="220,0,0,0" Background="Transparent"><Border x:Name="BackgroundElement" Margin="2,4" CornerRadius="4"/><Rectangle x:Name="Icon" Width="24" Height="24" Fill="White"/></Grid>
+    </Grid>
+    <Rectangle x:Name="ScreenEdgeStroke" Height="2" VerticalAlignment="Bottom" Fill="#10FFFFFF"/>
+  </Grid></UserControl>
+  <StackPanel x:Name="SystemTrayFrame" Orientation="Horizontal" HorizontalAlignment="Right"><TextBlock Text="ENG   ▲   12:45" Foreground="White" VerticalAlignment="Center" Margin="12,0"/></StackPanel>
+</Grid>

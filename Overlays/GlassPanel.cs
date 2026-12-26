@@ -21,7 +21,7 @@ namespace PillDock.Overlays
         readonly GlassCapsule glass = new GlassCapsule(Corner);
         readonly ContainerVisual stage;
         readonly Window front; readonly Border body; readonly Grid frame = new Grid();
-        IntPtr before; public IntPtr Before => before; RECT display; int x, y; bool up, middle; double scale = 1; bool closing, active; Vector2 shown; GlassLook looks;
+        IntPtr before; public IntPtr Before => before; RECT display; int x, y; bool up, middle; double scale = 1; bool closing, active, aside; Vector2 shown; GlassLook looks;
 
         public string Showing { get; private set; }  // which panel is open, or null
         public bool IsOpen => Showing != null && !closing;
@@ -48,8 +48,13 @@ namespace PillDock.Overlays
             new WindowInteropHelper(front) { Owner = back.Handle }.EnsureHandle();
             // See-through windows are copied back from the GPU anyway, so drawing these few controls without it is lighter.
             HwndSource.FromHwnd(Handle).CompositionTarget.RenderMode = RenderMode.SoftwareOnly;
-            front.Activated += (s, e) => active = true;
-            front.Deactivated += (s, e) => { active = false; Close(false); };
+            front.Activated += (s, e) => { active = true; aside = false; };
+            front.Deactivated += (s, e) =>
+            {
+                active = false; if (NativeTaskbar.TakenOver) { Close(false); return; }
+                // On the Windows taskbar in our glass, a second click on Start has to find it still open to be able to close it.
+                front.Dispatcher.BeginInvoke(new Action(() => { if (!IsOpen || active || closing) return; if (Native.IsTaskbar(Native.GetForegroundWindow())) aside = true; else Close(false); }));
+            };
             front.PreviewKeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Escape) { e.Handled = true; Close(true); } };
         }
 
@@ -61,7 +66,8 @@ namespace PillDock.Overlays
             Fit(look, swap ? 240 : 0);
             if (swap) { Fade(content, 0, 1, 200, 40); return; }
 
-            if (Native.GetForegroundWindow() != Handle) before = Native.GetForegroundWindow();
+            // Clicking the Windows taskbar brings it to the front; what counts is the app that was there before.
+            if (Native.GetForegroundWindow() is var f && f != Handle) before = Native.IsTaskbar(f) ? AppTracker.Topmost() : f;
             back.Show(); glass.Refresh(); stage.CenterPoint = new Vector3(middle ? back.Width / 2f : (float)(back.Width - Margin * scale), (float)(up ? back.Height - Margin * scale : Margin * scale), 0);
             stage.StopAnimation("Offset"); stage.Offset = new Vector3(0, (float)((up ? 14 : -10) * scale), 0); stage.Scale = new Vector3(.95f, .95f, 1); stage.Opacity = 0;
             Motion.Move(stage, Vector3.Zero, 360); Motion.Zoom(stage, 1, 360); Motion.Fade(stage, 1, 160);
@@ -73,7 +79,7 @@ namespace PillDock.Overlays
         public void Close(bool giveBack)
         {
             if (Showing == null || closing) return;
-            closing = true; bool mine = active || Native.GetForegroundWindow() == Handle;
+            closing = true; bool mine = active || aside || Native.GetForegroundWindow() == Handle; aside = false;
             Fade(frame, frame.Opacity, 0, 90, 0);
             Motion.WhenDone(() => { Motion.Move(stage, new Vector3(0, (float)((up ? 10 : -8) * scale), 0), 170, Ease.In); Motion.Zoom(stage, .97f, 170, Ease.In); Motion.Fade(stage, 0, 160, Ease.In); }, () =>
             {
@@ -86,7 +92,7 @@ namespace PillDock.Overlays
 
         // Clicking elsewhere normally takes the focus from the panel, which closes it. This covers the case where
         // Windows never gave it the focus in the first place.
-        public void FrontChanged() { var f = Native.GetForegroundWindow(); if (IsOpen && !active && f != Handle && f != before) Close(false); }
+        public void FrontChanged() { var f = Native.GetForegroundWindow(); if (IsOpen && !active && f != Handle && (f != before || aside) && !(Native.IsTaskbar(f) && !NativeTaskbar.TakenOver)) Close(false); }
 
         // Makes the open panel wider or narrower, evenly to both sides.
         public void Widen(double wide) { if (!IsOpen || wide == width) return; width = wide; Fit(looks, 260); }

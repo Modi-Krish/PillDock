@@ -29,7 +29,7 @@ One file. Nothing else to install. [Visit the website](https://modi-krish.github
   <img src="docs/images/dock.png" width="540" alt="Animation of dock icons growing in a smooth wave as the pointer moves across them">
 </p>
 
-It takes the place of the Windows taskbar and gives it back when you exit.
+It takes the place of the Windows taskbar and gives it back when you exit. If you would rather keep the Windows taskbar, PillDock can give that one the same glass: see [below](#the-windows-taskbar-in-glass).
 
 - **Out of the way until you need it.** Rest the pointer on the bottom edge and the dock slides up. Brushing past the edge doesn't trigger it, and it stays hidden in full-screen apps.
 - **Or always there.** Turn off auto-hide and it floats over your windows, which keep their full size.
@@ -43,6 +43,17 @@ It takes the place of the Windows taskbar and gives it back when you exit.
   <img src="docs/images/windows-light.png" width="680" alt="Three small window pictures above the browser icon in the dock">
 </picture>
 </p>
+
+## The Windows taskbar, in glass
+
+Choose **Settings › Dock › Taskbar › Windows in glass** and the taskbar you already have becomes one glass pill.
+
+- **Your apps, your order.** The app buttons are still the ones from Windows, with their previews and right-click menus.
+- **The same proportions.** Height, icon size, width, distance from the edge, auto-hide and magnification follow the settings of the dock.
+- **Only the middle.** The status pill already shows the clock, Wi-Fi, volume and battery, so the tray is left out. Two switches bring it and the weather back.
+- **Start is PillDock's**, from its button and from the Windows key.
+
+Microsoft offers no official way to do this, so PillDock loads a small library into Windows Explorer while it is on. Exit PillDock and the normal taskbar is back. It was tested on Windows 11 26H1.
 
 ## Files
 
@@ -242,6 +253,16 @@ Right-click a dock icon and choose **Exit PillDock**. The taskbar also comes bac
 </details>
 
 <details>
+<summary><b>Can I keep the Windows taskbar and only get the glass?</b></summary>
+<br>
+
+Yes. In **Settings › Windows taskbar**, choose **Windows in glass**. The taskbar becomes one glass pill with Start and your apps, and its icons can swell under the pointer. Height, icon size, width and distance from the edge follow the same settings as the dock. The clock and the tray are left out because the status pill already shows them; two switches on the same page bring them and the weather back. The app buttons are still the ones from Windows, and Start opens PillDock's.
+
+Microsoft offers no official way to do this, so PillDock loads a small library into Windows Explorer, which draws the taskbar. The glass leaves when you exit PillDock, and if Explorer restarts twice in a short time, PillDock switches it off by itself. A Windows update can still stop it from working, and some security programs may object to it.
+
+</details>
+
+<details>
 <summary><b>Does it send anything about me anywhere?</b></summary>
 <br>
 
@@ -303,6 +324,7 @@ The glass is drawn by the Windows compositor through `Windows.UI.Composition`, n
 | `Files` | The file manager: reading folders, copying, archives, previews and its window |
 | `Core` | Auto-hide, system information and controls, startup, crash recovery |
 | `Shell` | Apps, icons, search and the Windows taskbar |
+| `Taskbar` | The C++ library that draws the glass on the Windows taskbar, inside Explorer; `build.sh` makes it with [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) |
 | `Dev` | A self-test that drives the running app |
 
 </details>

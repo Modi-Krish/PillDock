@@ -18,6 +18,8 @@ namespace PillDock
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public enum PlayerWait { Never, TwoMinutes, FiveMinutes }
 
+    public enum TaskbarKind { Dock, Glass, Windows }
+
     public class Pin { public string Name { get; set; } public string Path { get; set; } public string Aumid { get; set; } }
 
     // User options, saved next to the exe. The settings window binds straight to this. Sizes are in DIPs.
@@ -71,12 +73,11 @@ namespace PillDock
         public bool AllDisplays { get => Get(false); set => Set(value); }
 
         // The real Windows taskbar, used when the glass dock is off
+        [JsonIgnore] public TaskbarKind Taskbar { get => DockEnabled ? TaskbarKind.Dock : TrimTaskbar ? TaskbarKind.Glass : TaskbarKind.Windows; set { TrimTaskbar = value == TaskbarKind.Glass; DockEnabled = value == TaskbarKind.Dock; } }
         public bool TrimTaskbar { get => Get(false); set => Set(value); }
-        public bool ShowTray { get => Get(true); set => Set(value); }
-        public bool ShowWidgets { get => Get(false); set => Set(value); }
+        public bool TaskbarTray { get => Get(false); set => Set(value); }    // our status pill shows the same, so only the apps stay
+        public bool TaskbarWidgets { get => Get(false); set => Set(value); }
         public double Roundness { get => Get(100.0); set => Set(Math.Clamp(value, 0, 100)); }
-        public double Opacity { get => Get(100.0); set => Set(Math.Clamp(value, 30, 100)); }
-        public double Padding { get => Get(10.0); set => Set(Math.Clamp(value, 0, 60)); }
 
         // Not touched by "Reset to defaults"
         public bool AutoUpdate { get => Get(true); set => Set(value); }

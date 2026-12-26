@@ -164,6 +164,8 @@ namespace PillDock
             if (at >= 0 && live.Count == 1) Native.ShowWindowAsync(front, 6);
             else Activate(at >= 0 ? live[live.Count - 1] : live[0]);
         }
+        // The app window on top of the others, or the desktop.
+        public static IntPtr Topmost() { IntPtr top = IntPtr.Zero; EnumWindows((h, l) => { if (!BelongsOnTaskbar(h) || Native.IsIconic(h)) return true; top = h; return false; }, IntPtr.Zero); return top == IntPtr.Zero ? Native.GetShellWindow() : top; }
         public static void Activate(IntPtr h) { if (Native.IsIconic(h)) Native.ShowWindowAsync(h, 9); Native.SetForegroundWindow(h); }
         public static void Close(IntPtr h) => Native.PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero);
     }

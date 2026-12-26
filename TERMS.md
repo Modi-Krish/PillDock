@@ -1,12 +1,13 @@
 # PillDock terms
 
-Last changed: 26 December 2026
+Last changed: 27 December 2026
 
 Please read this before you install PillDock. By choosing **Accept**, you agree to it. If you don't agree, choose **Decline**: nothing on your PC is changed.
 
 ## What PillDock does to your PC
 
 - While it runs, it hides the Windows taskbar and shows its own dock, status pill, Start and Search instead. The taskbar comes back when you exit PillDock.
+- If you choose **Windows in glass** in the settings, you keep the Windows taskbar and PillDock changes how it looks. Windows Explorer draws that taskbar, so PillDock then loads a small library of its own into Explorer. Microsoft offers no official way to do this: a Windows update may break it, and a security program may object to it. The look goes when you exit PillDock or choose something else, and the library itself is gone the next time Explorer starts. Unless you choose this, nothing is loaded into Explorer.
 - It answers a few keys instead of Windows: the Windows key (Start), Alt+Tab, Win+. (emoji) and Win+V (what you copied). You can switch each of them off.
 - **PillDock Files works with your real files.** It copies, moves, renames, packs and deletes what you tell it to. Deleting goes to the Recycle Bin; deleting for good is asked about first. Keep a backup of anything you can't lose, as with any program that handles files.
 - Folders only open in PillDock Files everywhere in Windows if you switch that on in its settings. Switching it off, or removing PillDock, brings File Explorer back.

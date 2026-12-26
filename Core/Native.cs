@@ -114,6 +114,8 @@ namespace PillDock
             SendInput((uint)input.Length, input, Marshal.SizeOf<INPUT>());
         }
 
+        public static bool IsTaskbar(IntPtr h) => ClassOf(h) is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd";
+
         // A game, video or presentation covering the whole display. Maximized windows keep their caption and don't count.
         public static bool FullScreenOn(Display d)
         {

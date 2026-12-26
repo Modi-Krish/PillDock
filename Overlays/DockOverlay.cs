@@ -14,7 +14,7 @@ using ContainerVisual = Windows.UI.Composition.ContainerVisual;
 namespace PillDock.Overlays
 {
     // The bottom dock: Start, Search, pinned apps, then other open apps.
-    sealed class DockOverlay : PillOverlay
+    sealed class DockOverlay : BottomOverlay
     {
         enum Kind { Start, Search, App, Divider }
 
@@ -40,7 +40,6 @@ namespace PillDock.Overlays
         internal WindowPeek Peek => peek;
         public override void Tidy() { base.Tidy(); if (peek != null && !peek.IsOpen) { peek.Dispose(); peek = null; } }
 
-        protected override int Edge => 1;
 
         public DockOverlay(Settings s, Display d, MenuHost menus, AppTracker apps, Action openSettings) : base("PillDock dock", s, d, menus)
         {
@@ -392,24 +391,8 @@ namespace PillDock.Overlays
             else Launch(hot);
         }
 
-        public void OpenStart() => Launcher("start");
-
-        // Start and Search rise from the dock, clear of magnified icons.
-        void Launcher(string name)
-        {
-            float gap = Math.Max(Px(12), S.Magnify ? (float)(icon * Zoomed + (height - icon) / 2 - height) + Px(8) : 0);
-            double room = (PillOnScreen.Top - gap - Display.Bounds.Top) / Scale - 16;
-            // The phone stands beside Start where the display is wide enough for both.
-            var phone = name == "start" && Display.Bounds.Width / Scale > LauncherPanel.Wide + PhoneSide.Wide + 40 ? LinkedPhone.Read() : null;
-            TogglePanel(name, () => new LauncherPanel(S, name == "search", Math.Min(680, room), () => Panel.Dark, () => Panel.Close(false), phone, w => Panel.Widen(w)), LauncherPanel.Wide + (phone != null && S.ShowPhone ? PhoneSide.Wide : 0), gap);
-        }
+        protected override float PanelGap => Math.Max(Px(12), S.Magnify ? (float)(icon * Zoomed + (height - icon) / 2 - height) + Px(8) : 0);
         protected override void PanelChanged() => ShowLabel();
-
-        // Emoji and what was copied rise from the dock too. What is chosen goes to where the cursor was.
-        public void OpenPick(string kind, Clips clips)
-        {
-            float gap = Math.Max(Px(12), S.Magnify ? (float)(icon * Zoomed + (height - icon) / 2 - height) + Px(8) : 0); TogglePanel(kind, () => new PickPanel(kind, clips, S, async what => { var back = Panel.Before; Panel.Close(true); for (int i = 0; i < 40 && Native.GetForegroundWindow() != back; i++) await System.Threading.Tasks.Task.Delay(20); await System.Threading.Tasks.Task.Delay(90); if (what is string s) Native.Type(s); else if (what is Clips.One o && clips.Put(o)) { await System.Threading.Tasks.Task.Delay(30); Native.Paste(); } }), PickPanel.Wide, gap);
-        }
 
         static bool IsFolderIcon(string path) => string.Equals(System.IO.Path.GetFileName(path), "explorer.exe", StringComparison.OrdinalIgnoreCase);
         void Launch(Tile t)
