@@ -24,6 +24,8 @@ namespace PillDock.Files
         readonly FilesWindow host; readonly ListBox list = new ListBox(); readonly TextBlock status, note, bannerText; readonly Border banner, capsule, band; readonly StackPanel bannerButtons, actions; readonly Dictionary<Column, TextBlock> arrows = new Dictionary<Column, TextBlock>(); readonly Grid head;
         readonly Stack<string> before = new Stack<string>(), after = new Stack<string>(); readonly DispatcherTimer again = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(260) }; readonly TranslateTransform capsuleAt = new TranslateTransform(0, 12);
         FileItem[] entries = Array.Empty<FileItem>(); CancellationTokenSource reading, weighing; FileSystemWatcher watch; string filter = ""; DateTime lastRead; FileItem renaming, target; int fits = -1;
+        // Whether the files in the list are really those of this place. Not so from the moment one leaves for another folder until that one has been read, and not while searching.
+        bool settled; string word, marking; System.Collections.ObjectModel.ObservableCollection<FileItem> found; // what to say instead of files; what to mark once they are there; what a running search has found so far
 
         public string Place { get; private set; } public string Query { get; private set; } public Shape View { get; private set; } public Column By { get; private set; } public bool Down { get; private set; }
         public bool InBin => Place == Bin.Place; public bool InArchive { get; private set; } public bool Gone { get; private set; }
@@ -62,17 +64,18 @@ namespace PillDock.Files
             var middle = new Grid { ClipToBounds = true }; middle.Children.Add(list); middle.Children.Add(note); middle.Children.Add(band);
             var page = new DockPanel(); DockPanel.SetDock(banner, Dock.Top); DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(foot, Dock.Bottom); foreach (UIElement e in new UIElement[] { banner, head, foot, middle }) page.Children.Add(e); Child = page;
             SizeChanged += (s, e) => { double w = e.NewSize.Width; int room = w < 470 ? 0 : w < 560 ? 1 : w < 640 ? 2 : 3; if (room == fits) return; fits = room; Resources["WideKind"] = new GridLength(room < 3 ? 0 : 150); Resources["WideChanged"] = new GridLength(room < 1 ? 0 : 168); Tell(); }; // only when it matters: every row listens to these
-            again.Tick += (s, e) => { if ((DateTime.UtcNow - lastRead).TotalMilliseconds < 700) return; again.Stop(); if (renaming == null && Query == null) Read(Place, null); }; Shaped(); Marks();
+            again.Tick += (s, e) => { if (renaming != null || Counting || (!settled && Query == null) || (DateTime.UtcNow - lastRead).TotalMilliseconds < 700) return; again.Stop(); if (Query == null) Read(Place, null); }; Shaped(); Marks();
         }
 
         // ---- going places
 
-        public void Go(string path, string select = null) { if (Query != null) Query = null; if (Place != null && !Names.Same(Place, path)) { before.Push(Place); after.Clear(); } Read(path, select); }
+        public void Go(string path, string select = null) { if (Place != null && !Names.Same(Place, path)) { before.Push(Place); after.Clear(); } Read(path, select); }
         public void Back() { if (Query != null) { EndSearch(); return; } if (before.Count == 0) return; var from = Place; after.Push(Place); Read(before.Pop(), from); }
         public void Forward() { if (after.Count == 0) return; before.Push(Place); Read(after.Pop(), null); }
         public string Above => Place == null || InBin ? null : Path.GetDirectoryName(Place);
         public void Up() { var p = Above; if (p == null) return; Query = null; var from = Place; before.Push(Place); after.Clear(); Read(p, from); }
-        public void Refresh(string select = null) { if (Query != null) return; Read(Place, select); }
+        public void Refresh(string select = null) { if (Query != null) return; if (renaming != null) again.Start(); else Read(Place, select); } // a name being typed comes first
+        public void Soon() { if (Query == null && Place != null) again.Start(); } // the window has come to the front
         public void Open(FileItem e)
         {
             if (InBin) { host.Explain($"“{e.Name}” is in the Recycle Bin", "Put it back first, then you can open it."); return; }
@@ -84,27 +87,40 @@ namespace PillDock.Files
         async void Read(string path, string select)
         {
             if (path == null) return; if (path != Bin.Place) try { path = Path.GetFullPath(path); } catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException) { }
-            reading?.Cancel(); weighing?.Cancel(); again.Stop(); var mine = reading = new CancellationTokenSource(); var stop = mine.Token; bool other = !Names.Same(Place, path) || Query != null; Query = null; if (other) { filter = ""; Unwatch(); if (View == Shape.Space) { View = host.Memory.View == Shape.Space ? Shape.List : host.Memory.View; Shaped(); } }
+            if (!Names.Same(Place, path)) EndRename(true); // like clicking anywhere else
+            reading?.Cancel(); again.Stop(); var mine = reading = new CancellationTokenSource(); var stop = mine.Token; bool moved = !Names.Same(Place, path) || Query != null; Query = null; found = null;
+            if (moved) { settled = false; marking = null; filter = ""; weighing?.Cancel(); Unwatch(); if (View == Shape.Space) { View = host.Memory.View == Shape.Space ? Shape.List : host.Memory.View; By = host.Memory.By; Down = host.Memory.Down; Shaped(); } }
+            marking = select ??= marking; // a second look at the same folder doesn't forget what the first one was to mark
             Place = path; renaming = null; Went?.Invoke(); bool all = host.Memory.Hidden, reverse = Down, bin = InBin, packed = false; var column = By;
-            var slow = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) }; slow.Tick += (s, e) => { slow.Stop(); if (reading == mine && other) { list.ItemsSource = null; note.Text = "Reading this folder…"; status.Text = ""; } }; slow.Start();
+            var slow = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) }; slow.Tick += (s, e) => { slow.Stop(); if (reading == mine && !settled) { entries = Array.Empty<FileItem>(); word = "Reading this folder…"; Fill(); Tell(); } }; slow.Start();
             FileItem[] got = null; string trouble = null;
             try { got = await Task.Run(() => { packed = !bin && !Directory.Exists(path) && Archives.Split(path, out _, out _); return Listing.Sort(Listing.Show(path, all, stop), column, reverse, stop); }, stop); }
             catch (OperationCanceledException) { }
             catch (UnauthorizedAccessException) { trouble = "Windows doesn't let you open this folder."; }
             catch (DirectoryNotFoundException) { trouble = "This folder isn't there any more."; }
             catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is AggregateException) { trouble = packed ? ex.Message : "This folder can't be read right now.\n" + ex.Message; }
-            slow.Stop(); if (reading != mine || Gone || (got == null && trouble == null)) return; lastRead = DateTime.UtcNow; InArchive = packed; Banner();
-            var chosen = other ? new HashSet<string>() : Selected.Select(e => e.Name).ToHashSet(StringComparer.OrdinalIgnoreCase); var view = FilesWindow.Find<ScrollViewer>(list); double at = other ? 0 : view?.VerticalOffset ?? 0;
+            slow.Stop(); if (reading != mine || Gone || (got == null && trouble == null)) return; lastRead = DateTime.UtcNow; InArchive = packed; Banner(); bool fresh = !settled; settled = true; word = trouble; marking = null;
+            var chosen = fresh ? new HashSet<string>() : Selected.Select(e => e.Name).ToHashSet(StringComparer.OrdinalIgnoreCase); var view = FilesWindow.Find<ScrollViewer>(list); double at = fresh ? 0 : view?.VerticalOffset ?? 0;
             // Rows that haven't changed stay the same, with their icons and sizes. If nothing has changed at all, nothing is touched.
-            got ??= Array.Empty<FileItem>(); note.Text = trouble ?? (got.Length == 0 ? bin ? "The Recycle Bin is empty." : packed ? "There is nothing in here." : "This folder is empty." : "");
-            if (!other && entries.Length > 0) { var old = entries.ToDictionary(e => e.Path, StringComparer.OrdinalIgnoreCase); bool same = got.Length == entries.Length; for (int i = 0; i < got.Length; i++) { if (old.TryGetValue(got[i].Path, out var o) && o.Like(got[i])) got[i] = o; same &= i < entries.Length && got[i] == entries[i]; } if (same) { if (select != null) Pick(select); Watch(); Tell(); Done(); return; } }
-            entries = got; Fill(); if (other) view?.ScrollToTop(); else { list.UpdateLayout(); view?.ScrollToVerticalOffset(at); }
+            got ??= Array.Empty<FileItem>();
+            if (!fresh && entries.Length > 0) {
+                var old = new Dictionary<string, FileItem>(StringComparer.Ordinal); foreach (var e in entries) old.TryAdd(e.Path, e); for (int i = 0; i < got.Length; i++) if (old.TryGetValue(got[i].Path, out var o)) if (o.Like(got[i])) got[i] = o; else if (o.IsFolder && got[i].IsFolder && o.Weighed >= 0) got[i].Weighed = o.Weighed;
+                if (column == Column.Size && got.Any(e => e.Weighed >= 0)) got = Listing.Sort(got, column, reverse, default); // only the ones kept know how much is in them
+                if (got.AsSpan().SequenceEqual(entries)) { if (select != null) Pick(select); if (column != By || reverse != Down) Resort(); Watch(); Tell(); Done(); return; }
+            }
+            entries = got; Fill(); if (fresh) view?.ScrollToTop(); else { list.UpdateLayout(); view?.ScrollToVerticalOffset(at); }
             if (select != null) Pick(select); else if (chosen.Count is > 0 and < 2000) foreach (var e in entries) if (chosen.Contains(e.Name)) list.SelectedItems.Add(e);
+            if (column != By || reverse != Down) Resort(); // sorted differently in the meantime
+            Shares();
             Watch(); Tell(); Done(); void Done() => Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() => Arrived?.Invoke()));
         }
         void Pick(string path) { if (Array.Find(entries, e => Names.Same(e.Path, path)) is FileItem x) { list.SelectedItem = x; list.UpdateLayout(); list.ScrollIntoView(x); if (list.IsKeyboardFocusWithin || Keyboard.FocusedElement == null) FocusItem(x); } }
         public void PickAll(ICollection<string> paths) { var set = paths.ToHashSet(StringComparer.OrdinalIgnoreCase); list.UnselectAll(); FileItem first = null; foreach (var e in entries) if (set.Contains(e.Path)) { list.SelectedItems.Add(e); first ??= e; if (list.SelectedItems.Count > 2000) break; } if (first != null) list.ScrollIntoView(first); }
-        void Fill() => list.ItemsSource = filter.Length == 0 ? entries : entries.Where(e => Finder.Match(filter)(e.Name)).ToArray();
+        void Fill()
+        {
+            list.ItemsSource = filter.Length == 0 ? entries : entries.Where(e => Finder.Match(filter)(e.Name)).ToArray(); if (Query != null) return;
+            note.Text = word ?? (!settled ? "" : entries.Length == 0 ? InBin ? "The Recycle Bin is empty." : InArchive ? "There is nothing in here." : "This folder is empty." : list.Items.Count == 0 ? $"Nothing here is called “{filter}”." + (CanChange ? " Press Enter to look in all folders below." : "") : "");
+        }
 
         // Windows tells about changes in the folder. Not on USB sticks: being told would keep them from being pulled out safely, so those are looked at again when the window comes to the front.
         async void Watch()
@@ -126,27 +142,33 @@ namespace PillDock.Files
             if (View != Shape.Space) foreach (var e in entries) e.Share = 0; var src = list.ItemsSource; list.ItemsSource = null; list.ItemsSource = src; foreach (var e in chosen.Take(2000)) list.SelectedItems.Add(e); Marks();
         }
         public void SortBy(Column c) { if (By == c) Down = !Down; else { By = c; Down = c is Column.Changed or Column.Size; } host.Memory.By = By; host.Memory.Down = Down; Resort(); }
-        async void Resort() { Marks(); var now = entries; var got = await Task.Run(() => Listing.Sort(now, By, Down, default)); if (entries != now) return; entries = got; var chosen = Selected; Fill(); foreach (var e in chosen.Take(2000)) list.SelectedItems.Add(e); }
+        async void Resort() { Marks(); if (found != null) return; var now = entries; var (by, turned) = (By, Down); var got = await Task.Run(() => Listing.Sort(now, by, turned, default)); if (entries != now || by != By || turned != Down) return; entries = got; var chosen = Selected; Fill(); foreach (var e in chosen.Take(2000)) list.SelectedItems.Add(e); }
         void Marks() { foreach (var (c, t) in arrows) t.Text = c != By ? "" : Down ? "\uE70D" : "\uE70E"; }
-        public void Narrow(string text) { if (Query != null) return; filter = text; Fill(); note.Text = list.Items.Count == 0 && entries.Length > 0 ? $"Nothing here is called “{text}”. Press Enter to look in all folders below." : entries.Length == 0 ? note.Text : ""; Tell(); }
+        public void Narrow(string text) { if (Query != null) return; filter = text; Fill(); Tell(); }
 
         // Looks in all folders below this one as well.
         public async void Search(string text)
         {
-            if (!CanChange || text.Trim().Length == 0) return; reading?.Cancel(); weighing?.Cancel(); Unwatch(); again.Stop(); var mine = reading = new CancellationTokenSource(); Query = text; filter = ""; var found = new System.Collections.ObjectModel.ObservableCollection<FileItem>(); list.ItemsSource = found; entries = Array.Empty<FileItem>(); note.Text = "Looking…"; Banner(); Went?.Invoke();
-            bool hidden = host.Memory.Hidden; string at = Place; try { await Task.Run(() => Finder.Search(at, text, hidden, mine.Token, some => Dispatcher.Invoke(() => { if (reading != mine) return; foreach (var e in some) found.Add(e); note.Text = ""; status.Text = $"Looking…   {Say.Count(found.Count, "thing", "things")} so far"; }))); } catch (OperationCanceledException) { }
-            if (reading != mine) return; entries = found.ToArray(); if (found.Count == 0) note.Text = $"Nothing below this folder is called “{text}”."; Tell(); Arrived?.Invoke();
+            if (!CanChange || text.Trim().Length == 0) return; reading?.Cancel(); weighing?.Cancel(); Unwatch(); again.Stop(); var mine = reading = new CancellationTokenSource(); Query = text; filter = ""; settled = false; word = marking = null; var things = found = new System.Collections.ObjectModel.ObservableCollection<FileItem>(); var order = (By, Down); entries = Array.Empty<FileItem>(); list.ItemsSource = things; note.Text = "Looking…"; Banner(); Went?.Invoke();
+            bool hidden = host.Memory.Hidden; string at = Place; try { await Task.Run(() => Finder.Search(at, text, hidden, mine.Token, some => Dispatcher.Invoke(() => { if (reading != mine) return; foreach (var e in some) things.Add(e); note.Text = ""; status.Text = $"Looking…   {Say.Count(things.Count, "thing", "things")} so far"; }))); } catch (OperationCanceledException) { }
+            if (reading != mine || Gone) return; entries = things.ToArray(); found = null; if (things.Count == 0) note.Text = $"Nothing below this folder is called “{text}”."; if (View == Shape.Space) Weigh(); else if (order != (By, Down)) Resort(); Tell(); Arrived?.Invoke();
         }
         public void EndSearch() { if (Query == null) return; Read(Place, null); }
 
         // How much everything here takes, the largest first.
         public async void Weigh(IEnumerable<FileItem> only = null)
         {
-            weighing?.Cancel(); var mine = weighing = new CancellationTokenSource(); var all = entries; var folders = (only ?? all).Where(e => e.IsFolder && !e.Packed && e.Thrown == null).ToList(); bool space = only == null; int left = folders.Count; Banner();
-            void Shares() { if (!space || View != Shape.Space) return; double most = Math.Max(1, all.Max(e => (double)Math.Max(e.Length, e.Weighed))); foreach (var e in all) e.Share = Math.Max(e.Length, e.Weighed) / most; bannerText.Text = $"What takes the space here: {Say.Size(all.Sum(e => Math.Max(0, Math.Max(e.Length, e.Weighed))))}" + (left > 0 ? $"   ·   counting, {Say.Count(left, "folder", "folders")} left" : ""); }
+            if (only != null && View == Shape.Space && Counting) return; // it is being counted already
+            weighing?.Cancel(); var mine = weighing = new CancellationTokenSource(); var folders = (only ?? entries).Where(e => e.IsFolder && !e.Packed && e.Thrown == null).ToList(); bool space = only == null; left = space ? folders.Count : 0; Banner();
             if (space) { By = Column.Size; Down = true; Marks(); Shares(); }
-            try { using var two = new SemaphoreSlim(2); await Task.WhenAll(folders.Select(async f => { await two.WaitAsync(mine.Token); try { long n = await Task.Run(() => Finder.Weigh(f.Path, mine.Token, now => Dispatcher.BeginInvoke(new Action(() => { if (weighing == mine) f.Weighed = now; })))); if (weighing != mine) return; f.Weighed = n; left--; Shares(); Tell(); } finally { two.Release(); } })); } catch (OperationCanceledException) { return; }
-            if (weighing == mine && space) { Shares(); Resort(); } Arrived?.Invoke();
+            try { using var two = new SemaphoreSlim(2); await Task.WhenAll(folders.Select(async f => { await two.WaitAsync(mine.Token); try { long n = await Task.Run(() => Finder.Weigh(f.Path, mine.Token, now => Dispatcher.BeginInvoke(new Action(() => { if (weighing == mine) f.Weighed = now; })))); if (weighing != mine) return; f.Weighed = n; if (space) left--; Shares(); Tell(); } finally { two.Release(); } })); } catch (OperationCanceledException) { return; }
+            if (weighing != mine) return; weighing = null; if (space) { Shares(); Resort(); } Arrived?.Invoke();
+        }
+        int left; bool Counting => weighing is { IsCancellationRequested: false }; // folders not counted yet
+        void Shares()
+        {
+            if (View != Shape.Space) return; double most = entries.Select(e => (double)Math.Max(e.Length, e.Weighed)).Append(1).Max(); foreach (var e in entries) e.Share = Math.Max(0, Math.Max(e.Length, e.Weighed)) / most;
+            if (Query == null) bannerText.Text = $"What takes the space here: {Say.Size(entries.Sum(e => Math.Max(0, Math.Max(e.Length, e.Weighed))))}" + (left > 0 ? $"   ·   counting, {Say.Count(left, "folder", "folders")} left" : "");
         }
 
         void Banner()

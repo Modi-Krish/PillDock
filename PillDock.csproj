@@ -14,7 +14,7 @@
     <!-- Small and quiet rather than fast at crunching numbers, which PillDock never does. -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <TieredPGO>false</TieredPGO>
-    <Version>1.7.0</Version>
+    <Version>1.7.1</Version>
     <Description>Glass dock, status pill, file manager, music player, Start and Search for Windows 11</Description>
     <StartupObject>PillDock.Program</StartupObject>
     <ApplicationIcon>Assets\PillDock.ico</ApplicationIcon>

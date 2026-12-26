@@ -75,8 +75,10 @@ namespace PillDock.Files
         static readonly Comparer<string> natural = Comparer<string>.Create(StrCmpLogicalW); // file 2 before file 10, like Explorer
 
         // Any place that can be shown: a folder, the inside of an archive, or the Recycle Bin.
+        internal static int Brake; // for the tests: every folder takes this many milliseconds longer
         public static FileItem[] Show(string place, bool hidden, CancellationToken stop)
         {
+            if (Brake > 0) { stop.WaitHandle.WaitOne(Brake); stop.ThrowIfCancellationRequested(); }
             if (place == Bin.Place) return Bin.Read().Select(t => new FileItem { Name = Path.GetFileName(t.From), Folder = Path.GetDirectoryName(t.From) ?? "", IsFolder = t.Folder, Length = t.Size, ChangedUtc = t.Deleted, Where = Path.GetDirectoryName(t.From), Thrown = t }).ToArray();
             if (!Directory.Exists(place) && Archives.Split(place, out var file, out var inside)) return Archives.Read(file, inside, stop);
             return Read(place, hidden, stop);

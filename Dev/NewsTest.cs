@@ -19,6 +19,19 @@ namespace PillDock.Dev
     {
         static Window Mine(string title, int left) { var t = new TextBox { FontSize = 20 }; var w = new Window { Title = title, Content = t, Left = left, Top = 260, Width = 420, Height = 260, ShowInTaskbar = true, WindowStartupLocation = WindowStartupLocation.Manual }; w.Show(); w.Activate(); t.Focus(); return w; }
         // Nothing is ever typed unless one of our own windows really has the keyboard.
+        // Windows waits only a moment for a program that listens to keys. When the PC is busy PillDock may miss that moment, and Windows must not open its Start then.
+        static async Task Late(App app)
+        {
+            var dock = app.Docks[0]; bool Theirs() => WindowsStart() || Native.FindWindow("Windows.UI.Core.CoreWindow", "Search") is var h && h != IntPtr.Zero && !Native.Cloaked(h);
+            foreach (int brake in new[] { 0, 1500 }) foreach (var (name, key, panel) in new[] { ("Win+.", (ushort)0xBE, "emoji"), ("Win+V", (ushort)0x56, "clips"), ("Win", (ushort)0, "start") })
+                {
+                    WinKey.Brake = brake; bool came = false, theirs = false;
+                    await Task.Run(() => { Native.ByHand((0x5B, 0)); System.Threading.Thread.Sleep(70); if (key != 0) { Native.ByHand((key, 0)); System.Threading.Thread.Sleep(50); Native.ByHand((key, 2)); System.Threading.Thread.Sleep(50); } Native.ByHand((0x5B, 2)); });
+                    for (var t = Stopwatch.StartNew(); t.ElapsedMilliseconds < 2600; await Task.Delay(25)) { came |= dock.Panel?.Showing == panel; theirs |= Theirs(); }
+                    WinKey.Brake = 0; Check($"{name}, noticed {brake} ms late: PillDock answers", came); Check($"{name}, noticed {brake} ms late: Windows' Start stays closed", !theirs && Native.GetAsyncKeyState(0x5B) >= 0);
+                    for (int i = 0; i < 3 && Theirs(); i++) { Native.ByHand((0x1B, 0), (0x1B, 2)); await Task.Delay(900); } dock.Panel?.Close(true); await Task.Delay(500);
+                }
+        }
         static async Task<bool> Forward(Window w) { var h = new System.Windows.Interop.WindowInteropHelper(w).Handle; for (int i = 0; i < 25; i++) { Native.MayComeForward(); w.Activate(); Native.SetForegroundWindow(h); await Task.Delay(80); if (Native.GetForegroundWindow() == h && w.Content is TextBox t && t.Focus()) return true; } throw new InvalidOperationException("the test window doesn't come forward, so nothing was typed"); }
         static void Alt(bool press) => Native.ByHand((0xA4, press ? 0u : 2u)); static void Tab() => Native.ByHand((9, 0u), (9, 2u));
 

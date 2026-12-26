@@ -19,10 +19,11 @@ namespace PillDock
         [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandle(string name);
 
-        const uint TAB = 9, SHIFT = 0x10, CTRL = 0x11, ALT = 0x12, ESC = 0x1B, LEFT = 0x25, RIGHT = 0x27, V = 0x56, LWIN = 0x5B, RWIN = 0x5C, LALT = 0xA4, RALT = 0xA5, SEMICOLON = 0xBA, DOT = 0xBE;
+        const uint Mask = 0x8001, TAB = 9, SHIFT = 0x10, CTRL = 0x11, ALT = 0x12, ESC = 0x1B, LEFT = 0x25, RIGHT = 0x27, V = 0x56, LWIN = 0x5B, RWIN = 0x5C, LALT = 0xA4, RALT = 0xA5, SEMICOLON = 0xBA, DOT = 0xBE;
         readonly Action<string> pressed; readonly Hook proc; readonly Thread thread; uint id, eaten; IntPtr hook; bool down, alone, used, switching; readonly ManualResetEventSlim ready = new ManualResetEventSlim();
         public bool Working => hook != IntPtr.Zero;
         public volatile bool Start, Emoji, Copied, Switch; // which of them PillDock answers
+        internal static int Brake; // for the tests: letting go of the Windows key is noticed this many milliseconds late
 
         // Tells "start", "emoji", "clips", and for Alt+Tab "next", "back", "done" or "cancel". The hook has a thread to itself, so typing never waits for
         // whatever else the app is doing.
@@ -32,7 +33,7 @@ namespace PillDock
             thread = new Thread(() =>
             {
                 id = GetCurrentThreadId(); hook = SetWindowsHookEx(13, proc, GetModuleHandle(null), 0); if (hook == IntPtr.Zero) Log.Error("windows key", new System.ComponentModel.Win32Exception()); ready.Set();
-                while (GetMessage(out _, IntPtr.Zero, 0, 0) > 0) { }
+                while (GetMessage(out var m, IntPtr.Zero, 0, 0) > 0) if (m.Message == Mask && down) Native.Tap(0xE8);
                 if (hook != IntPtr.Zero) UnhookWindowsHookEx(hook); hook = IntPtr.Zero;
             }) { IsBackground = true, Name = "Windows key", Priority = ThreadPriority.AboveNormal };
             thread.Start(); ready.Wait(2000);
@@ -49,20 +50,21 @@ namespace PillDock
                     if (press)
                     {
                         // After Win+L the release goes to the lock screen and never arrives here, so a key that wasn't held counts as a new press.
-                        if (!down || Native.GetAsyncKeyState((int)k.Vk) >= 0) { down = true; used = false; alone = !Held(SHIFT) && !Held(CTRL) && !Held(ALT); }
+                        if (!down || Native.GetAsyncKeyState((int)k.Vk) >= 0) { down = true; used = false; alone = !Held(SHIFT) && !Held(CTRL) && !Held(ALT); if (Start && alone) PostThreadMessage(id, Mask, IntPtr.Zero, IntPtr.Zero); }
                     }
                     else if (down)
                     {
+                        if (Brake > 0) Thread.Sleep(Brake);
                         bool single = alone && Start, taken = used; down = alone = used = false;
-                        // Windows opens its Start when the key comes up with nothing pressed in between. An unused key in between prevents that. It also
-                        // knows nothing of a key that was taken, and would think the same.
+                        // Windows opens its Start when the key comes up with nothing pressed in between, and it knows nothing of a key that was taken. An
+                        // unused key in between prevents that. It is also pressed as early as possible, because Windows doesn't wait for this when the PC is busy.
                         if (single || taken) { Native.ReleaseWin((ushort)k.Vk); if (single) pressed("start"); return (IntPtr)1; }
                     }
                 }
                 else if (press && down)
                 {
                     alone = false; bool plain = !Held(SHIFT) && !Held(CTRL) && !Held(ALT);
-                    if (plain && (k.Vk == V && Copied || k.Vk is DOT or SEMICOLON && Emoji)) { if (eaten != k.Vk) { eaten = k.Vk; used = true; pressed(k.Vk == V ? "clips" : "emoji"); } return (IntPtr)1; }
+                    if (plain && (k.Vk == V && Copied || k.Vk is DOT or SEMICOLON && Emoji)) { if (eaten != k.Vk) { eaten = k.Vk; used = true; Native.Tap(0xE8); pressed(k.Vk == V ? "clips" : "emoji"); } return (IntPtr)1; }
                 }
                 // Alt+Tab. The program in front has seen Alt go down and will see it come up; the unused key keeps it from opening its menu then.
                 else if (k.Vk == TAB && press && Switch && (k.Flags & 0x20) != 0 && !Held(CTRL)) { if (!switching) { switching = true; Native.Tap(0xE8); } eaten = TAB; pressed(Held(SHIFT) ? "back" : "next"); return (IntPtr)1; }

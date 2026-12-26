@@ -38,7 +38,7 @@ namespace PillDock.Overlays
 
         public static Button Button(string style, object content, string name, Action click)
         {
-            var b = new Button { Content = content }; b.SetResourceReference(FrameworkElement.StyleProperty, style); AutomationProperties.SetName(b, name); b.Click += (s, e) => click(); return b;
+            var b = new Button { Content = content }; b.SetResourceReference(FrameworkElement.StyleProperty, style); AutomationProperties.SetName(b, name); b.Click += (s, e) => { if (e.OriginalSource == b) click(); }; return b; // a button may lie inside another one, which must not take the click for its own
         }
 
         // Everything drawn on glass takes its colours from here, for light or dark glass.

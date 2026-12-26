@@ -95,7 +95,7 @@ namespace PillDock.Files
         void Named(Tab t) { t.Name.Text = t.Front.Query != null ? "Search" : TitleOf(t.Front.Place ?? ""); AutomationProperties.SetName(t.Head, t.Name.Text); }
         void Front(Tab t)
         {
-            if (tab == t) return; tab = t; stage.Children.Clear(); stage.Children.Add(t.Box); foreach (var x in tabs) if (x == t) x.Head.SetResourceReference(Control.BackgroundProperty, "Tile"); else x.Head.Background = Brushes.Transparent; if (t.Front.Place != null) { Shown(); if (!t.Front.InBin) t.Front.Refresh(); t.Front.List.Focus(); }
+            if (tab == t || !tabs.Contains(t)) return; tab = t; stage.Children.Clear(); stage.Children.Add(t.Box); foreach (var x in tabs) if (x == t) x.Head.SetResourceReference(Control.BackgroundProperty, "Tile"); else x.Head.Background = Brushes.Transparent; if (t.Front.Place != null) { Shown(); if (!t.Front.InBin) t.Front.Refresh(); t.Front.List.Focus(); }
         }
         public void Front(FolderView v) { var t = tabs.Find(x => x.A == v || x.B == v); if (t == null || t.Front == v) return; t.Front = v; Edges(t); Shown(); }
         void Edges(Tab t) { foreach (var v in new[] { t.A, t.B }) if (v == null) continue; else if (t.B != null && v == t.Front) v.SetResourceReference(Border.BorderBrushProperty, "PickEdge"); else v.BorderBrush = Brushes.Transparent; }
@@ -164,7 +164,7 @@ namespace PillDock.Files
         void Heard(uint msg, IntPtr w, IntPtr l)
         {
             if (msg == 0x219 && (int)w is 0x8000 or 0x8004 or 7) LoadDrives(); // a drive has come or gone
-            else if (msg == 6 && ((long)w & 0xFFFF) != 0 && View?.Place != null) View.Refresh();
+            else if (msg == 6 && ((long)w & 0xFFFF) != 0) View?.Soon();
         }
 
         // ---- the keyboard
