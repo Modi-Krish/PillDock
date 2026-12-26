@@ -235,7 +235,7 @@ struct Bar {
   Item* Known(IUIElement* b) { for (int i = 0; i < count; i++) if (items[i].button.p == b) return &items[i]; return nullptr; }
   void Still(Item& t) { // puts one button back
     if (t.move) Shift(t.button.p, {0, 0, 0}); if (t.mark) Shift(t.mark.p, {0, 0, 0});
-    if (t.grow) { Shift(t.icon.p, {0, 0, 0}); if (auto o = t.grow.as<ICompositionObject>()) { Str p(L"Scale"); o->StopAnimation(p); t.grow->put_Scale({1, 1, 1}); } }
+    if (t.grow) if (auto o = t.grow.as<ICompositionObject>()) { Str p(L"TransformMatrix"); o->StopAnimation(p); t.grow->put_TransformMatrix({{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}}); }
     if (t.back) if (auto b = t.back.as<IBorder>()) b->put_CornerRadius(t.backWas); if (t.start && t.button) t.button->put_IsHitTestVisible(1);
     if (t.panel) { t.panel->put_MinWidth(t.least); t.panel->put_MaxWidth(t.most); }
     if (t.wider) if (auto k = t.back.as<IFrameworkElement>()) k->put_Margin(t.backMargin);
@@ -259,9 +259,10 @@ struct Bar {
     wchar_t f[1400], s[700]; t.move = VisualOf(b); auto self = t.move.as<ICompositionObject>(); if (!two || !self) return;
     two->SetIsTranslationEnabled(b, 1); Push(s, 700, Middle); swprintf(f, 1400, L"Vector3(%s, 0, 0)", s); Bind(c.p, t.move.p, L"Translation", f, {{L"b", self.p, 0}, {L"w", waveObject.p, 0}});
     if (t.icon) { // grows from its lower edge, like in our dock
-      t.grow = VisualOf(t.icon.p); auto g = t.grow.as<ICompositionObject>(); two->SetIsTranslationEnabled(t.icon.p, 1); Swell(s, 700, Middle); Bind(c.p, t.grow.p, L"CenterPoint", L"Vector3(i.Size.X / 2, i.Size.Y / 2, 0)", {{L"i", g.p, 0}});
-      swprintf(f, 1400, L"Vector3(k * (1 + w.More * %s), k * (1 + w.More * %s), 1)", s, s); Bind(c.p, t.grow.p, L"Scale", f, {{L"b", self.p, 0}, {L"w", waveObject.p, 0}, {L"k", nullptr, base}});
-      swprintf(f, 1400, L"Vector3(0, -half * w.More * %s, 0)", s); Bind(c.p, t.grow.p, L"Translation", f, {{L"b", self.p, 0}, {L"w", waveObject.p, 0}, {L"half", nullptr, size / 2}});
+      // Through its matrix, because Windows animates the scale of an icon itself on every click and leaves it at 1. Both then count together.
+      t.grow = VisualOf(t.icon.p); Swell(s, 700, Middle); wchar_t m[4000], k[900]; swprintf(k, 900, L"(k * (1 + w.More * %s))", s);
+      swprintf(m, 4000, L"Matrix4x4(%s, 0, 0, 0, 0, %s, 0, 0, 0, 0, 1, 0, half * (1 - %s), half * (1 - %s) - up * w.More * %s, 0, 1)", k, k, k, k, s);
+      Bind(c.p, t.grow.p, L"TransformMatrix", m, {{L"b", self.p, 0}, {L"w", waveObject.p, 0}, {L"k", nullptr, base}, {L"half", nullptr, plain / 2}, {L"up", nullptr, size / 2}});
     }
     items[count++] = t; Sharpen(items[count - 1]);
   }
