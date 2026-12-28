@@ -75,6 +75,8 @@ function Changeover {
 }
 $stay = '"AutoUpdate":false,"FilesSeen":true,"TermsAccepted":3,"DockAutoHide":false,"StatusAutoHide":false'
 if ($oobe) { Start-Sleep 20 }; Get-Process wsl, SystemPropertiesAdvanced, SystemPropertiesPerformance -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue # what this machine starts with Explorer
+# The ARM machine keeps asking to install WSL, in front of everything.
+if ((Get-CimInstance Win32_OperatingSystem).OSArchitecture -like '*ARM*') { $null = Start-Job { while ($true) { Get-Process wsl, WindowsTerminal -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 250 } } }
 Say "open by itself: $([Screen9]::Quiet())"; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
 if ($Part -eq 'a') {
   Look 'dock' "{$stay}" 12; [Screen9]::Shot("$Out\after-dock.png"); Look 'glass' "{$stay,`"DockEnabled`":false,`"TrimTaskbar`":true}" 14; [Screen9]::Shot("$Out\after-glass.png"); Look 'light' "{$stay,`"Theme`":`"Light`"}" 10; Files

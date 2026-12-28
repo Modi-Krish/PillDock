@@ -458,7 +458,7 @@ namespace PillDock.Dev
             foreach (int rest in new[] { 1500, 200, 4000 }) { string off2 = await Diary(() => app.Settings.DockEnabled = false, rest), on2 = await Diary(() => app.Settings.DockEnabled = true, 6000); report.AppendLine($"note off for {rest} ms: {off2} | on again: {on2}"); Mark("diary"); Check($"off for {rest} ms and on again leaves it hidden", Away()); }
         }
 
-        static async Task<bool> Until(Func<bool> done, int most = 4000) { for (int i = 0; i < most / 25 && !done(); i++) await Task.Delay(25); return done(); }
+        static async Task<bool> Until(Func<bool> done, int most = 4000) { for (int i = 0; ; i++) { if (done()) return true; if (i >= most / 25) return false; await Task.Delay(25); } } // asked once each time: the taskbar blinks for a few ms
         static bool pattern;
 
         // The middle of the status pill, where resting on the top edge must bring it up.
