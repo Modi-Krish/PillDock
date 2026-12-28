@@ -4,7 +4,7 @@ param([string]$Exe, [string]$Out = 'out', [string]$Part = 'a')
 if (-not $env:GITHUB_ACTIONS) { throw 'Only for the test machines of GitHub' }
 $Out = (New-Item -ItemType Directory -Force $Out).FullName; $work = (New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\pilldock").FullName; $log = "$Out\summary.txt"
 function Say($t) { Write-Host $t; Add-Content $log $t }
-Add-Type -ReferencedAssemblies System.Drawing.Common, System.Windows.Forms, System.Drawing.Primitives, System.Windows.Forms.Primitives -TypeDefinition @'
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System; using System.Runtime.InteropServices;
 public static class Screen9 {
  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] public struct MODE { [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string Name; public short Spec, Driver, Size, Extra; public int Fields, X, Y, Turn, Fixed; public short Color, Duplex, YRes, TT, Collate; [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string Form; public short Log; public int Bits, W, H, Flags, Hz, a, b, c, d, e, f, g, h; }
