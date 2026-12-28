@@ -40,7 +40,7 @@ Say "symbols missing in MDL2 $($font.Version): $(($missing.Keys | Sort-Object | 
 
 function Fresh($name, $settings) { $d = "$work\$name"; New-Item -ItemType Directory -Force $d | Out-Null; Copy-Item $Exe "$d\PillDock.exe" -Force; Set-Content "$d\settings.json" $settings; $d }
 function Suite($name, $max) {
-  [Screen9]::Quiet(); Get-Process PillDock -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue # left open by the suite before
+  [void][Screen9]::Quiet(); Get-Process PillDock, wsl, wslhost -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue # left open by the suite before
   $d = Fresh $name '{"AutoUpdate":false,"FilesSeen":true,"TermsAccepted":3}'; $o = "$Out\$name"; New-Item -ItemType Directory -Force $o | Out-Null
   $env:PILLDOCK_SELFTEST = $o; $env:PILLDOCK_TEST_MODE = $name; $env:PILLDOCK_TEST_SCALE = '1'; $env:PILLDOCK_TEST_TONE = '0'; $t = Get-Date
   $p = Start-Process "$d\PillDock.exe" -ArgumentList '--quiet' -PassThru; $done = $p.WaitForExit($max * 1000); if (-not $done) { [Screen9]::Shot("$o\stuck.png"); Stop-Process -Id $p.Id -Force }
@@ -74,6 +74,7 @@ function Changeover {
   Get-Process PillDock -ErrorAction SilentlyContinue | Stop-Process -Force; Stop-Job $job; Receive-Job $job | ForEach-Object { Say "   asked for $_" }
 }
 $stay = '"AutoUpdate":false,"FilesSeen":true,"TermsAccepted":3,"DockAutoHide":false,"StatusAutoHide":false'
+if ($oobe) { Start-Sleep 20 }; Get-Process wsl, SystemPropertiesAdvanced, SystemPropertiesPerformance -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue # what this machine starts with Explorer
 Say "open by itself: $([Screen9]::Quiet())"; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
 if ($Part -eq 'a') {
   Look 'dock' "{$stay}" 12; [Screen9]::Shot("$Out\after-dock.png"); Look 'glass' "{$stay,`"DockEnabled`":false,`"TrimTaskbar`":true}" 14; [Screen9]::Shot("$Out\after-glass.png"); Look 'light' "{$stay,`"Theme`":`"Light`"}" 10; Files
