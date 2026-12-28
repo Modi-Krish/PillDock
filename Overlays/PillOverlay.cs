@@ -97,10 +97,10 @@ namespace PillDock.Overlays
         // Looks at a row of the glass just below its icons, once it has settled, to see whether Windows shows anything through it.
         async void Prove(double[] before)
         {
-            await System.Threading.Tasks.Task.Delay(700); if (disposed || !Hide.Shown || PanelOpen) return;
-            var s = Straight; int y = s.Bottom - (int)Px(9); Backdrop.Judge(before, Backdrop.Strip(Next(s)), Backdrop.Strip(new RECT(s.Left, y, s.Right, y + 1)), Glass.Own, Glass.Clear);
+            await System.Threading.Tasks.Task.Delay(550); if (disposed || !Hide.Shown) return;
+            var s = Straight; int y = s.Bottom - (int)Px(9); Backdrop.Judge(before, PanelOpen ? null : Backdrop.Strip(Next(s)), Backdrop.Strip(new RECT(s.Left, y, s.Right, y + 1)), Glass.Own, Glass.Clear);
         }
-        public async void ProveAgain() { if (Hide.Shown && !PanelOpen) Prove(await Window.Behind(() => disposed ? null : Backdrop.Strip(Straight))); }
+        public async void ProveAgain() { if (Hide.Shown) Prove(await Window.Behind(() => disposed ? null : Backdrop.Strip(Straight))); }
         RECT Straight { get { var p = PillOnScreen; int end = p.Height / 2; return new RECT(p.Left + end, p.Top, p.Right - end, p.Bottom); } } // the pill without its round ends
         public void Redraw() { if (!disposed) Repaint(); }
 

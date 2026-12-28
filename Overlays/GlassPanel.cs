@@ -76,6 +76,8 @@ namespace PillDock.Overlays
             var again = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) }; again.Tick += (s, e) => { again.Stop(); if (IsOpen && Native.GetForegroundWindow() != Handle) { Native.SetForegroundWindow(Handle); front.Activate(); } }; again.Start();
         }
 
+        public void Redraw() { if (IsOpen) glass.Restyle(looks); }
+
         public void Close(bool giveBack)
         {
             if (Showing == null || closing) return;

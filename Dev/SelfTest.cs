@@ -57,6 +57,7 @@ namespace PillDock.Dev
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
         static void ClickAt(PillOverlay o, POINT p, uint down, uint up)
         {
+            Native.MayComeForward(); // as a real click would let it
             var at = (IntPtr)(((p.Y - o.Top) << 16) | ((p.X - o.Left) & 0xFFFF)); SendMessage(o.Handle, down, IntPtr.Zero, at); SendMessage(o.Handle, up, IntPtr.Zero, at);
         }
 
