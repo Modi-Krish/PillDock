@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>New tab</title>
+<link rel="icon" href="icons/32.png">
+<link rel="stylesheet" href="glass.css">
+<script type="module" src="js/desk.js"></script>
+</head>
+<body class="dark">
+<canvas id="sky" aria-hidden="true"></canvas>
+<main id="middle"><time id="clock"></time><p id="day"></p><div id="find"></div></main>
+<div id="pill" class="glass"></div>
+<div id="sheet" class="glass sheet" hidden></div>
+<nav id="dock" aria-label="Dock"></nav>
+<div id="peek" class="glass peek" hidden></div>
+<div id="menu" class="glass menu" role="menu" hidden></div>
+<svg width="0" height="0" aria-hidden="true"><defs>
+  <filter id="bend" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feImage id="bendmap" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter>
+</defs></svg>
+</body>
+</html>

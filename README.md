@@ -4,15 +4,15 @@
 
 # PillDock
 
-**A glass dock, status pill, file manager, Start and Search for Windows 11**
+**A glass dock, status pill, file manager, Start and Search for Windows 11 and 10**
 
 Live blur, light that bends at the edges, and motion that follows your pointer.
 
-[![Latest release](https://img.shields.io/github/v/release/Modi-Krish/PillDock?label=release&color=0067C0)](https://github.com/Modi-Krish/PillDock/releases/latest) ![Windows 11](https://img.shields.io/badge/Windows%2011-64--bit-0067C0) ![.NET 8](https://img.shields.io/badge/.NET-8-512BD4) [![MIT license](https://img.shields.io/badge/license-MIT-2DA44E)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/Modi-Krish/PillDock?label=release&color=0067C0)](https://github.com/Modi-Krish/PillDock/releases/latest) ![Windows 11 and 10](https://img.shields.io/badge/Windows%2011%20%7C%2010-x64%20%7C%20ARM-0067C0) ![.NET 8](https://img.shields.io/badge/.NET-8-512BD4) [![MIT license](https://img.shields.io/badge/license-MIT-2DA44E)](LICENSE)
 
 ### [Download PillDock.exe](https://github.com/Modi-Krish/PillDock/releases/latest/download/PillDock.exe)
 
-One file. Nothing else to install. [Visit the website](https://modi-krish.github.io/PillDock/) to try the dock in your browser.
+One file. Nothing else to install. For laptops with an ARM processor (Snapdragon), take [PillDock-arm64.exe](https://github.com/Modi-Krish/PillDock/releases/latest/download/PillDock-arm64.exe). There is also [a version for Chromebooks](chromebook/README.md). [Visit the website](https://modi-krish.github.io/PillDock/) to try the dock in your browser.
 
 <br>
 
@@ -53,7 +53,7 @@ Choose **Settings › Dock › Taskbar › Windows in glass** and the taskbar yo
 - **Only the middle.** The status pill already shows the clock, Wi-Fi, volume and battery, so the tray is left out. Two switches bring it and the weather back.
 - **Start is PillDock's**, from its button and from the Windows key.
 
-Microsoft offers no official way to do this, so PillDock loads a small library into Windows Explorer while it is on. Exit PillDock and the normal taskbar is back. It was tested on Windows 11 26H1.
+Microsoft offers no official way to do this, so PillDock loads a small library into Windows Explorer while it is on. Exit PillDock and the normal taskbar is back. It needs Windows 11 and was tested on 26H1, 25H2 for ARM and Windows Server 2025. On Windows 10, use PillDock's own dock, which has the same glass.
 
 ## Files
 
@@ -207,7 +207,15 @@ From then on it keeps itself up to date: a new version is checked, installed whi
 > [!NOTE]
 > PillDock isn't signed by a registered publisher, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**. If you'd rather not, you can [build it yourself](#build-it-yourself).
 
-You need 64-bit Windows 11.
+You need 64-bit Windows 11, or Windows 10 version 2004 or newer.
+
+| Your PC | File |
+| --- | --- |
+| Intel or AMD processor, which is most PCs | [PillDock.exe](https://github.com/Modi-Krish/PillDock/releases/latest/download/PillDock.exe) |
+| ARM processor, such as Snapdragon | [PillDock-arm64.exe](https://github.com/Modi-Krish/PillDock/releases/latest/download/PillDock-arm64.exe) |
+| Chromebook | [How to install it](chromebook/README.md) |
+
+If you take the first file on an ARM laptop, it still works, and PillDock changes to the ARM version with its next update. On Windows 10, glass for the Windows taskbar itself and looking into 7z archives aren't available.
 
 ## Getting around
 

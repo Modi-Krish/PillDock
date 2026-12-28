@@ -6,6 +6,11 @@
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t, mix3 = (a, b, t) => a.map((v, i) => mix(v, b[i], t));
   const hex = h => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16) / 255);
 
+  // The right file for the computer that looks at this page, as far as the browser tells.
+  const files = href => $$('[data-download]').forEach(a => { a.href = href; });
+  if (/CrOS/.test(navigator.userAgent)) { files('https://github.com/Modi-Krish/PillDock/blob/main/chromebook/README.md'); $('[data-label]').textContent = 'Get it for Chromebook'; }
+  else navigator.userAgentData?.getHighEntropyValues?.(['architecture', 'platform']).then(d => { if (d.platform === 'Windows' && d.architecture === 'arm') files('https://github.com/Modi-Krish/PillDock/releases/latest/download/PillDock-arm64.exe'); }).catch(() => {});
+
   if (touch) $('.nudge').textContent = 'Tap the dock to look around';
 
   // ---- the day. Each moment has a sky (top, middle, horizon) and three ribbon colours.
