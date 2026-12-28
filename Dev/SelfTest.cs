@@ -398,7 +398,7 @@ namespace PillDock.Dev
                 to(at.X, at.Y); await Task.Delay(120); SetCursorPos(at.X, at.Y); await Task.Delay(60); Native.GetCursorPos(out mine); if (mine.X != at.X || mine.Y != at.Y) { stop = true; return; }
                 mouse_event(2, 0, 0, 0, IntPtr.Zero); await Task.Delay(40); mouse_event(4, 0, 0, 0, IntPtr.Zero); }
             var calc = Catalog.Apps.First(a => a.Name == "Calculator"); bool had = app.Apps.Apps.Any(a => a.Aumid == calc.Id); if (had) { report.AppendLine("skip: Calculator is already open, so it was left alone"); return; }
-            Parts.Open(calc.Open); await Task.Delay(2200); Native.GetCursorPos(out mine); home = mine;
+            Parts.Open(calc.Open); await Task.Delay(2200); Native.GetCursorPos(out mine); home = mine; c = dock.TestCenters(); // a new icon moves the others
             for (int i = 0; i < Times && !stop; i++)
             {
                 var before = Native.GetForegroundWindow(); await Click(c[i % 2]); await Task.Delay(420); var p = dock.Panel; if (p?.IsOpen != true || Native.GetForegroundWindow() != p.Handle) { Native.GetCursorPos(out var now); var under = WindowFromPoint(now); report.AppendLine($"round {i + 1}: open {p?.IsOpen}, front {Native.ClassOf(Native.GetForegroundWindow())}, pointer {now.X},{now.Y} wanted {c[i % 2].X},{c[i % 2].Y}, under it {Native.ClassOf(under)} \"{Native.Text(under)}\", dock through {dock.IsClickThrough} shown {dock.Hide.Shown}"); p?.Close(true); await Task.Delay(300); continue; }

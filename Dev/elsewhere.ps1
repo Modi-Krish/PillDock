@@ -35,6 +35,7 @@ Say "symbols missing in MDL2 $($font.Version): $(($missing.Keys | Sort-Object | 
 
 function Fresh($name, $settings) { $d = "$work\$name"; New-Item -ItemType Directory -Force $d | Out-Null; Copy-Item $Exe "$d\PillDock.exe" -Force; Set-Content "$d\settings.json" $settings; $d }
 function Suite($name, $max) {
+  Get-Process PillDock, SearchHost, SearchApp -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue # left open by the suite before, or by Windows itself
   $d = Fresh $name '{"AutoUpdate":false,"FilesSeen":true,"TermsAccepted":3}'; $o = "$Out\$name"; New-Item -ItemType Directory -Force $o | Out-Null
   $env:PILLDOCK_SELFTEST = $o; $env:PILLDOCK_TEST_MODE = $name; $env:PILLDOCK_TEST_SCALE = '1'; $env:PILLDOCK_TEST_TONE = '0'; $t = Get-Date
   $p = Start-Process "$d\PillDock.exe" -ArgumentList '--quiet' -PassThru; $done = $p.WaitForExit($max * 1000); if (-not $done) { [Screen9]::Shot("$o\stuck.png"); Stop-Process -Id $p.Id -Force }
@@ -52,7 +53,9 @@ function Look($name, $settings, $seconds = 12) {
 function Files {
   $f = (New-Item -ItemType Directory -Force "$work\Sample folder").FullName; 'Trip plan', 'Budget', 'Reading list' | ForEach-Object { Set-Content "$f\$_.txt" "Some words about $_" }; New-Item -ItemType Directory -Force "$f\Photos" | Out-Null; Copy-Item docs\images\*.png "$f\Photos"; Compress-Archive "$f\*.txt" "$f\Texts.zip" -Force; if (Get-Command 7z -ErrorAction SilentlyContinue) { 7z a "$f\Texts.7z" "$f\*.txt" | Out-Null }
   $d = Fresh 'files' "{$stay}"; foreach ($x in @(('files', $f), ('files-pictures', "$f\Photos"), ('files-zip', "$f\Texts.zip"), ('files-7z', "$f\Texts.7z"))) { $p = Start-Process "$d\PillDock.exe" -ArgumentList '--files', "`"$($x[1])`"" -PassThru; Start-Sleep 5; [Screen9]::Shot("$Out\$($x[0]).png"); $alive = -not $p.HasExited; if ($alive) { Stop-Process -Id $p.Id -Force }; Say "== $($x[0]): running $alive" ; Start-Sleep 1 }
-  if (Test-Path "$d\error.log") { Get-Content "$d\error.log" | Where-Object { $_ -notmatch '^\s+at ' } | Select-Object -First 12 | ForEach-Object { Say "   log: $_" } }
+  # Many starts, to catch what only goes wrong now and then.
+  $bad = 0; for ($i = 0; $i -lt 12; $i++) { $p = Start-Process "$d\PillDock.exe" -ArgumentList '--files', "`"$f`"" -PassThru; Start-Sleep -Milliseconds (1200 + 250 * ($i % 4)); if ($p.HasExited) { $bad++ } else { Stop-Process -Id $p.Id -Force; $p.WaitForExit() } }; Say "== files, 12 more starts: $bad ended early"
+  if (Test-Path "$d\error.log") { Get-Content "$d\error.log" | Select-Object -First 40 | ForEach-Object { Say "   log: $_" } }
 }
 # The version for Intel and AMD, on an ARM PC, with an update on offer that also has the ARM version.
 function Changeover {
@@ -66,6 +69,6 @@ function Changeover {
   Get-Process PillDock -ErrorAction SilentlyContinue | Stop-Process -Force; Stop-Job $job; Receive-Job $job | ForEach-Object { Say "   asked for $_" }
 }
 $stay = '"AutoUpdate":false,"FilesSeen":true,"TermsAccepted":3,"DockAutoHide":false,"StatusAutoHide":false'
-if ($Part -eq 'a') { Look 'dock' "{$stay}" 14; [Screen9]::Shot("$Out\after-dock.png"); Look 'glass' "{$stay,`"DockEnabled`":false,`"TrimTaskbar`":true}" 16; [Screen9]::Shot("$Out\after-glass.png"); Look 'light' "{$stay,`"Theme`":`"Light`"}" 12; Files; if ($Exe -notlike '*arm64*' -and (Get-CimInstance Win32_OperatingSystem).OSArchitecture -like '*ARM*') { Changeover }; foreach ($s in 'looks', 'clicks', 'stress', 'extras', 'panels') { Suite $s 150 } }
+if ($Part -eq 'a') { Look 'dock' "{$stay}" 14; [Screen9]::Shot("$Out\after-dock.png"); Look 'glass' "{$stay,`"DockEnabled`":false,`"TrimTaskbar`":true}" 16; [Screen9]::Shot("$Out\after-glass.png"); Look 'light' "{$stay,`"Theme`":`"Light`"}" 12; Files; if ($Exe -notlike '*arm64*' -and (Get-CimInstance Win32_OperatingSystem).OSArchitecture -like '*ARM*') { try { Changeover } catch { Say "changeover: $_" } }; foreach ($s in 'looks', 'clicks', 'stress', 'extras', 'panels') { Suite $s 150 } }
 else { foreach ($s in 'launcher', 'real', 'taskbar', 'place', 'media', 'connect', 'keys', 'notes', 'peek', 'pages', 'news', 'typing') { Suite $s 150 } }
 [Screen9]::Shot("$Out\end.png")

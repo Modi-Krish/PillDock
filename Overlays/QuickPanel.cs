@@ -34,11 +34,12 @@ namespace PillDock.Overlays
             wifi = new PanelTile("\uE701", "Wi-Fi", () => Switch(wifi, info.WifiOn, info.SetWifi, "ms-settings:network-wifi"), () => Go("wifi"));
             bluetooth = new PanelTile("\uE702", "Bluetooth", () => Switch(bluetooth, info.BluetoothOn, info.SetBluetooth, "ms-settings:bluetooth"), () => Go("bluetooth"));
             airplane = new PanelTile("\uE709", "Airplane mode", () => Parts.Open("ms-settings:network-airplanemode"), null, false);
-            saver = new PanelTile("\uEA95", "Energy saver", () => Parts.Open("ms-settings:batterysaver"), null, false);
+            saver = new PanelTile("\uEA95", Pc.Eleven ? "Energy saver" : "Battery saver", () => Parts.Open("ms-settings:batterysaver"), null, false);
             captions = new PanelTile("\uE7F0", "Live captions", () => { LiveCaptions.Toggle(); checks = 12; settle.Start(); }); // it takes a few seconds to come and go
             access = new PanelTile("\uE776", "Accessibility", () => Parts.Open("ms-settings:easeofaccess"), null, false);
             var tiles = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
-            foreach (var t in new[] { wifi, bluetooth, airplane, saver, captions, access }) tiles.Children.Add(t);
+            var night = new PanelTile("\uE708", "Night light", () => Parts.Open("ms-settings:nightlight"), null, false); night.Show(false, "Open settings"); // Windows 10 has no live captions
+            foreach (var t in new[] { wifi, bluetooth, airplane, saver, Pc.Eleven ? captions : night, access }) tiles.Children.Add(t);
             home.Children.Add(tiles);
 
             var sliders = new Border { CornerRadius = new CornerRadius(22), Margin = new Thickness(4, 8, 4, 4), Padding = new Thickness(6) }.Colour(Border.BackgroundProperty, "Tile"); var rows = new StackPanel(); sliders.Child = rows;

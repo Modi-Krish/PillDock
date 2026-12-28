@@ -74,6 +74,9 @@ namespace PillDock.Glass
         }
         // Lies directly behind another window and is shown.
         public void Behind(IntPtr front, int x, int y, int w, int h) { X = x; Y = y; Width = w; Height = h; Visible = true; SetWindowPos(Handle, front, x, y, w, h, 0x10 | 0x40); }
+        // What lies behind the window, as if it weren't there: for a moment it is left out of pictures of the screen, though not of the screen.
+        [DllImport("user32.dll")] static extern bool SetWindowDisplayAffinity(IntPtr h, uint how);
+        public async System.Threading.Tasks.Task<double> Behind(Func<double> look) { if (!SetWindowDisplayAffinity(Handle, 0x11)) return 0; try { await System.Threading.Tasks.Task.Delay(80); return look(); } finally { SetWindowDisplayAffinity(Handle, 0); } }
         public void Show() { Visible = true; SetWindowPos(Handle, (IntPtr)(-1), 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | 0x40); }
         public void Hide() { if (Visible) { Visible = false; SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, 0x1 | 0x2 | 0x4 | 0x10 | 0x80); } }
 

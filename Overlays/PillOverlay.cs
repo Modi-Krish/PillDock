@@ -98,9 +98,10 @@ namespace PillDock.Overlays
         async void Prove(double before)
         {
             await System.Threading.Tasks.Task.Delay(700); if (disposed || !Hide.Shown || PanelOpen) return;
-            var p = PillOnScreen; int y = p.Top + (int)(p.Height * .85), end = p.Height / 2; Backdrop.Judge(before, Glass.Own, new RECT(p.Left + end, y, p.Right - end, y + 1));
+            var p = PillOnScreen; int y = p.Top + (int)(p.Height * .85), end = p.Height / 2; Backdrop.Judge(Math.Min(before, Beside()), // a dark window may have come in between
+                Glass.Own, Glass.Clear, new RECT(p.Left + end, y, p.Right - end, y + 1));
         }
-        public void ProveAgain() { if (Hide.Shown && !PanelOpen) Prove(Beside()); }
+        public async void ProveAgain() { if (Hide.Shown && !PanelOpen) Prove(await Window.Behind(() => disposed ? 0 : Brightness(PillOnScreen))); }
         public void Redraw() { if (!disposed) Repaint(); }
 
         void Conceal()

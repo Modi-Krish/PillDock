@@ -68,7 +68,14 @@ namespace PillDock.Files
             All.Add(this); tick.Tick += (s, e) => Progress(); Jobs.Changed += Progress; Pinned(); LoadDrives(); var go = start?.Where(p => !string.IsNullOrWhiteSpace(p)).ToList() ?? new List<string>(); if (go.Count == 0) go.Add(Places.Home); foreach (var p in go) NewTab(p, true);
         }
 
-        public void Show(bool activate = true) => window.Show(activate);
+        public void Show(bool activate = true) { if (activate) Prove(); window.Show(activate); }
+        // Files can also run without the dock, so it has to find out by itself whether Windows shows anything through the glass. It looks at the empty end of the sidebar.
+        async void Prove()
+        {
+            Backdrop.Changed += Redress; if (!Backdrop.Unknown) return; var a = window.Area; double s = window.Scale; var row = new RECT(a.Left + (int)(24 * s), a.Bottom - (int)(40 * s), a.Left + (int)(180 * s), a.Bottom - (int)(38 * s));
+            double before = PillOverlay.Brightness(row); await System.Threading.Tasks.Task.Delay(900); var b = window.Area; if (!All.Contains(this) || Native.GetForegroundWindow() != window.Handle || a.Left != b.Left || a.Top != b.Top || a.Bottom != b.Bottom) return; Backdrop.Judge(before, window.Sheet.Own, window.Sheet.Clear, row);
+        }
+        void Redress() => window.Restyle(look);
         public void Focus() { if (Native.IsIconic(window.Handle)) Native.ShowWindowAsync(window.Handle, 9); Native.SetForegroundWindow(window.Handle); }
 
         public static void Dress(FrameworkElement e, bool dark)
@@ -196,6 +203,7 @@ namespace PillDock.Files
         public List<string> Places_() => tabs.Where(t => t.A.Place != null).Select(t => t.A.Place).ToList();
         void Shut()
         {
+            Backdrop.Changed -= Redress;
             if (shut) return; shut = true; tick.Stop(); Jobs.Changed -= Progress; peek?.Close(); Memory.Tabs = Places_(); Memory.Tab = tabs.IndexOf(tab); Memory.Save(); foreach (var t in tabs) { t.A.Leave(); t.B?.Leave(); } All.Remove(this); Closed?.Invoke();
         }
         public void Remember() { if (!window.Full && !Native.IsIconic(window.Handle)) { var a = window.Area; Memory.Window = new[] { a.Left, a.Top, a.Width, a.Height }; } }

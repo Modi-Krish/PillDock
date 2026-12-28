@@ -64,7 +64,7 @@ namespace PillDock.Files
 
         static bool Next(IntPtr a, out Entry e)
         {
-            e = null; int r = archive_read_next_header(a, out var p); if (r == EOF) return false; if (r <= FAILED) throw new IOException("This archive is damaged or of a kind Windows can't read. " + Trouble(a));
+            e = null; int r = archive_read_next_header(a, out var p); if (r == EOF) return false; if (r <= FAILED) throw new IOException(!Pc.Eleven && Trouble(a).Contains("unsupported") ? "Windows 10 can't look into this kind of archive. Windows 11 can." : "This archive is damaged or of a kind Windows can't read. " + Trouble(a));
             var name = Marshal.PtrToStringUTF8(archive_entry_pathname_utf8(p)) ?? Marshal.PtrToStringUni(archive_entry_pathname_w(p)); var kind = archive_entry_filetype(p); long t = archive_entry_mtime(p);
             e = new Entry { Name = kind is DIR or FILE or 0 ? Clean(name) : null, Size = archive_entry_size(p), Folder = kind == DIR || name?.EndsWith('/') == true, Locked = archive_entry_is_encrypted(p) != 0, Time = t is > 0 and < 253402300799 ? DateTimeOffset.FromUnixTimeSeconds(t).UtcDateTime : DateTime.MinValue }; return true; // links inside archives are left out
         }
