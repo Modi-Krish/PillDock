@@ -448,8 +448,14 @@ namespace PillDock.Dev
             await Try("both at once", () => { SetWindowRgn(bar, IntPtr.Zero, true); State(0); });
             await Try("Windows Start opened", () => Native.WinKey()); await Try("and closed", () => Native.WinKey());
             Native.PostMessage(app.Hub.Handle, Native.RegisterWindowMessage("TaskbarCreated"), IntPtr.Zero, IntPtr.Zero); await Task.Delay(1900); await Try("after Explorer announced a new taskbar", () => State(0));
+            // Everything the taskbar does in the seconds after a change, as "when: shown or gone, auto-hide on or off".
+            async Task<string> Diary(Action change, int ms)
+            {
+                var notes = new List<string>(); bool run = true; var eye = new System.Threading.Thread(() => { var t = System.Diagnostics.Stopwatch.StartNew(); string was = null; while (run) { string now = (GetWindowRgnBox(bar, out _) == 1 ? "gone" : "shown") + ((State() & 1) == 1 ? "+hide" : ""); if (now != was) { notes.Add($"{t.ElapsedMilliseconds}: {now}"); was = now; } System.Threading.Thread.Sleep(5); } }); eye.Start(); change(); await Task.Delay(ms); run = false; eye.Join(); return string.Join(", ", notes);
+            }
             Stall(); app.Settings.DockEnabled = false; Check("switching the dock off still gives the taskbar back", await Until(() => GetWindowRgnBox(bar, out _) != 1)); await Task.Delay(1500); double off = Stall(); Check($"and leaves it alone (longest pause {off:0} ms)", GetWindowRgnBox(bar, out _) != 1);
-            var since = System.Diagnostics.Stopwatch.StartNew(); app.Settings.DockEnabled = true; bool unseen = await Until(() => GetWindowRgnBox(bar, out _) == 1); long quick = since.ElapsedMilliseconds; bool gone = await Until(Away, 10000); long all = since.ElapsedMilliseconds; await Task.Delay(1500); double on = Stall(); Check($"switching it on hides it again (out of sight after {quick} ms, its space free after {all} ms, longest pause {on:0} ms)", unseen && gone && Away());
+            var since = System.Diagnostics.Stopwatch.StartNew(); app.Settings.DockEnabled = true; bool unseen = await Until(() => GetWindowRgnBox(bar, out _) == 1); long quick = since.ElapsedMilliseconds; bool gone = await Until(Away, 10000); long all = since.ElapsedMilliseconds; string later = await Diary(() => { }, 6000); double on = Stall(); Check($"switching it on hides it again (out of sight after {quick} ms, its space free after {all} ms, longest pause {on:0} ms; then {later})", unseen && gone && Away());
+            foreach (int rest in new[] { 1500, 200, 4000 }) { string off2 = await Diary(() => app.Settings.DockEnabled = false, rest), on2 = await Diary(() => app.Settings.DockEnabled = true, 6000); report.AppendLine($"note off for {rest} ms: {off2} | on again: {on2}"); Mark("diary"); Check($"off for {rest} ms and on again leaves it hidden", Away()); }
         }
 
         static async Task<bool> Until(Func<bool> done, int most = 4000) { for (int i = 0; i < most / 25 && !done(); i++) await Task.Delay(25); return done(); }
