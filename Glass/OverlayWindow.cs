@@ -59,7 +59,7 @@ namespace PillDock.Glass
             windows[Handle] = this;
             SetLayeredWindowAttributes(Handle, 0, 255, 2);
             int on = 1;
-            DwmSetWindowAttribute(Handle, 17, ref on, 4); // allow the live backdrop brush
+            Pc.SeeThrough(Handle);
             DwmSetWindowAttribute(Handle, 12, ref on, 4); // stay visible during desktop peek
             target = GlassEngine.CreateTarget(Handle);
             Root = GlassEngine.Compositor.CreateContainerVisual();

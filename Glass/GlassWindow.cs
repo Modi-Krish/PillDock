@@ -95,8 +95,8 @@ namespace PillDock.Glass
             Handle = CreateWindowEx(owner == IntPtr.Zero ? EX_APPWINDOW : 0x80, ClassName, title, OVERLAPPED | CLIPCHILDREN, 0, 0, 900, 600, owner, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
             if (Handle == IntPtr.Zero) throw new System.ComponentModel.Win32Exception();
             windows[Handle] = this; scale = GetDpiForWindow(Handle) / 96.0;
-            int on = 1, square = 1, none = unchecked((int)0xFFFFFFFE);
-            DwmSetWindowAttribute(Handle, 17, ref on, 4);     // allow the live backdrop brush
+            int square = 1, none = unchecked((int)0xFFFFFFFE);
+            Pc.SeeThrough(Handle);
             DwmSetWindowAttribute(Handle, 33, ref square, 4); // the corners are ours
             DwmSetWindowAttribute(Handle, 34, ref none, 4);   // and so is the edge
 

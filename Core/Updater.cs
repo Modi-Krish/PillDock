@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 namespace PillDock
 {
     // What the last look at GitHub found. Written by the helper, read by the app.
-    sealed class UpdateState { public DateTime Checked { get; set; } public string Latest { get; set; } public string Notes { get; set; } public string Error { get; set; } public long Size { get; set; } public bool Ready { get; set; } public string Skip { get; set; } public string From { get; set; } public DateTime Updated { get; set; } }
+    sealed class UpdateState { public DateTime Checked { get; set; } public string Latest { get; set; } public string Notes { get; set; } public string Error { get; set; } public long Size { get; set; } public bool Ready { get; set; } public bool Arm { get; set; } public string Skip { get; set; } public string From { get; set; } public DateTime Updated { get; set; } }
 
     // Keeps PillDock up to date from its own GitHub releases. Asking and downloading happen in a second PillDock process that lives for a few seconds,
     // so the app itself never carries the network code around. The new file is checked against the fingerprint GitHub publishes, waits until nobody
@@ -23,7 +23,8 @@ namespace PillDock
         static string Fresh => Beside("PillDock.new"); static string Part => Beside("PillDock.part"); static string Old => Beside("PillDock.old");
 
         public static UpdateState State { get; private set; } = Load(); public static bool Busy { get; private set; } public static event Action Changed;
-        public static bool Newer => Setup.Parse(State.Latest) > Setup.Parse(Setup.Version);
+        // On an ARM PC the version made for it counts as new too, even with the same number.
+        public static bool Newer => Setup.Parse(State.Latest) > Setup.Parse(Setup.Version) || State.Arm && Pc.WrongKind && Setup.Parse(State.Latest) == Setup.Parse(Setup.Version);
         public static bool Ready => State.Ready && Newer && State.Skip != State.Latest && File.Exists(Fresh);
         public static double Progress { get { try { return State.Size > 0 && File.Exists(Part) ? Math.Min(1, new FileInfo(Part).Length / (double)State.Size) : 0; } catch (IOException) { return 0; } } }
         // Only the published single file can replace itself, and only where it may write.
@@ -106,8 +107,10 @@ namespace PillDock
             string feed = Environment.GetEnvironmentVariable("PILLDOCK_TEST_FEED") is string t && t.StartsWith("http://127.0.0.1:") ? t : Feed; bool test = feed != Feed;
             using var web = new HttpClient { Timeout = TimeSpan.FromMinutes(20) }; web.DefaultRequestHeaders.UserAgent.ParseAdd("PillDock"); using var brief = new CancellationTokenSource(TimeSpan.FromSeconds(25));
             using var j = JsonDocument.Parse(await web.GetStringAsync(feed, brief.Token)); var r = j.RootElement; string latest = r.GetProperty("tag_name").GetString().TrimStart('v', 'V'); s.Latest = latest; s.Notes = r.TryGetProperty("body", out var b) ? b.GetString() : null; s.Ready = false;
-            if (Setup.Parse(latest) <= Setup.Parse(Setup.Version) || s.Skip == latest) return;
-            JsonElement? asset = null; foreach (var a in r.GetProperty("assets").EnumerateArray()) if (a.GetProperty("name").GetString() == "PillDock.exe") asset = a; if (asset is not JsonElement x) throw new InvalidDataException("The new version isn't ready to download yet");
+            JsonElement? Called(string name) { foreach (var a in r.GetProperty("assets").EnumerateArray()) if (a.GetProperty("name").GetString() == name) return a; return null; }
+            var arm = Pc.Arm ? Called("PillDock-arm64.exe") : null; s.Arm = arm != null;
+            int newer = Setup.Parse(latest).CompareTo(Setup.Parse(Setup.Version)); if (newer < 0 || newer == 0 && !(Pc.WrongKind && s.Arm) || s.Skip == latest) return;
+            if ((arm ?? (Pc.Arm && !Pc.WrongKind ? null : Called("PillDock.exe"))) is not JsonElement x) throw new InvalidDataException("The new version isn't ready to download yet");
             string url = x.GetProperty("browser_download_url").GetString(), digest = x.TryGetProperty("digest", out var g) ? g.GetString() : null; s.Size = x.GetProperty("size").GetInt64();
             if (!test && !url.StartsWith(Page + "/releases/download/", StringComparison.Ordinal)) throw new InvalidDataException("The download is not where it should be"); if (digest?.StartsWith("sha256:") != true) throw new InvalidDataException("The download has no fingerprint to check");
             if (!download) return; string want = digest.Substring(7); if (File.Exists(Fresh) && await Print(Fresh) == want) { s.Ready = true; return; } // already here from last time

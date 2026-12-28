@@ -8,7 +8,7 @@ using System.Threading;
 
 namespace PillDock.Files
 {
-    // ZIP, 7z, RAR, tar and ISO as folders to look into. Windows 11 brings the reader for all of them (libarchive); writing ZIP files is part of .NET.
+    // ZIP, 7z, RAR, tar and ISO as folders to look into. Windows brings the reader for all of them (libarchive; the one in Windows 10 can't unpack 7z); writing ZIP files is part of .NET.
     static unsafe class Archives
     {
         const string Dll = "archiveint.dll"; const CallingConvention C = CallingConvention.Cdecl;

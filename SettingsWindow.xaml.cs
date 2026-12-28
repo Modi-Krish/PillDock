@@ -40,7 +40,7 @@ namespace PillDock
             {
                 case 0:
                     // Our dock and the Windows taskbar in our glass follow the same settings; what only one of them can do is only shown there.
-                    bool ours = settings.Taskbar == TaskbarKind.Dock; Card("Taskbar"); Kind(); if (settings.Taskbar == TaskbarKind.Windows) { Note("Choose PillDock or Windows in glass to change how it looks."); break; }
+                    bool ours = settings.Taskbar == TaskbarKind.Dock; Card("Taskbar"); Kind(); if (settings.Taskbar == TaskbarKind.Windows) { Note(Pc.GlassTaskbar ? "Choose PillDock or Windows in glass to change how it looks." : "Choose PillDock to change how it looks."); break; }
                     Card(ours ? "Dock" : "Behaviour"); Toggle("Hide automatically", ours ? "Slides away until you rest the pointer on the bottom edge. Off keeps it there, floating over your windows." : "Slides away until you rest the pointer on the bottom edge. This is the setting of Windows itself, and it goes back to what it was when the glass goes.", nameof(Settings.DockAutoHide));
                     Card("Size and position"); Slide("Height", nameof(Settings.DockHeight), 44, 104, "{0:0} px"); Slide("Icon size", nameof(Settings.IconSize), 20, 72, "{0:0} px");
                     Slide("Minimum width", nameof(Settings.DockWidth), 0, 1800, "{0:0} px", "At 0 it fits its icons."); Slide("Space below", nameof(Settings.DockMargin), 0, 60, "{0:0} px");
@@ -71,10 +71,10 @@ namespace PillDock
                     Card("System"); Toggle("Show on every display", "Off shows the pills on the main display only.", nameof(Settings.AllDisplays)); StartWithWindows();
                     Card(null); Buttons(("Reset to defaults", settings.Reset), ("Exit PillDock", () => Application.Current.Shutdown())); break;
                 case 6:
-                    Card("Windows taskbar"); Kind(); Slide("Corner roundness", nameof(Settings.Roundness), 20, 100, "{0:0}%"); Toggle("Magnify on hover", "Icons swell under the pointer, like in our dock.", nameof(Settings.Magnify));
+                    Card("Windows taskbar"); Kind(); if (!Pc.GlassTaskbar) { Note(NoGlass); TaskbarSettings(); break; } Slide("Corner roundness", nameof(Settings.Roundness), 20, 100, "{0:0}%"); Toggle("Magnify on hover", "Icons swell under the pointer, like in our dock.", nameof(Settings.Magnify));
                     Toggle("Tray and clock", "The status pill at the top already shows the time, Wi-Fi, volume and battery. Without that pill they always stay.", nameof(Settings.TaskbarTray)); Toggle("Weather and widgets", null, nameof(Settings.TaskbarWidgets));
                     Note("With the glass on, every button is still the one from Windows. Transparency, blur and shadow come from the Glass page. Light or dark follows Windows, so the clock stays readable.");
-                    Card(null); Buttons(("Windows taskbar settings", () => Process.Start(new ProcessStartInfo("ms-settings:taskbar") { UseShellExecute = true }))); break;
+                    TaskbarSettings(); break;
             }
             if (Nav.SelectedIndex == UpdatesPage) Updates();
             Page.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)));
@@ -135,14 +135,18 @@ namespace PillDock
         }
 
         // Which taskbar there is: ours, the one from Windows in our glass, or the plain one.
-        void Kind() => Choice("Use", settings.Taskbar switch { TaskbarKind.Dock => "PillDock's own dock takes the place of the Windows taskbar.", TaskbarKind.Glass => "The Windows taskbar with PillDock's glass.", _ => "The Windows taskbar as it comes." }, settings.Taskbar, v => { settings.Taskbar = v; Dispatcher.BeginInvoke(new Action(() => Nav_Changed(null, null))); }, v => v switch { TaskbarKind.Dock => "PillDock", TaskbarKind.Glass => "Windows in glass", _ => "Plain Windows" });
+        void Kind() => Choice("Use", settings.Taskbar switch { TaskbarKind.Dock => "PillDock's own dock takes the place of the Windows taskbar.", TaskbarKind.Glass => "The Windows taskbar with PillDock's glass.", _ => "The Windows taskbar as it comes." }, settings.Taskbar, v => { settings.Taskbar = v; Dispatcher.BeginInvoke(new Action(() => Nav_Changed(null, null))); }, v => v switch { TaskbarKind.Dock => "PillDock", TaskbarKind.Glass => Pc.GlassTaskbar ? "Windows in glass" : null, _ => "Plain Windows" });
+        void TaskbarSettings() { Card(null); Buttons(("Windows taskbar settings", () => Process.Start(new ProcessStartInfo("ms-settings:taskbar") { UseShellExecute = true }))); }
+        static string NoGlass => !Pc.Eleven ? "Glass for the Windows taskbar itself needs Windows 11. PillDock's own dock has the same glass and works here too."
+            : "This PC has an ARM processor, and this PillDock is the one for Intel and AMD. Glass for the Windows taskbar comes with the ARM version, which the next update brings by itself.";
 
         void Choice<T>(string title, string hint, T now, Action<T> pick, Func<T, string> name = null) where T : struct, Enum
         {
             var bar = new StackPanel { Orientation = Orientation.Horizontal };
             foreach (T t in Enum.GetValues(typeof(T)))
             {
-                var r = new RadioButton { Content = name?.Invoke(t) ?? t.ToString(), GroupName = typeof(T).Name, IsChecked = t.Equals(now) }; r.Checked += (s, e) => pick(t); bar.Children.Add(r);
+                string label = name == null ? t.ToString() : name(t); if (label == null) continue; // not on this PC
+                var r = new RadioButton { Content = label, GroupName = typeof(T).Name, IsChecked = t.Equals(now) }; r.Checked += (s, e) => pick(t); bar.Children.Add(r);
             }
             Row(title, hint, new Border { Background = (Brush)Resources["Line"], CornerRadius = new CornerRadius(10), Padding = new Thickness(3), Child = bar });
         }

@@ -73,7 +73,7 @@ namespace PillDock
         public bool AllDisplays { get => Get(false); set => Set(value); }
 
         // The real Windows taskbar, used when the glass dock is off
-        [JsonIgnore] public TaskbarKind Taskbar { get => DockEnabled ? TaskbarKind.Dock : TrimTaskbar ? TaskbarKind.Glass : TaskbarKind.Windows; set { TrimTaskbar = value == TaskbarKind.Glass; DockEnabled = value == TaskbarKind.Dock; } }
+        [JsonIgnore] public TaskbarKind Taskbar { get => DockEnabled ? TaskbarKind.Dock : TrimTaskbar && Pc.GlassTaskbar ? TaskbarKind.Glass : TaskbarKind.Windows; set { TrimTaskbar = value == TaskbarKind.Glass; DockEnabled = value == TaskbarKind.Dock; } }
         public bool TrimTaskbar { get => Get(false); set => Set(value); }
         public bool TaskbarTray { get => Get(false); set => Set(value); }    // our status pill shows the same, so only the apps stay
         public bool TaskbarWidgets { get => Get(false); set => Set(value); }

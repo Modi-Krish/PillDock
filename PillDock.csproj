@@ -4,7 +4,7 @@
     <!-- The Windows version suffix brings in the Windows.UI.Composition bindings. -->
     <TargetFramework>net8.0-windows10.0.22621.0</TargetFramework>
     <WindowsSdkPackageVersion>10.0.22621.57</WindowsSdkPackageVersion>
-    <SupportedOSPlatformVersion>10.0.22000.0</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
@@ -15,11 +15,13 @@
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <TieredPGO>false</TieredPGO>
     <Version>1.8.1</Version>
-    <Description>Glass dock, status pill, file manager, music player, Start and Search for Windows 11</Description>
+    <Description>Glass dock, status pill, file manager, music player, Start and Search for Windows</Description>
     <StartupObject>PillDock.Program</StartupObject>
     <ApplicationIcon>Assets\PillDock.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <!-- The part that runs in Explorer has to be made for the same processor. -->
+    <TaskbarKind Condition="'$(RuntimeIdentifier)' == 'win-arm64' Or ('$(RuntimeIdentifier)' == '' And '$(NETCoreSdkRuntimeIdentifier)' == 'win-arm64')">.arm64</TaskbarKind>
   </PropertyGroup>
-  <ItemGroup><Resource Include="Assets\PillDock.ico" /><EmbeddedResource Include="TERMS.md" LogicalName="Terms" /><EmbeddedResource Include="Taskbar\PillDock.Taskbar.dll" LogicalName="Taskbar" /><Compile Remove="Taskbar\**" /><Page Remove="Taskbar\**" /></ItemGroup>
+  <ItemGroup><Resource Include="Assets\PillDock.ico" /><EmbeddedResource Include="TERMS.md" LogicalName="Terms" /><EmbeddedResource Include="Taskbar\PillDock.Taskbar$(TaskbarKind).dll" LogicalName="Taskbar" /><Compile Remove="Taskbar\**" /><Page Remove="Taskbar\**" /></ItemGroup>
 </Project>

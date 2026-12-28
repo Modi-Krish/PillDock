@@ -191,7 +191,7 @@ namespace PillDock
         void ApplyTaskbar()
         {
             if (Settings.DockEnabled) { glass.Stop(); NativeTaskbar.GiveBack(); NativeTaskbar.TakeOver(); }
-            else { NativeTaskbar.Restore(); if (Settings.TrimTaskbar) { NativeTaskbar.Hide(Settings.DockAutoHide); glass.Start(); } else { glass.Stop(); NativeTaskbar.GiveBack(); } }
+            else { NativeTaskbar.Restore(); if (Settings.Taskbar == TaskbarKind.Glass) { NativeTaskbar.Hide(Settings.DockAutoHide); glass.Start(); } else { glass.Stop(); NativeTaskbar.GiveBack(); } }
 
             NativeTaskbar.WhenSettled(ApplyTray); // adding an icon waits for Explorer too
         }
