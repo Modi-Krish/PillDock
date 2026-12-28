@@ -73,7 +73,7 @@ namespace PillDock.Files
         async void Prove()
         {
             Backdrop.Changed -= Redress; Backdrop.Changed += Redress; if (!Backdrop.Unknown) return; var a = window.Area; double s = window.Scale; var row = new RECT(a.Left + (int)(24 * s), a.Bottom - (int)(40 * s), a.Left + (int)(180 * s), a.Bottom - (int)(38 * s));
-            double before = PillOverlay.Brightness(row); await System.Threading.Tasks.Task.Delay(900); var b = window.Area; if (!All.Contains(this) || Native.GetForegroundWindow() != window.Handle || a.Left != b.Left || a.Top != b.Top || a.Bottom != b.Bottom) return; Backdrop.Judge(before, window.Sheet.Own, window.Sheet.Clear, row);
+            var before = Backdrop.Strip(row); await System.Threading.Tasks.Task.Delay(900); var b = window.Area; if (!All.Contains(this) || Native.GetForegroundWindow() != window.Handle || a.Left != b.Left || a.Top != b.Top || a.Bottom != b.Bottom) return; Backdrop.Judge(before, null, Backdrop.Strip(row), window.Sheet.Own, window.Sheet.Clear);
         }
         void Redress() => window.Restyle(look);
         public void Focus() { if (Native.IsIconic(window.Handle)) Native.ShowWindowAsync(window.Handle, 9); Native.SetForegroundWindow(window.Handle); }

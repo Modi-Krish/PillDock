@@ -88,20 +88,20 @@ namespace PillDock.Overlays
         void Reveal()
         {
             // Never clipped mid-way: the window is already big enough for the whole movement.
-            if (!Window.Visible) { Adapt(); BeforeReveal(); if (Backdrop.Unknown) Prove(Brightness(PillOnScreen)); }
+            if (!Window.Visible) { Adapt(); BeforeReveal(); if (Backdrop.Unknown) Prove(Backdrop.Strip(Straight)); }
             Window.Show(); Glass.Refresh();
             Stage.CenterPoint = new Vector3((Pill.Left + Pill.Right) / 2f, Edge > 0 ? Pill.Bottom : Pill.Top, 0);
             Motion.Move(Stage, Vector3.Zero, 460); Motion.Fade(Stage, 1, 200); Motion.Zoom(Stage, 1, 460);
         }
 
         // Looks at a row of the glass just below its icons, once it has settled, to see whether Windows shows anything through it.
-        async void Prove(double before)
+        async void Prove(double[] before)
         {
             await System.Threading.Tasks.Task.Delay(700); if (disposed || !Hide.Shown || PanelOpen) return;
-            var p = PillOnScreen; int y = p.Top + (int)(p.Height * .85), end = p.Height / 2; Backdrop.Judge(Math.Min(before, Beside()), // a dark window may have come in between
-                Glass.Own, Glass.Clear, new RECT(p.Left + end, y, p.Right - end, y + 1));
+            var s = Straight; int y = s.Bottom - (int)Px(9); Backdrop.Judge(before, Backdrop.Strip(Next(s)), Backdrop.Strip(new RECT(s.Left, y, s.Right, y + 1)), Glass.Own, Glass.Clear);
         }
-        public async void ProveAgain() { if (Hide.Shown && !PanelOpen) Prove(await Window.Behind(() => disposed ? 0 : Brightness(PillOnScreen))); }
+        public async void ProveAgain() { if (Hide.Shown && !PanelOpen) Prove(await Window.Behind(() => disposed ? null : Backdrop.Strip(Straight))); }
+        RECT Straight { get { var p = PillOnScreen; int end = p.Height / 2; return new RECT(p.Left + end, p.Top, p.Right - end, p.Bottom); } } // the pill without its round ends
         public void Redraw() { if (!disposed) Repaint(); }
 
         void Conceal()
@@ -129,12 +129,12 @@ namespace PillDock.Overlays
         public void Adapt()
         {
             if (S.Theme != GlassTheme.Adaptive || Display == null || PanelOpen) return; // next to an open panel it would only see the panel
-            shade = Window.Visible ? Beside() : Brightness(PillOnScreen);
+            shade = Brightness(Window.Visible ? Next(PillOnScreen) : PillOnScreen);
             if (WantDark() == Look.Dark) return;
             Look.Dark = !Look.Dark; Repaint();
         }
 
-        double Beside() { var r = PillOnScreen; int h = (int)Px(10), gap = (int)Px(14); return Brightness(Edge > 0 ? new RECT(r.Left, r.Top - gap - h, r.Right, r.Top - gap) : new RECT(r.Left, r.Bottom + gap, r.Right, r.Bottom + gap + h)); }
+        RECT Next(RECT r) { int h = (int)Px(10), gap = (int)Px(14); return Edge > 0 ? new RECT(r.Left, r.Top - gap - h, r.Right, r.Top - gap) : new RECT(r.Left, r.Bottom + gap, r.Right, r.Bottom + gap + h); }
 
         internal static double Brightness(RECT r)
         {

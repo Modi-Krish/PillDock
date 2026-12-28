@@ -18,21 +18,28 @@ namespace PillDock.Glass
         // PillDock Files is a process of its own and takes PillDock's word for it.
         static bool Told() { if (!EventWaitHandle.TryOpenExisting(Name, out var e)) return false; e.Dispose(); return true; }
 
-        // "before" is how bright it was in that place without the glass, "own" is the light the glass adds by itself, "clear" how much it lets through. All
-        // from 0 to 1. Glass that is set to be nearly solid says nothing.
-        public static void Judge(double before, double own, double clear, RECT row)
+        const int Points = 31;
+        // How bright a strip of the screen is at each of its points from left to right, 0 to 1. Null when the screen can't be read, as while it is locked.
+        public static double[] Strip(RECT r)
         {
-            if (!Unknown || before < .3 || clear < .3 || row.Width < 40) return; double through;
-            try { through = Seen = (Middle(row) - own) / clear; } catch (System.ComponentModel.Win32Exception) { return; } // the screen was just locked, or Windows is asking for permission; next time then
-            if (through > .35 * before) sure = true; else if (through < .2 * before) Set(true);
+            if (r.Width < 40 || r.Height < 1) return null; int rows = Math.Min(4, r.Height); var sum = new double[Points];
+            try
+            {
+                using var all = new System.Drawing.Bitmap(r.Width, r.Height); using (var g = System.Drawing.Graphics.FromImage(all)) g.CopyFromScreen(r.Left, r.Top, 0, 0, all.Size); // in one go: every look at the screen takes a whole frame
+                for (int p = 0; p < Points; p++) for (int y = 0; y < rows; y++) { var c = all.GetPixel((int)((p + .5) * r.Width / Points), (int)((y + .5) * r.Height / rows)); sum[p] += (.2126 * c.R + .7152 * c.G + .0722 * c.B) / 255 / rows; }
+                return sum;
+            }
+            catch (System.ComponentModel.Win32Exception) { return null; }
         }
 
-        // Icons and text cover a part of the row, but never most of it.
-        static double Middle(RECT row)
+        // "before" is what was in that place without the glass, "beside" what is next to it now, in case a dark window came in between. "own" is the light the
+        // glass adds by itself and "clear" how much it lets through; glass that is set to be nearly solid says nothing. Only points in front of something bright
+        // count. Icons may cover a few of them, but never most.
+        public static void Judge(double[] before, double[] beside, double[] now, double own, double clear)
         {
-            // Asking the screen for one point after another would take a whole frame each.
-            using var line = new System.Drawing.Bitmap(row.Width, 1); using (var g = System.Drawing.Graphics.FromImage(line)) g.CopyFromScreen(row.Left, (row.Top + row.Bottom) / 2, 0, 0, line.Size);
-            return Enumerable.Range(0, 31).Select(i => { var c = line.GetPixel((int)((i + .5) * row.Width / 31), 0); return (.2126 * c.R + .7152 * c.G + .0722 * c.B) / 255; }).OrderBy(v => v).ElementAt(15);
+            if (!Unknown || before == null || now == null || clear < .3) return;
+            var through = Enumerable.Range(0, Points).Where(i => before[i] >= .3 && (beside == null || beside[i] >= .3)).Select(i => (now[i] - own) / clear / before[i]).OrderBy(v => v).ToArray();
+            if (through.Length < 8) return; Seen = through[through.Length / 2]; if (Seen > .5) sure = true; else if (Seen < .3) Set(true);
         }
 
         static void Set(bool dead)
