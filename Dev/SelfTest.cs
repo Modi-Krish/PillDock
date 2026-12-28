@@ -448,7 +448,7 @@ namespace PillDock.Dev
             await Try("Windows Start opened", () => Native.WinKey()); await Try("and closed", () => Native.WinKey());
             Native.PostMessage(app.Hub.Handle, Native.RegisterWindowMessage("TaskbarCreated"), IntPtr.Zero, IntPtr.Zero); await Task.Delay(1900); await Try("after Explorer announced a new taskbar", () => State(0));
             Stall(); app.Settings.DockEnabled = false; Check("switching the dock off still gives the taskbar back", await Until(() => GetWindowRgnBox(bar, out _) != 1)); await Task.Delay(1500); double off = Stall(); Check($"and leaves it alone (longest pause {off:0} ms)", GetWindowRgnBox(bar, out _) != 1);
-            app.Settings.DockEnabled = true; bool gone = await Until(Away); await Task.Delay(1500); double on = Stall(); Check($"switching it on hides it again (longest pause {on:0} ms)", gone);
+            app.Settings.DockEnabled = true; bool gone = await Until(Away); await Task.Delay(1500); double on = Stall(); Check($"switching it on hides it again (longest pause {on:0} ms, after that shape {GetWindowRgnBox(bar, out _)}, auto-hide {State()}, all done {NativeTaskbar.Settled})", gone);
         }
 
         static async Task<bool> Until(Func<bool> done, int most = 4000) { for (int i = 0; i < most / 25 && !done(); i++) await Task.Delay(25); return done(); }

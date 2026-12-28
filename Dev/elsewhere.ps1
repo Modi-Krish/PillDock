@@ -14,6 +14,11 @@ public static class Screen9 {
  [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
  public static string Set(int w, int h) { SetProcessDPIAware(); var m = new MODE(); m.Size = (short)Marshal.SizeOf(typeof(MODE)); string all = ""; bool have = false; for (int i = 0; EnumDisplaySettings(null, i, ref m); i++) { all += m.W + "x" + m.H + " "; if (m.W == w && m.H == h && m.Bits == 32) { have = true; break; } } int r = have ? ChangeDisplaySettings(ref m, 0) : -9; return "resolution " + r + ", now " + GetSystemMetrics(0) + "x" + GetSystemMetrics(1); }
+ [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t);
+ [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int s);
+ [DllImport("user32.dll")] static extern void keybd_event(byte v, byte s, uint f, UIntPtr e);
+ static bool Open(string n) { var h = FindWindow("Windows.UI.Core.CoreWindow", n); int v = 1; if (h != IntPtr.Zero) DwmGetWindowAttribute(h, 14, out v, 4); return h != IntPtr.Zero && v == 0; }
+ public static string Quiet() { string was = ""; for (int i = 0; i < 6 && (Open("Start") || Open("Search")); i++) { was += Open("Start") ? "Start " : "Search "; keybd_event(0x1B, 0, 0, UIntPtr.Zero); keybd_event(0x1B, 0, 2, UIntPtr.Zero); System.Threading.Thread.Sleep(900); } return was; }
  public static void Point(int x, int y) { SetCursorPos(x, y); }
  public static void Shot(string file) { using (var b = new System.Drawing.Bitmap(GetSystemMetrics(0), GetSystemMetrics(1))) { using (var g = System.Drawing.Graphics.FromImage(b)) g.CopyFromScreen(0, 0, 0, 0, b.Size); b.Save(file); } }
 }
@@ -35,7 +40,7 @@ Say "symbols missing in MDL2 $($font.Version): $(($missing.Keys | Sort-Object | 
 
 function Fresh($name, $settings) { $d = "$work\$name"; New-Item -ItemType Directory -Force $d | Out-Null; Copy-Item $Exe "$d\PillDock.exe" -Force; Set-Content "$d\settings.json" $settings; $d }
 function Suite($name, $max) {
-  Get-Process PillDock, SearchHost, SearchApp -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue # left open by the suite before, or by Windows itself
+  [Screen9]::Quiet(); Get-Process PillDock -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue # left open by the suite before
   $d = Fresh $name '{"AutoUpdate":false,"FilesSeen":true,"TermsAccepted":3}'; $o = "$Out\$name"; New-Item -ItemType Directory -Force $o | Out-Null
   $env:PILLDOCK_SELFTEST = $o; $env:PILLDOCK_TEST_MODE = $name; $env:PILLDOCK_TEST_SCALE = '1'; $env:PILLDOCK_TEST_TONE = '0'; $t = Get-Date
   $p = Start-Process "$d\PillDock.exe" -ArgumentList '--quiet' -PassThru; $done = $p.WaitForExit($max * 1000); if (-not $done) { [Screen9]::Shot("$o\stuck.png"); Stop-Process -Id $p.Id -Force }
@@ -69,6 +74,11 @@ function Changeover {
   Get-Process PillDock -ErrorAction SilentlyContinue | Stop-Process -Force; Stop-Job $job; Receive-Job $job | ForEach-Object { Say "   asked for $_" }
 }
 $stay = '"AutoUpdate":false,"FilesSeen":true,"TermsAccepted":3,"DockAutoHide":false,"StatusAutoHide":false'
-if ($Part -eq 'a') { Look 'dock' "{$stay}" 14; [Screen9]::Shot("$Out\after-dock.png"); Look 'glass' "{$stay,`"DockEnabled`":false,`"TrimTaskbar`":true}" 16; [Screen9]::Shot("$Out\after-glass.png"); Look 'light' "{$stay,`"Theme`":`"Light`"}" 12; Files; if ($Exe -notlike '*arm64*' -and (Get-CimInstance Win32_OperatingSystem).OSArchitecture -like '*ARM*') { try { Changeover } catch { Say "changeover: $_" } }; foreach ($s in 'looks', 'clicks', 'stress', 'extras', 'panels') { Suite $s 150 } }
-else { foreach ($s in 'launcher', 'real', 'taskbar', 'place', 'media', 'connect', 'keys', 'notes', 'peek', 'pages', 'news', 'typing') { Suite $s 150 } }
+Say "open by itself: $([Screen9]::Quiet())"; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
+if ($Part -eq 'a') {
+  Look 'dock' "{$stay}" 12; [Screen9]::Shot("$Out\after-dock.png"); Look 'glass' "{$stay,`"DockEnabled`":false,`"TrimTaskbar`":true}" 14; [Screen9]::Shot("$Out\after-glass.png"); Look 'light' "{$stay,`"Theme`":`"Light`"}" 10; Files
+  if ($Exe -notlike '*arm64*' -and (Get-CimInstance Win32_OperatingSystem).OSArchitecture -like '*ARM*') { try { Changeover } catch { Say "changeover: $_" } }
+}
+elseif ($Part -eq 'b') { foreach ($s in 'looks', 'clicks', 'stress', 'extras', 'panels', 'launcher', 'real') { Suite $s 150 } }
+else { foreach ($s in 'taskbar', 'taskbar', 'taskbar', 'place', 'media', 'connect', 'keys', 'notes', 'peek', 'pages', 'news', 'typing') { Suite $s 150 } }
 [Screen9]::Shot("$Out\end.png")

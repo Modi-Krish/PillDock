@@ -10,7 +10,6 @@ namespace PillDock.Glass
     // once, on the first pill that appears over something bright enough to tell. Without a live picture all glass is nearly solid.
     static class Backdrop
     {
-
         const string Name = "PillDock.Solid"; static EventWaitHandle sign; static bool sure; static string reason = Reason(false);
         public static bool Dead { get; private set; } = Told();
         public static bool Unknown => !sure && !Dead;
@@ -23,7 +22,8 @@ namespace PillDock.Glass
         // from 0 to 1. Glass that is set to be nearly solid says nothing.
         public static void Judge(double before, double own, double clear, RECT row)
         {
-            if (!Unknown || before < .3 || clear < .3 || row.Width < 40) return; double through = Seen = (Middle(row) - own) / clear;
+            if (!Unknown || before < .3 || clear < .3 || row.Width < 40) return; double through;
+            try { through = Seen = (Middle(row) - own) / clear; } catch (System.ComponentModel.Win32Exception) { return; } // the screen was just locked, or Windows is asking for permission; next time then
             if (through > .35 * before) sure = true; else if (through < .2 * before) Set(true);
         }
 

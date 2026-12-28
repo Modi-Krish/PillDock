@@ -27,7 +27,7 @@ namespace PillDock.Files
         readonly Button back, forward, up, full, two; readonly Dictionary<Shape, Button> shapes = new Dictionary<Shape, Button>(); readonly DispatcherTimer tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) }; Peek peek; bool shut;
 
         public static readonly List<FilesWindow> All = new List<FilesWindow>(); public event Action Closed, Arrived;
-        public Memory Memory { get; } public GlassWindow Window => window; public FolderView View => tab.Front; public ListBox List => View.List; public string Folder => View.Place; public int Count => View.Count; public string Note => View.Note; public int TabCount => tabs.Count; public Peek Peek => peek; public bool Dark => dark; public GlassLook Look0 => look;
+        public Memory Memory { get; } public GlassWindow Window => window; public FolderView View => tab?.Front; public ListBox List => View.List; public string Folder => View.Place; public int Count => View.Count; public string Note => View.Note; public int TabCount => tabs.Count; public Peek Peek => peek; public bool Dark => dark; public GlassLook Look0 => look;
 
         public FilesWindow(Settings settings, Memory memory, IEnumerable<string> start)
         {
@@ -72,7 +72,7 @@ namespace PillDock.Files
         // Files can also run without the dock, so it has to find out by itself whether Windows shows anything through the glass. It looks at the empty end of the sidebar.
         async void Prove()
         {
-            Backdrop.Changed += Redress; if (!Backdrop.Unknown) return; var a = window.Area; double s = window.Scale; var row = new RECT(a.Left + (int)(24 * s), a.Bottom - (int)(40 * s), a.Left + (int)(180 * s), a.Bottom - (int)(38 * s));
+            Backdrop.Changed -= Redress; Backdrop.Changed += Redress; if (!Backdrop.Unknown) return; var a = window.Area; double s = window.Scale; var row = new RECT(a.Left + (int)(24 * s), a.Bottom - (int)(40 * s), a.Left + (int)(180 * s), a.Bottom - (int)(38 * s));
             double before = PillOverlay.Brightness(row); await System.Threading.Tasks.Task.Delay(900); var b = window.Area; if (!All.Contains(this) || Native.GetForegroundWindow() != window.Handle || a.Left != b.Left || a.Top != b.Top || a.Bottom != b.Bottom) return; Backdrop.Judge(before, window.Sheet.Own, window.Sheet.Clear, row);
         }
         void Redress() => window.Restyle(look);
