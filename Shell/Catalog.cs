@@ -154,7 +154,7 @@ namespace PillDock
         }
 
         // Files and folders by name, from the index Windows keeps anyway.
-        static readonly object gate = new object(); static dynamic index;
+        static readonly object gate = new object(); static dynamic index; static bool indexMissed;
         public static Task<List<Entry>> FindFiles(string query, int most) => Samples != null ? Task.FromResult(Samples.Where(e => e.Name.Contains(query, StringComparison.OrdinalIgnoreCase)).Take(most).ToList()) : Background(() =>
         {
             var list = new List<Entry>(); var words = new string(query.Where(c => char.IsLetterOrDigit(c) || c == ' ' || c == '_').ToArray()).Split(' ', StringSplitOptions.RemoveEmptyEntries); if (words.Length == 0) return list;
@@ -173,7 +173,7 @@ namespace PillDock
                     }
                     r.Close();
                 }
-                catch (Exception ex) when (ex is COMException || ex is Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { index = null; Log.Error("file index", ex); } // the index may be off or restarting
+                catch (Exception ex) when (ex is COMException || ex is Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { index = null; if (!indexMissed) Log.Error("file index", ex); indexMissed = true; } // the index may be off or restarting
             }
             return list;
         });
@@ -189,7 +189,18 @@ namespace PillDock
             {
                 using (var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"), $"-NoProfile -NonInteractive -Command \"Export-StartLayout -Path '{file.Replace("'", "''")}'\"") { UseShellExecute = false, CreateNoWindow = true })) if (!p.WaitForExit(15000)) { p.Kill(); return ids; }
                 if (!File.Exists(file)) return ids;
-                using var j = JsonDocument.Parse(File.ReadAllText(file));
+                string text = File.ReadAllText(file);
+                if (text.TrimStart().StartsWith('<'))
+                {
+                    // Windows 10 writes its tiles, not a list of pins.
+                    foreach (var tile in System.Xml.Linq.XDocument.Parse(text).Descendants())
+                    {
+                        string id = (string)tile.Attribute("AppUserModelID") ?? (string)tile.Attribute("DesktopApplicationID"), link = (string)tile.Attribute("DesktopApplicationLinkPath"); if (id == null && link == null) continue;
+                        var app = Apps.FirstOrDefault(x => id != null ? x.Id.Equals(id, StringComparison.OrdinalIgnoreCase) : x.Name.Equals(Path.GetFileNameWithoutExtension(link), StringComparison.CurrentCultureIgnoreCase)); if (app != null && !ids.Contains(app.Id)) ids.Add(app.Id);
+                    }
+                    return ids;
+                }
+                using var j = JsonDocument.Parse(text);
                 foreach (var pin in j.RootElement.GetProperty("pinnedList").EnumerateArray())
                 {
                     Entry e = null;

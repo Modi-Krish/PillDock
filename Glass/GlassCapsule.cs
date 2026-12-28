@@ -44,7 +44,7 @@ namespace PillDock.Glass
         float height, blur; double scale;
 
         public ContainerVisual Visual { get; }
-        public float Height => height;
+        public float Height => height; public double Own { get; private set; } // how bright its tint alone is, 0 to 1
         public SpriteVisual Shadow => shadow; // a sheet leaves it out, so that it can lie in a window of its own
 
         // Without a corner radius the ends are fully round.
@@ -119,8 +119,8 @@ namespace PillDock.Glass
             blur = (float)(look.Blur * .3 * scale); glass.Properties.InsertScalar("Blur.BlurAmount", blur); Refresh();
             double solid = 1 - look.Transparency / 100;
             // Even fully clear glass keeps a trace of tint so icons and text stay readable.
-            byte a = (byte)(255 * (look.Dark ? .20 + .72 * solid : .08 + .84 * solid));
-            tintBrush.Color = look.Dark ? WColor.FromArgb(a, 16, 18, 24) : WColor.FromArgb(a, 248, 250, 255);
+            byte a = Backdrop.Dead ? (byte)242 : (byte)(255 * (look.Dark ? .20 + .72 * solid : .08 + .84 * solid));
+            tintBrush.Color = look.Dark ? Backdrop.Dead ? WColor.FromArgb(a, 34, 36, 46) : WColor.FromArgb(a, 16, 18, 24) : WColor.FromArgb(a, 248, 250, 255); Own = a / 255.0 * (look.Dark ? .07 : .98);
             DrawChrome(look);
         }
 

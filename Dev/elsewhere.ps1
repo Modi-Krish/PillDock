@@ -22,6 +22,9 @@ $v = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'; Say 
 Say (Get-CimInstance Win32_VideoController | ForEach-Object { "graphics $($_.Name)" })
 Say ([Screen9]::Set(1920, 1080))
 $look = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'; Say "transparency was $((Get-ItemProperty $look -ErrorAction SilentlyContinue).EnableTransparency)"; New-Item -Force $look -ErrorAction SilentlyContinue | Out-Null; Set-ItemProperty $look EnableTransparency 1 -Type DWord
+$env:TEMP = $env:TMP = (New-Item -ItemType Directory -Force "$work\temp").FullName; $env:PILLDOCK_TEST_BARE = '1' # one drive for everything, as on a normal PC
+# Windows' first-run questions would cover the whole screen. They are closed, not answered.
+$oobe = Get-Process WWAHost, UserOOBEBroker, CloudExperienceHostBroker -ErrorAction SilentlyContinue; if ($oobe) { Say "closing first-run screens: $(($oobe | ForEach-Object Name) -join ', ')"; New-Item -Force 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE' | Out-Null; Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE' DisablePrivacyExperience 1 -Type DWord; $oobe | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 3; Get-Process explorer | Stop-Process -Force; Start-Sleep 8 }
 if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep 8 }
 [Screen9]::Point(960, 500); Start-Sleep 2; [Screen9]::Shot("$Out\desktop.png")
 
@@ -35,9 +38,9 @@ function Suite($name, $max) {
   $d = Fresh $name '{"AutoUpdate":false,"FilesSeen":true,"TermsAccepted":3}'; $o = "$Out\$name"; New-Item -ItemType Directory -Force $o | Out-Null
   $env:PILLDOCK_SELFTEST = $o; $env:PILLDOCK_TEST_MODE = $name; $env:PILLDOCK_TEST_SCALE = '1'; $env:PILLDOCK_TEST_TONE = '0'; $t = Get-Date
   $p = Start-Process "$d\PillDock.exe" -ArgumentList '--quiet' -PassThru; $done = $p.WaitForExit($max * 1000); if (-not $done) { [Screen9]::Shot("$o\stuck.png"); Stop-Process -Id $p.Id -Force }
-  Get-ChildItem Env:PILLDOCK_* | Remove-Item; Copy-Item "$d\error.log" $o -ErrorAction SilentlyContinue
-  $r = Get-Content "$o\report.txt" -ErrorAction SilentlyContinue; Say ("`n== {0}: {1} in {2:0} s, exit {3}" -f $name, $(if ($r) { $r[-1] } elseif ($done) { 'NO REPORT' } else { 'TIMEOUT' }), ((Get-Date) - $t).TotalSeconds, $(if ($done) { '0x{0:X}' -f $p.ExitCode })); $r | Where-Object { $_ -match '^FAIL|^info' } | ForEach-Object { Say "   $_" }
-  if (Test-Path "$d\error.log") { Get-Content "$d\error.log" | Select-Object -First 25 | ForEach-Object { Say "   log: $_" } }
+  Get-ChildItem Env:PILLDOCK_* | Where-Object Name -ne PILLDOCK_TEST_BARE | Remove-Item; Copy-Item "$d\error.log" $o -ErrorAction SilentlyContinue
+  $r = Get-Content "$o\report.txt" -ErrorAction SilentlyContinue; Say ("`n== {0}: {1} in {2:0} s, exit {3}" -f $name, $(if ($r) { $r[-1] } elseif ($done) { 'NO REPORT' } else { 'TIMEOUT' }), ((Get-Date) - $t).TotalSeconds, $(if ($done) { '0x{0:X}' -f $p.ExitCode })); $r | Where-Object { $_ -match '^FAIL|^info|^skip' } | ForEach-Object { Say "   $_" }
+  if (Test-Path "$d\error.log") { Get-Content "$d\error.log" | Where-Object { $_ -notmatch '^\s+at ' } | Select-Object -First 12 | ForEach-Object { Say "   log: $_" } }
   Start-Sleep 2
 }
 function Look($name, $settings, $seconds = 12) {
@@ -45,7 +48,24 @@ function Look($name, $settings, $seconds = 12) {
   $m = if ($alive) { $p.Refresh(); '{0:0} MB' -f ($p.PrivateMemorySize64 / 1MB) }; $e = [Threading.EventWaitHandle]::new($false, 'ManualReset', 'PillDock.Exit'); $e.Set() | Out-Null; $ended = $p.WaitForExit(15000); $e.Dispose(); if (-not $ended) { Stop-Process -Id $p.Id -Force }
   Say "`n== look ${name}: running $alive, private $m, ended by itself $ended"; if (Test-Path "$d\error.log") { Get-Content "$d\error.log" | Select-Object -First 25 | ForEach-Object { Say "   log: $_" } }; Copy-Item "$d\taskbar\look.log" "$Out\$name-look.log" -ErrorAction SilentlyContinue; Start-Sleep 3
 }
+# PillDock Files, with a few files and a 7z archive, which only Windows 11 can read.
+function Files {
+  $f = (New-Item -ItemType Directory -Force "$work\Sample folder").FullName; 'Trip plan', 'Budget', 'Reading list' | ForEach-Object { Set-Content "$f\$_.txt" "Some words about $_" }; New-Item -ItemType Directory -Force "$f\Photos" | Out-Null; Copy-Item docs\images\*.png "$f\Photos"; Compress-Archive "$f\*.txt" "$f\Texts.zip" -Force; if (Get-Command 7z -ErrorAction SilentlyContinue) { 7z a "$f\Texts.7z" "$f\*.txt" | Out-Null }
+  $d = Fresh 'files' "{$stay}"; foreach ($x in @(('files', $f), ('files-pictures', "$f\Photos"), ('files-zip', "$f\Texts.zip"), ('files-7z', "$f\Texts.7z"))) { $p = Start-Process "$d\PillDock.exe" -ArgumentList '--files', "`"$($x[1])`"" -PassThru; Start-Sleep 5; [Screen9]::Shot("$Out\$($x[0]).png"); $alive = -not $p.HasExited; if ($alive) { Stop-Process -Id $p.Id -Force }; Say "== $($x[0]): running $alive" ; Start-Sleep 1 }
+  if (Test-Path "$d\error.log") { Get-Content "$d\error.log" | Where-Object { $_ -notmatch '^\s+at ' } | Select-Object -First 12 | ForEach-Object { Say "   log: $_" } }
+}
+# The version for Intel and AMD, on an ARM PC, with an update on offer that also has the ARM version.
+function Changeover {
+  $new = (Resolve-Path built\PillDock-arm64.exe).Path; $v = [Version](Get-Item $new).VersionInfo.FileVersion; $kinds = 'PillDock.exe', 'PillDock-arm64.exe'
+  $json = @{ tag_name = 'v' + $v.ToString(3); body = 'Test'; assets = @($kinds | ForEach-Object { $x = (Resolve-Path "built\$_").Path; @{ name = $_; size = (Get-Item $x).Length; digest = 'sha256:' + (Get-FileHash $x).Hash.ToLower(); browser_download_url = "http://127.0.0.1:41874/$_" } }) } | ConvertTo-Json -Depth 5
+  $job = Start-Job -ArgumentList $json, (Resolve-Path built).Path { param($json, $built) $l = New-Object Net.HttpListener; $l.Prefixes.Add('http://127.0.0.1:41874/'); $l.Start(); while ($true) { $c = $l.GetContext(); $n = $c.Request.Url.AbsolutePath.Trim('/'); $b = if ($n -eq 'latest') { [Text.Encoding]::UTF8.GetBytes($json) } else { [IO.File]::ReadAllBytes("$built\$n") }; $c.Response.ContentLength64 = $b.Length; $c.Response.OutputStream.Write($b, 0, $b.Length); $c.Response.Close(); $n } }
+  function Kind($f) { $s = [IO.File]::OpenRead($f); $b = New-Object byte[] 1024; [void]$s.Read($b, 0, 1024); $s.Close(); '{0:X4}' -f [BitConverter]::ToUInt16($b, [BitConverter]::ToInt32($b, 60) + 4) }
+  Start-Sleep 3; $d = Fresh 'switch' '{"TermsAccepted":3,"FilesSeen":true,"DockAutoHide":false,"StatusAutoHide":false,"DockHeight":66}'; $e = "$d\PillDock.exe"; Say "`n== switch: before $(Kind $e)"; $env:PILLDOCK_TEST_FEED = 'http://127.0.0.1:41874/latest'; $t = Get-Date; Start-Process $e -ArgumentList '--quiet'
+  while (((Get-Date) - $t).TotalSeconds -lt 100) { Start-Sleep 1; try { if ((Kind $e) -eq 'AA64') { break } } catch {} }; $came = ((Get-Date) - $t).TotalSeconds; Start-Sleep 25; $env:PILLDOCK_TEST_FEED = $null; [Screen9]::Shot("$Out\switched.png")
+  Say ("   after {0:0} s: {1}, running {2}, settings kept {3}, left over: {4}" -f $came, (Kind $e), @(Get-Process PillDock -ErrorAction SilentlyContinue).Count, ((Get-Content "$d\settings.json" -Raw) -match '66'), ((Get-ChildItem $d -Filter 'PillDock.*' | ForEach-Object Name) -join ', ')); Say "   $(Get-Content "$d\update.json" -Raw)"; if (Test-Path "$d\error.log") { Get-Content "$d\error.log" | Select-Object -First 12 | ForEach-Object { Say "   log: $_" } }
+  Get-Process PillDock -ErrorAction SilentlyContinue | Stop-Process -Force; Stop-Job $job; Receive-Job $job | ForEach-Object { Say "   asked for $_" }
+}
 $stay = '"AutoUpdate":false,"FilesSeen":true,"TermsAccepted":3,"DockAutoHide":false,"StatusAutoHide":false'
-if ($Part -eq 'a') { Look 'dock' "{$stay}" 14; [Screen9]::Shot("$Out\after-dock.png"); Look 'glass' "{$stay,`"DockEnabled`":false,`"TrimTaskbar`":true}" 16; [Screen9]::Shot("$Out\after-glass.png"); foreach ($s in 'looks', 'clicks', 'stress', 'extras', 'panels') { Suite $s 150 } }
+if ($Part -eq 'a') { Look 'dock' "{$stay}" 14; [Screen9]::Shot("$Out\after-dock.png"); Look 'glass' "{$stay,`"DockEnabled`":false,`"TrimTaskbar`":true}" 16; [Screen9]::Shot("$Out\after-glass.png"); Look 'light' "{$stay,`"Theme`":`"Light`"}" 12; Files; if ($Exe -notlike '*arm64*' -and (Get-CimInstance Win32_OperatingSystem).OSArchitecture -like '*ARM*') { Changeover }; foreach ($s in 'looks', 'clicks', 'stress', 'extras', 'panels') { Suite $s 150 } }
 else { foreach ($s in 'launcher', 'real', 'taskbar', 'place', 'media', 'connect', 'keys', 'notes', 'peek', 'pages', 'news', 'typing') { Suite $s 150 } }
 [Screen9]::Shot("$Out\end.png")

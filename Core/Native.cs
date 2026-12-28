@@ -73,6 +73,7 @@ namespace PillDock
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
         [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out int val, int size);
+        [DllImport("user32.dll")] public static extern int GetSystemMetrics(int what);
         [DllImport("user32.dll")] static extern uint SendInput(uint count, INPUT[] inputs, int size);
 
         [StructLayout(LayoutKind.Sequential)] struct INPUT { public int Type; public KEYBDINPUT Key; public long Pad; }

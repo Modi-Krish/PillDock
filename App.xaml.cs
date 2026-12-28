@@ -89,7 +89,8 @@ namespace PillDock
             GlassEngine.DeviceReset += () => Again(displays);
             displays.Tick += (s, a) => Rebuild();
             explorer.Tick += (s, a) => ApplyTaskbar();
-            adapt.Tick += (s, a) => { foreach (var o in Pills) if (o.Hide.Shown) o.Adapt(); };
+            adapt.Tick += (s, a) => { if (Backdrop.Recheck(Info.EnergySaver)) foreach (var o in Pills) o.ProveAgain(); foreach (var o in Pills) if (o.Hide.Shown) o.Adapt(); };
+            Backdrop.Changed += () => { foreach (var o in Pills) { o.Panel?.Close(false); o.Redraw(); } if (glass.On) Again(explorer); }; bool saving = false; Info.Changed += () => { if (saving != Info.EnergySaver) { saving = Info.EnergySaver; Again(adapt); } };
             idle.Tick += (s, a) => Rested(); still.Tick += (s, a) => Settle(); Again(still);
             save.Tick += (s, a) => Settings.Save();
             Settings.PropertyChanged += (s, a) => { Again(save); if (a.PropertyName == nameof(Settings.ClipHistory)) Clips.On = Settings.ClipHistory; if (a.PropertyName == nameof(Settings.Pins)) Docks.ForEach(d => d.PinsChanged()); else if (a.PropertyName != nameof(Settings.StartPins) && a.PropertyName != nameof(Settings.ShowPhone) && a.PropertyName != nameof(Settings.AutoUpdate) && a.PropertyName != nameof(Settings.TermsAccepted)) QueueApply(); };

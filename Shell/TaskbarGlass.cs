@@ -56,7 +56,7 @@ namespace PillDock
         {
             uint pid = Explorer(); if (!On || pid == 0) return; // Explorer is starting; it announces itself when the taskbar is there
             if (inside != 0 && inside != pid && Fell()) return;
-            string look = string.Join("\r\n", "[look]", "id=" + id, "host=" + Environment.ProcessId, "dark=" + Bit(Dark()), "magnify=" + Bit(settings.Magnify), "border=" + Bit(settings.Border),
+            string look = string.Join("\r\n", "[look]", "id=" + id, "host=" + Environment.ProcessId, "dark=" + Bit(Dark()), "magnify=" + Bit(settings.Magnify), "border=" + Bit(settings.Border), "solid=" + Bit(Glass.Backdrop.Dead),
                 "clear=" + (int)settings.Transparency, "blur=" + (int)settings.Blur, "shadow=" + (int)settings.Shadow, "round=" + (int)settings.Roundness, "high=" + (int)settings.DockHeight, "icon=" + (int)settings.IconSize, "wide=" + (int)settings.DockWidth, "below=" + (int)settings.DockMargin,
                 "tray=" + Bit(settings.TaskbarTray || !settings.StatusEnabled), "widgets=" + Bit(settings.TaskbarWidgets), "start=" + Bit(settings.WindowsKey), "hub=" + (long)hub, "");
             bool there = Listening(pid, out var bell);

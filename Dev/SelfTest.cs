@@ -76,7 +76,8 @@ namespace PillDock.Dev
             var pins = app.Settings.Pins; app.Settings.Pins = Settings.DefaultPins(); await Task.Delay(700); // the icons of a new dock, whatever is pinned here
             bool alreadyOpen = Calc() != null; var c = dock.TestCenters(); var calc = c[6];
             to(cx, edge); await Task.Delay(700); to(calc.X, calc.Y); await Task.Delay(250);
-            if (!alreadyOpen)
+            if (Icons.DisplayName(@"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App") == null) report.AppendLine("skip clicks on Calculator: this PC doesn't have it");
+            else if (!alreadyOpen)
             {
                 ClickAt(dock, calc, L, 0x202); await Task.Delay(2500); Check("click launches a pinned app", Calc() != null); Check("its indicator turns active", Calc()?.Active == true);
                 to(calc.X, calc.Y); ClickAt(dock, calc, L, 0x202); await Task.Delay(700); Check("click again minimizes it", Calc() != null && Native.IsIconic(Calc().Windows[0]));
@@ -170,6 +171,8 @@ namespace PillDock.Dev
             using (var second = System.Diagnostics.Process.Start(Environment.ProcessPath, "--quiet")) { await Task.Delay(1500); Check("starting it twice opens settings and leaves one copy", app.settingsWindow != null && second.HasExited); }
             app.settingsWindow?.Close();
 
+            if (Pc.GlassTaskbar) await Glassy(); else { s.Taskbar = TaskbarKind.Glass; await Task.Delay(800); Check("glass for the Windows taskbar isn't used where it can't work", s.Taskbar == TaskbarKind.Windows && !File.Exists(TaskbarGlass.LogFile)); s.Taskbar = TaskbarKind.Dock; await Task.Delay(800); }
+            async Task Glassy() {
             var bar = Native.FindWindow("Shell_TrayWnd", null); string Said() { try { using var r = new StreamReader(new FileStream(TaskbarGlass.LogFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)); return r.ReadToEnd(); } catch (IOException) { return ""; } }
             async Task<bool> Tells(string what, int after) { for (int i = 0; i < 100; i++) { if (Said() is var t && t.IndexOf(what, Math.Min(after, t.Length)) >= 0) return true; await Task.Delay(100); } return false; }
             try { File.Delete(TaskbarGlass.LogFile); } catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
@@ -187,6 +190,7 @@ namespace PillDock.Dev
             heard = Said().Length; s.Taskbar = TaskbarKind.Glass; Check("the glass comes back", await Tells("glass is on", heard)); heard = Said().Length; s.Taskbar = TaskbarKind.Dock; Check("and leaves again for our dock", await Tells("glass is off", heard) && app.Docks.Count > 0 && app.Stands.Count == 0); await Task.Delay(1500); Check("which takes its place for good", GetWindowRgnBox(bar, out _) == NOTHING); Check($"with its own height again ({Bar().Height})", Bar().Height == (int)Math.Round(48 * d.Scale));
             // Explorer still has the library open here, which is what the uninstaller meets as well.
             TaskbarGlass.LeaveNothing(); Check("and nothing of it stays behind for the uninstaller", !Directory.Exists(Path.GetDirectoryName(TaskbarGlass.LogFile)));
+            }
 
             s.DockWidth = 460; await Calm(); // the check looks at the middle 300 pixels, however few icons there are
             s.IconSize = 41; s.Theme = GlassTheme.Dark; await Task.Delay(800); var again = Settings.Load(); Check($"settings are saved and read back (icon {again.IconSize}, theme {again.Theme}, pins {again.Pins.Count} of {s.Pins.Count}, start pins {again.StartPins?.Count} of {s.StartPins?.Count})", again.IconSize == 41 && again.Theme == GlassTheme.Dark && again.Pins.Count == s.Pins.Count);
@@ -331,6 +335,7 @@ namespace PillDock.Dev
         }
 
         // Uses glass Start and Search the way a person would. Power options are shown but never pressed.
+        static readonly bool bareMachine = Environment.GetEnvironmentVariable("PILLDOCK_TEST_BARE") == "1"; // fresh, with nobody's files or habits on it
         static async Task Launchers(App app, Display d, Action<int, int> to, int cx, int cy)
         {
             var b = d.Bounds; var dock = app.Docks[0]; var s = app.Settings; const uint L = 0x201, LU = 0x202; double tone = double.TryParse(Environment.GetEnvironmentVariable("PILLDOCK_TEST_TONE"), out double q) ? q : 0; bool looks = Environment.GetEnvironmentVariable("PILLDOCK_TEST_LOOKS") != null;
@@ -340,14 +345,14 @@ namespace PillDock.Dev
             {
                 t.Restart(); int recent = (await Catalog.RecentFiles(6)).Count; long r1 = t.ElapsedMilliseconds; t.Restart(); int files = (await Catalog.FindFiles("a", 8)).Count; long f1 = t.ElapsedMilliseconds; t.Restart(); await Catalog.FindFiles("doc", 8);
                 report.AppendLine($"data: {Catalog.Apps.Count} apps in {apps} ms, {s.StartPins?.Count} Start pins, {recent} recent files in {r1} ms, {files} indexed files in {f1} ms, next search {t.ElapsedMilliseconds} ms, picture {Account.Picture != null}, named {Account.Name != Environment.UserName}");
-                Check("real apps, pins and files are found", Catalog.Apps.Count > 50 && s.StartPins?.Count > 10 && recent > 0 && files > 0);
+                if (!bareMachine) Check("real apps, pins and files are found", Catalog.Apps.Count > 50 && s.StartPins?.Count > 10 && recent > 0 && files > 0);
             }
             Catalog.Samples = new[] { ("Trip plan", ".docx"), ("Budget 2027", ".xlsx"), ("Garden photo", ".png"), ("Calculus notes", ".pdf"), ("Reading list", ".txt"), ("Slides", ".pptx") }.Select((f, i) => new Entry { Kind = EntryKind.File, Id = @"C:\Samples\" + f.Item1 + f.Item2, Name = f.Item1, Detail = Catalog.When(DateTime.Now.AddHours(-7 * i)), LastUsed = DateTime.Now.AddHours(-7 * i) }).ToList();
 
             to(cx, b.Bottom - 1); await Task.Delay(800); var c = dock.TestCenters(); void Tap(int i) { to(c[i].X, c[i].Y); ClickAt(dock, c[i], L, LU); }
             Tap(0); await Task.Delay(70); Shot("start-opening", area); await Task.Delay(1300); var p = dock.Panel; Shot("start", area); LauncherPanel It() => (LauncherPanel)p.Content;
             Check("Start opens in glass above the dock", p?.IsOpen == true && p.Showing == "start" && p.Area.Bottom <= c[0].Y - 20 && p.Area.Top >= b.Top); bool keyboard = Native.GetForegroundWindow() == p.Handle && It().Box.IsKeyboardFocused; Check("you can type at once", keyboard);
-            Check($"it lists the pins and every app ({It().Pins} and {It().Listed})", It().Pins > 10 && It().Listed == Catalog.Apps.Count);
+            Check($"it lists the pins and every app ({It().Pins} and {It().Listed})", It().Pins > (bareMachine ? 0 : 10) && It().Listed == Catalog.Apps.Count);
             It().Scroll.ScrollToVerticalOffset(520); await Task.Delay(500); Shot("start-all", area);
             It().Box.Text = "calc"; await Task.Delay(500); Shot("results", area); Check("typing finds apps first, then files", It().Found[0].entry.Name == "Calculator" && It().Found.Any(f => f.entry.Kind == EntryKind.File) && It().Found.Any(f => f.entry.Kind == EntryKind.Web));
             if (looks) { It().Box.Clear(); Tap(1); await Task.Delay(1000); Shot("search", area); p.Close(true); await Task.Delay(400); sheet.Close(); return; }
@@ -366,7 +371,8 @@ namespace PillDock.Dev
             Tap(1); await Task.Delay(1000); Shot("search", area); Check("Search swaps in", p.IsOpen && p.Showing == "search");
             if (Native.GetForegroundWindow() == p.Handle) { Native.Escape(); await Task.Delay(450); Check("Esc closes it", !p.IsOpen); } else { report.AppendLine("skip Esc: another window has the focus"); p.Close(false); await Task.Delay(300); }
             calc = Catalog.Apps.First(a => a.Name == "Calculator");
-            if (!app.Apps.Apps.Any(a => a.Aumid == calc.Id))
+            if (!calc.Id.Contains('!')) report.AppendLine("skip opening Calculator: here it is an ordinary program");
+            else if (!app.Apps.Apps.Any(a => a.Aumid == calc.Id))
             {
                 Tap(1); await Task.Delay(500); It().Box.Text = "calculator"; await Task.Delay(100); It().Found[0].row.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); await Task.Delay(2500); var open = app.Apps.Apps.FirstOrDefault(a => a.Aumid == calc.Id);
                 Check("choosing a result opens the app and closes the panel", open != null && !p.IsOpen); open?.Windows.ForEach(AppTracker.Close); await Task.Delay(500);
@@ -536,8 +542,8 @@ namespace PillDock.Dev
             foreach (bool installs in new[] { true, false }) { var w = new WelcomeWindow(installs) { Topmost = true }; w.Show(); await Task.Delay(1300); Shot(installs ? "welcome" : "welcome-again", Around(w)); if (installs) { Check($"the terms are there to read ({w.Reading.ActualHeight:0} high, {w.Reading.ExtentHeight:0} in all)", w.Reading.ActualHeight > 200 && w.Reading.ExtentHeight > 1200 && Terms.Text.Contains("MIT License") && Terms.Text.Contains("GitHub")); w.Reading.ScrollToEnd(); await Task.Delay(300); Shot("welcome-end", Around(w)); Check("both choices can be changed", w.WithWindows && w.Updates); Check("no key accepts by accident", !w.Accept.IsDefault && w.Reading.IsKeyboardFocusWithin); } Check(installs ? "the button says it installs" : "somebody who has it already only accepts", (string)w.Accept.Content == (installs ? "Accept and install" : "Accept")); w.Close(); }
 
             int port = 41873; var feed = new System.Net.HttpListener(); feed.Prefixes.Add($"http://127.0.0.1:{port}/"); feed.Start(); string answer = ""; _ = Task.Run(async () => { while (feed.IsListening) try { var c = await feed.GetContextAsync(); var bytes = Encoding.UTF8.GetBytes(answer); c.Response.OutputStream.Write(bytes); c.Response.Close(); } catch (Exception ex) when (ex is System.Net.HttpListenerException || ex is ObjectDisposedException) { return; } });
-            Environment.SetEnvironmentVariable("PILLDOCK_TEST_FEED", $"http://127.0.0.1:{port}/latest"); string Release(string v) => System.Text.Json.JsonSerializer.Serialize(new { tag_name = "v" + v, body = "**New**\n\n- A made-up change to look at.\n- Another one with `code` in it.", assets = new[] { new { name = "PillDock.exe", size = 10, digest = "sha256:00", browser_download_url = $"http://127.0.0.1:{port}/PillDock.exe" } } });
-            answer = Release(Setup.Version); await Updater.Check(false); Check($"the same version is no update ({Updater.State.Latest})", !Updater.Newer && Updater.State.Error == null); app.ShowSettings(SettingsWindow.UpdatesPage); await Task.Delay(800); Shot("updates-current", Around(app.settingsWindow)); Check("the page says so: " + app.settingsWindow.News, app.settingsWindow.News.StartsWith("You have the newest version"));
+            Environment.SetEnvironmentVariable("PILLDOCK_TEST_FEED", $"http://127.0.0.1:{port}/latest"); string Release(string v) => System.Text.Json.JsonSerializer.Serialize(new { tag_name = "v" + v, body = "**New**\n\n- A made-up change to look at.\n- Another one with `code` in it.", assets = new[] { "PillDock.exe", "PillDock-arm64.exe" }.Select(n => new { name = n, size = 10, digest = "sha256:00", browser_download_url = $"http://127.0.0.1:{port}/{n}" }) });
+            answer = Release(Setup.Version); await Updater.Check(false); Check(Pc.WrongKind ? "the version made for ARM counts as new" : $"the same version is no update ({Updater.State.Latest})", Updater.Newer == Pc.WrongKind && Updater.State.Arm == Pc.Arm && Updater.State.Error == null); app.ShowSettings(SettingsWindow.UpdatesPage); await Task.Delay(800); Shot("updates-current", Around(app.settingsWindow)); Check("the page says so: " + app.settingsWindow.News, app.settingsWindow.News.StartsWith(Pc.WrongKind ? "Version " + Setup.Version : "You have the newest version"));
             answer = Release("99.1.0"); app.settingsWindow.CheckButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); await Task.Delay(100); Check("it shows that it is looking", Updater.Busy); await Until(() => !Updater.Busy, 15000); await Task.Delay(500); Shot("updates-new", Around(app.settingsWindow)); Check($"a newer version is noticed ({Updater.State.Latest}): {app.settingsWindow.News}", Updater.Newer && (Updater.CanInstall ? app.settingsWindow.News.StartsWith("The download arrived damaged") && !Updater.Ready : app.settingsWindow.News.Contains("99.1.0"))); // the installed kind also tries to fetch it, and must refuse the made-up file
             answer = "not what was expected"; await Updater.Check(false); Check($"a strange answer does no harm ({Updater.State.Error?.Length > 0})", Updater.State.Error != null); feed.Stop(); await Updater.Check(false); await Task.Delay(300); Shot("updates-offline", Around(app.settingsWindow)); Check("without a connection it says so: " + app.settingsWindow.News, app.settingsWindow.News.StartsWith("GitHub couldn't be reached"));
             app.settingsWindow.Close(); File.Delete(Store.File("update.json")); await Task.Delay(400);
@@ -621,6 +627,7 @@ namespace PillDock.Dev
         // Plays real (silent) songs through Windows and follows them through the pill, the card and the full-screen player.
         static async Task Media(App app, Display d, Action<int, int> to, int cx, int cy)
         {
+            if (app.Info.Volume == null) { report.AppendLine("skip music: this PC has no sound"); return; }
             var b = d.Bounds; var info = app.Info; var status = app.Statuses[0]; const uint L = 0x201, LU = 0x202; var area = new RECT(cx - (int)(330 * d.Scale), b.Top, cx + (int)(330 * d.Scale), Math.Min(b.Bottom, b.Top + (int)(860 * d.Scale))); var strip = new RECT(area.Left, b.Top, area.Right, b.Top + (int)(90 * d.Scale)); var sheet = Sheet(area, d.Scale, Tone);
             bool looks = Environment.GetEnvironmentVariable("PILLDOCK_TEST_LOOKS") != null; var before = info.Media.All.Select(t => t.AppId).ToHashSet(); NowPlaying.Only = "none"; info.Media.Collect(); Check("nothing is shown while nothing plays", info.Media.Current == null);
             to(SpotX(app), b.Top); await Task.Delay(900); int plain = status.PillArea.Width; to(cx, cy); await Task.Delay((int)app.Settings.HideDelay + 600);
@@ -687,6 +694,7 @@ namespace PillDock.Dev
         static bool Fits(GlassPanel p, Display d) { p.Content.Measure(new Size(GlassPanel.Narrow, double.PositiveInfinity)); return Math.Abs(p.Content.DesiredSize.Height * d.Scale - p.Area.Height) <= 3 && p.Area.Bottom <= d.Bounds.Bottom; }
         static async Task Connections(App app, Display d, Action<int, int> to, int cx, int cy)
         {
+            if (!app.Info.HasWifi) { report.AppendLine("skip Wi-Fi and Bluetooth: this PC has none"); return; }
             var b = d.Bounds; var info = app.Info; var status = app.Statuses[0]; const uint L = 0x201, LU = 0x202; var area = new RECT(cx - (int)(260 * d.Scale), b.Top, cx + (int)(260 * d.Scale), b.Top + (int)(600 * d.Scale)); var sheet = Sheet(area, d.Scale, Tone);
             bool looks = Environment.GetEnvironmentVariable("PILLDOCK_TEST_LOOKS") != null;
             if (!looks)

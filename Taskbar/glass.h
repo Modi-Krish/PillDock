@@ -6,7 +6,7 @@
 #include "effects.h"
 using namespace abi;
 
-struct Look { bool dark = true, border = true, magnify = false, tray = false, widgets = false, start = false; float clear = 85, blur = 30, shadow = 60, round = 100, high = 48, icon = 24, wide = 0, below = 0; bool operator==(const Look&) const = default; };
+struct Look { bool dark = true, border = true, solid = false, magnify = false, tray = false, widgets = false, start = false; float clear = 85, blur = 30, shadow = 60, round = 100, high = 48, icon = 24, wide = 0, below = 0; bool operator==(const Look&) const = default; };
 
 template <class T> struct List : IInspectable { // IVector
   virtual HRESULT STDMETHODCALLTYPE GetAt(UINT32, T**) = 0; virtual HRESULT STDMETHODCALLTYPE get_Size(UINT32*) = 0; virtual HRESULT STDMETHODCALLTYPE GetView(IInspectable**) = 0;
@@ -82,8 +82,8 @@ struct Capsule {
       // Windows can leave the copy empty until its source changes, so the glass settles into focus while it appears.
       Settle();
     }
-    float solid = 1 - look.clear / 100; BYTE a = (BYTE)(255 * (look.dark ? .20f + .72f * solid : .08f + .84f * solid));
-    Ref<ISpriteVisual> tint; c->CreateSpriteVisual(tint.put()); auto tv = Full(tint.p); tint->put_Brush(Plain(look.dark ? Color{a, 16, 18, 24} : Color{a, 248, 250, 255}).p); Clip(tv.p, 0); Top(root.p, tv.p);
+    float solid = 1 - look.clear / 100; BYTE a = look.solid ? 242 : (BYTE)(255 * (look.dark ? .20f + .72f * solid : .08f + .84f * solid));
+    Ref<ISpriteVisual> tint; c->CreateSpriteVisual(tint.put()); auto tv = Full(tint.p); tint->put_Brush(Plain(look.dark ? look.solid ? Color{a, 34, 36, 46} : Color{a, 16, 18, 24} : Color{a, 248, 250, 255}).p); Clip(tv.p, 0); Top(root.p, tv.p);
 
     float l = look.dark ? .55f : 1; auto shine = Paper();
     Draw(shine.p, 0, Fall({{0, .30f * l}, {.25f, .10f * l}, {.55f, 0}, {.82f, .02f}, {1, .15f * l}}).p, nullptr, 0);

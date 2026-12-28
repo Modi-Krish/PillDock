@@ -234,7 +234,7 @@ namespace PillDock.Overlays
             return m;
         }
 
-        public override System.Collections.Generic.List<POINT> TestCenters() => parts.Select(r => new POINT { X = PillOnScreen.Left + (int)Px((r.from + r.to) / 2), Y = (PillOnScreen.Top + PillOnScreen.Bottom) / 2 }).ToList();
+        public override System.Collections.Generic.List<POINT> TestCenters() => parts.Select((r, i) => i == Quick && r.to - r.from < 1 ? parts[Wifi] : r).Select(r => new POINT { X = PillOnScreen.Left + (int)Px((r.from + r.to) / 2), Y = (PillOnScreen.Top + PillOnScreen.Bottom) / 2 }).ToList();
         protected override POINT MenuSpot() { var r = hot < 0 ? (0d, 0d, null) : parts[hot]; return new POINT { X = PillOnScreen.Left + (int)Px((r.Item1 + r.Item2) / 2), Y = PillOnScreen.Bottom - (int)Px(6) }; }
         // In the middle only the very first row of pixels counts: browser tabs and title bars start right below it.
         protected override RECT TriggerArea() { var b = Display.Bounds; var p = PillOnScreen; return Centred ? new RECT(p.Left, b.Top - 1, p.Right, b.Top + 1) : new RECT(Math.Max(b.Left, p.Left), b.Top - 1, b.Right + 1, b.Top + 2); }

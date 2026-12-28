@@ -368,7 +368,7 @@ static void Search(int seconds) {
 
 static int Number(const wchar_t* k, int d) { return GetPrivateProfileIntW(L"look", k, d, iniPath); }
 static DWORD Read(Look& l) {
-  l.magnify = Number(L"magnify", 0); l.border = Number(L"border", 1); l.dark = Number(L"dark", 1); l.clear = (float)Number(L"clear", 85); l.blur = (float)Number(L"blur", 30); l.shadow = (float)Number(L"shadow", 60); l.round = (float)Number(L"round", 100);
+  l.magnify = Number(L"magnify", 0); l.border = Number(L"border", 1); l.solid = Number(L"solid", 0); l.dark = Number(L"dark", 1); l.clear = (float)Number(L"clear", 85); l.blur = (float)Number(L"blur", 30); l.shadow = (float)Number(L"shadow", 60); l.round = (float)Number(L"round", 100);
   l.tray = Number(L"tray", 0); l.widgets = Number(L"widgets", 0); l.start = Number(L"start", 0); l.high = (float)Number(L"high", 48); l.icon = (float)Number(L"icon", 24); l.wide = (float)Number(L"wide", 0); l.below = (float)Number(L"below", 0); hub = (HWND)(INT_PTR)Number(L"hub", 0); hubOwner = (DWORD)Number(L"host", 0); startAsked = RegisterWindowMessageW(L"PillDock.Start"); iconAsked = RegisterWindowMessageW(L"PillDock.Icon"); iconReady = RegisterWindowMessageW(L"PillDock.IconReady");
   return (DWORD)Number(L"host", 0);
 }
