@@ -35,6 +35,9 @@ namespace PillDock.Overlays
         readonly CompositionPropertySet wave; readonly Stopwatch left = Stopwatch.StartNew();
         CompositionBrush glow; readonly CompositionBrush[] dots = new CompositionBrush[4], bars = new CompositionBrush[4], alertBars = new CompositionBrush[4]; // by number of windows, 1 to 3
         const double MarkWide = 48;
+        // A hill stands on the bottom edge itself, and its sides reach out beyond the icons.
+        bool Hilly => S.DockHill; double Under => Hilly ? 0 : S.DockMargin; double Drawn => Math.Min(S.IconSize, S.DockHeight - 14);
+        float Foot => Hilly ? Glass.Side - Px((S.DockHeight - Drawn) / 2 + 1) : 0; // the flat top begins just before the first icon
         // The pictures of open windows: they come after a short rest on an icon, and wait a moment before they go.
         WindowPeek peek; readonly System.Windows.Threading.DispatcherTimer rest = new System.Windows.Threading.DispatcherTimer(), away = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(260) }; Tile hushed; // no pictures again right after a click
         internal WindowPeek Peek => peek;
@@ -87,7 +90,7 @@ namespace PillDock.Overlays
         protected override void Layout()
         {
             // Full display width, with room above for magnified icons, the name label and the shadow.
-            int room = (int)Px(S.IconSize * (Zoomed - 1) + 78), h = (int)Px(S.DockHeight) + (int)Px(S.DockMargin) + room;
+            int room = (int)Px(S.IconSize * (Zoomed - 1) + 78), h = (int)Px(S.DockHeight) + (int)Px(Under) + room;
             var b = Display.Bounds; Window.SetBounds(b.Left, b.Bottom - h, b.Width, h);
             height = Px(S.DockHeight); Pill.Top = room; Pill.Bottom = room + (int)height;
             foreach (var t in tiles) Remove(t, false);
@@ -96,7 +99,7 @@ namespace PillDock.Overlays
 
         protected override void Repaint()
         {
-            Glass.Apply(height, Scale, Look); BindGlass();
+            Glass.Slope = Hilly ? S.DockSlope / 100 : 0; Glass.Apply(height, Scale, Look); BindGlass();
             foreach (var t in tiles) { t.DrawnIcon = null; t.Mark = -1; }
             glow = Soft(48, Colors.White, .85); DrawMarks(); Arrange(0);
             if (label.Parent == null) Content.Children.InsertAtTop(label);
@@ -162,9 +165,9 @@ namespace PillDock.Overlays
             tiles = want;
 
             // Size: gaps follow the icon, and the end padding equals the space above and below it.
-            double unit = 1, size = Math.Min(S.IconSize, S.DockHeight - 14), gap = Math.Max(8, size * .30), pad = (S.DockHeight - size) / 2 + 2 - gap / 2;
+            double unit = 1, size = Drawn, gap = Math.Max(8, size * .30), pad = (S.DockHeight - size) / 2 + 2 - gap / 2;
             double Total(double k) => 2 * pad + tiles.Sum(t => t.Kind == Kind.Divider ? gap * k : (size + gap) * k);
-            double available = Display.Bounds.Width / Scale - 48;
+            double available = Display.Bounds.Width / Scale - 48 - 2 * Math.Max(0, Foot) / Scale;
             if (Total(1) > available) unit = (available - 2 * pad) / (Total(1) - 2 * pad);
             double spread = Math.Max(0, Math.Min(S.DockWidth, available) - Total(unit)) / tiles.Count;
             icon = Px(size * unit);
@@ -177,7 +180,7 @@ namespace PillDock.Overlays
             Pill.Left = (int)Math.Round((Window.Width - contentWidth) / 2); Pill.Right = Pill.Left + (int)contentWidth;
 
             // Large icons at either end push the glass out a little, so they clear its round corner.
-            endRoom = S.Magnify ? Math.Max(0, height * .45f - Px((pad + gap / 2) * Zoomed)) : 0;
+            endRoom = S.Magnify && !Hilly ? Math.Max(0, height * .45f - Px((pad + gap / 2) * Zoomed)) : 0;
             wave.InsertScalar("Reach", (float)(Reach * Px((size + gap) * unit + spread))); wave.InsertScalar("More", (float)(Zoomed - 1)); wave.InsertScalar("Room", endRoom);
             foreach (var t in tiles) { bool isNew = t.Slot == null; if (isNew) Build(t, ms > 0); Paint(t); }
             Place(ms);
@@ -298,8 +301,8 @@ namespace PillDock.Overlays
         void BindGlass()
         {
             string start = $"({Push("0")} - w.Room * {Swell("0")})", end = $"({Push("w.Width")} + w.Room * {Swell("w.Width")})";
-            var at = Formula($"Vector3(w.Left + {start}, top, 0)"); at.SetScalarParameter("top", Pill.Top); Glass.Visual.StartAnimation("Offset", at);
-            var size = Formula($"Vector2(w.Width + {end} - {start}, height)"); size.SetScalarParameter("height", height); Glass.Visual.StartAnimation("Size", size);
+            var at = Formula($"Vector3(w.Left + {start} - foot, top, 0)"); at.SetScalarParameter("top", Pill.Top); at.SetScalarParameter("foot", Foot); Glass.Visual.StartAnimation("Offset", at);
+            var size = Formula($"Vector2(w.Width + {end} - {start} + 2 * foot, height)"); size.SetScalarParameter("height", height); size.SetScalarParameter("foot", Foot); Glass.Visual.StartAnimation("Size", size);
         }
 
         // Moves tiles and glass to where they rest; the wave rides on top.
@@ -460,8 +463,13 @@ namespace PillDock.Overlays
             if (S.Magnify && !double.IsNaN(cursor)) r = r.Grow((int)endRoom, (int)Math.Max(0, icon * Zoomed + (height - icon) / 2 - height), (int)endRoom, 0);
             r.Bottom = Display.Bounds.Bottom + 1; return r.Contains(p);
         }
-        // A dock that stays on screen floats over the windows below it; they keep their full size.
-        protected override void ConfigureHide() => Hide.Configure(S.DockAutoHide, S.RevealDelay, S.HideDelay);
+        // A dock that stays on screen keeps the windows above it, unless it is meant to float over them.
+        protected override void ConfigureHide()
+        {
+            KeepRoom(apps, S.DockRoom && !S.DockAutoHide, (int)Px(S.DockHeight) + (int)Px(Under) + (int)Px(Math.Max(4, Under)), S.DockBlend);
+            Hide.Configure(S.DockAutoHide, S.RevealDelay, S.HideDelay);
+        }
+        internal override IEnumerable<RECT> Covering() { var all = base.Covering(); return peek?.IsOpen == true ? all.Append(peek.Area.Grow((int)Px(40), 0, (int)Px(40), 0)) : all; }
         protected override void BeforeReveal() => apps.Refresh();
     }
 }

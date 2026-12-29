@@ -47,6 +47,8 @@ namespace PillDock
             }, IntPtr.Zero);
             return list;
         }
+        // Where the space Windows gives to windows begins or ends right now.
+        public int Free(bool top) { var i = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() }; var r = GetMonitorInfo(Handle, ref i) ? i.Work : Bounds; return top ? r.Top : r.Bottom; }
         public bool Same(Display o) => o != null && Handle == o.Handle && Scale == o.Scale && Bounds.Equals(o.Bounds);
     }
 

@@ -17,7 +17,7 @@ namespace PillDock
         [DllImport("user32.dll")] static extern int SetWindowRgn(IntPtr h, IntPtr rgn, bool redraw);
         [DllImport("gdi32.dll")] static extern IntPtr CreateRectRgn(int l, int t, int r, int b);
 
-        const uint ABM_GETSTATE = 4, ABM_SETSTATE = 10;
+        const uint ABM_NEW = 0, ABM_REMOVE = 1, ABM_SETPOS = 3, ABM_GETSTATE = 4, ABM_SETSTATE = 10;
         const int AUTOHIDE = 1;
         static readonly string Marker = Store.File("taskbar.state");
 
@@ -29,6 +29,19 @@ namespace PillDock
         static void Later(Action work) { lock (changing) queue = queue.ContinueWith(t => { try { work(); } catch (Exception ex) { Log.Error("taskbar", ex); } }, TaskScheduler.Default); }
 
         public static bool Settled => queue.IsCompleted;
+
+        // ---- space of our own: Windows keeps maximised and snapped windows out of it, as it does for its own taskbar
+
+        static readonly Dictionary<IntPtr, RECT> held = new Dictionary<IntPtr, RECT>();
+        public static void Reserve(IntPtr window, RECT area, bool top, uint message) => Later(() =>
+        {
+            var d = Data(); d.Window = window; d.Callback = message; SHAppBarMessage(ABM_NEW, ref d); // refused if it is known already, which is fine
+            d.Edge = top ? 1u : 3u; d.Rect = area; SHAppBarMessage(ABM_SETPOS, ref d); held[window] = area;
+        });
+        public static void Free(IntPtr window) => Later(() => Release(window));
+        static void Release(IntPtr window) { if (!held.Remove(window)) return; var d = Data(); d.Window = window; SHAppBarMessage(ABM_REMOVE, ref d); }
+        // Before the app ends in any way that isn't the usual one.
+        public static void FreeAll(bool wait) { Later(() => { foreach (var h in new List<IntPtr>(held.Keys)) Release(h); }); if (wait) queue.Wait(3000); }
 
         // Safe to call often; only the first call changes anything.
         public static void TakeOver()

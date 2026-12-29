@@ -27,7 +27,7 @@ namespace PillDock
                 var started = Stopwatch.StartNew(); int code = 0;
                 var app = OpenProcess(SYNCHRONIZE | QUERY_LIMITED, false, pid);
                 if (app != IntPtr.Zero) { Thrift.Sleep(); WaitForSingleObject(app, FOREVER); GetExitCodeProcess(app, out code); }
-                if (code == 0 && !NativeTaskbar.Changed) return; // clean exit
+                if (code != 0) Toasts.GiveBack(); if (code == 0 && !NativeTaskbar.Changed) return; // clean exit
                 NativeTaskbar.GiveBack(); NativeTaskbar.Restore(true); // glass on the taskbar goes by itself when we are gone
                 // Crashes end with an NTSTATUS error or a .NET exception code (0xC... or 0xE...); being ended on purpose gives 1 or -1.
                 // Never loop on a crash at startup.

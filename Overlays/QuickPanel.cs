@@ -9,7 +9,7 @@ namespace PillDock.Overlays
     sealed class QuickPanel : StackPanel // a stack may grow past the window, which is how the panel learns its new height
     {
         readonly StackPanel home = new StackPanel(); public PanelPage Page { get; private set; } public PanelTile Wifi => wifi; public Button Speakers { get; private set; } public Button News { get; private set; }
-        readonly SystemInfo info; readonly PanelTile wifi, bluetooth, airplane, saver, captions, access;
+        readonly SystemInfo info; readonly PanelTile wifi, bluetooth, airplane, saver, captions, access, quiet; public PanelTile Hush => quiet;
         readonly PanelSlider brightness = new PanelSlider("Brightness"), volume = new PanelSlider("Volume");
         readonly Button mute; readonly TextBlock battery; readonly Latest dim = new Latest(v => Brightness.Write(v));
         readonly System.Windows.Threading.DispatcherTimer settle = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
@@ -20,7 +20,7 @@ namespace PillDock.Overlays
 
         public void Go(string where)
         {
-            PanelPage next = where switch { "wifi" => new WifiPage(info, () => Go("home")), "bluetooth" => new BluetoothPage(info, () => Go("home")), "sound" => new SoundPage(info, () => Go("home")), _ => null };
+            PanelPage next = where switch { "wifi" => new WifiPage(info, () => Go("home")), "bluetooth" => new BluetoothPage(info, () => Go("home")), "sound" => new SoundPage(info, () => Go("home")), "quiet" => new QuietPage(info, () => Go("home")), _ => null };
             bool first = Children.Count == 0, back = next == null; Children.Clear(); Page = next; var e = (FrameworkElement)next ?? home; Children.Add(e); if (first) return;
             // Pages come in from the right, and leave the way they came.
             var slide = new System.Windows.Media.TranslateTransform(); e.RenderTransform = slide; var ease = new System.Windows.Media.Animation.CubicEase(); var time = TimeSpan.FromMilliseconds(220 / Glass.Motion.Speed);
@@ -38,9 +38,9 @@ namespace PillDock.Overlays
             captions = new PanelTile("\uE7F0", "Live captions", () => { LiveCaptions.Toggle(); checks = 12; settle.Start(); }); // it takes a few seconds to come and go
             access = new PanelTile("\uE776", "Accessibility", () => Parts.Open("ms-settings:easeofaccess"), null, false);
             var tiles = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
-            var night = new PanelTile("\uE708", "Night light", () => Parts.Open("ms-settings:nightlight"), null, false); night.Show(false, "Open settings"); // Windows 10 has no live captions
+            var night = new PanelTile("\uE706", "Night light", () => Parts.Open("ms-settings:nightlight"), null, false); night.Show(false, "Open settings"); // Windows 10 has no live captions
             foreach (var t in new[] { wifi, bluetooth, airplane, saver, Pc.Eleven ? captions : night, access }) tiles.Children.Add(t);
-            home.Children.Add(tiles);
+            home.Children.Add(tiles); quiet = new PanelTile("\uE708", "Do not disturb", () => _ = Quiet.On ? Quiet.Stop() : Quiet.Begin(null), () => Go("quiet")); home.Children.Add(quiet);
 
             var sliders = new Border { CornerRadius = new CornerRadius(22), Margin = new Thickness(4, 8, 4, 4), Padding = new Thickness(6) }.Colour(Border.BackgroundProperty, "Tile"); var rows = new StackPanel(); sliders.Child = rows;
             mute = Parts.Button("Round", "\uE767", "Mute", () => info.SetMuted(!info.Muted));
@@ -58,7 +58,7 @@ namespace PillDock.Overlays
                 News = Parts.Button(ready ? "Main" : "Text", ready ? "Update now" : "What's new", ready ? "Update now" : "What's new", () => { if (ready) app.UpdateNow(); else app.ShowSettings(SettingsWindow.UpdatesPage); }); News.VerticalAlignment = VerticalAlignment.Center; var line = new DockPanel { Margin = new Thickness(6, 8, 10, 8) }; DockPanel.SetDock(News, Dock.Right); line.Children.Add(News); line.Children.Add(words); home.Children.Insert(0, new Border { CornerRadius = new CornerRadius(22), Margin = new Thickness(4, 2, 4, 6), Child = line }.Colour(Border.BackgroundProperty, "Tile"));
             }
             settle.Tick += (s, e) => { if (--checks <= 0) settle.Stop(); Update(); };
-            info.Changed += Update; Unloaded += (s, e) => { info.Changed -= Update; settle.Stop(); };
+            info.Changed += Update; Quiet.Changed += Update; Unloaded += (s, e) => { info.Changed -= Update; Quiet.Changed -= Update; settle.Stop(); }; Quiet.Look();
             Update(); Go(start);
         }
 
@@ -86,7 +86,7 @@ namespace PillDock.Overlays
         {
             if (wifi.IsEnabled) wifi.Show(info.WifiOn, !info.HasWifi ? "Not available" : !info.WifiOn ? "Off" : info.Network == Link.Wireless ? info.NetworkName : "Not connected");
             if (bluetooth.IsEnabled) bluetooth.Show(info.BluetoothOn, !info.HasBluetooth ? "Not available" : info.BluetoothOn ? "On" : "Off");
-            bool flying = Airplane.On; airplane.Show(flying, flying ? "On" : "Off"); saver.Show(info.EnergySaver, info.EnergySaver ? "On" : "Off");
+            quiet.Show(Quiet.On, Quiet.Words); bool flying = Airplane.On; airplane.Show(flying, flying ? "On" : "Off"); saver.Show(info.EnergySaver, info.EnergySaver ? "On" : "Off");
             bool cc = LiveCaptions.Running; captions.Show(cc, cc ? "On" : "Off"); access.Show(false, "Open settings");
             volume.IsEnabled = mute.IsEnabled = info.Volume != null; volume.Report(info.Volume ?? 0);
             mute.Content = Parts.Speaker(info); System.Windows.Automation.AutomationProperties.SetName(mute, info.Muted ? "Unmute" : "Mute");

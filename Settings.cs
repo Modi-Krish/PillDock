@@ -18,6 +18,11 @@ namespace PillDock
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public enum PlayerWait { Never, TwoMinutes, FiveMinutes }
 
+    public enum DockShape { Pill, Soft, Medium, Steep }
+
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public enum NoticeSound { Off, Chime, Glass, Drop }
+
     public enum TaskbarKind { Dock, Glass, Windows }
 
     public class Pin { public string Name { get; set; } public string Path { get; set; } public string Aumid { get; set; } }
@@ -35,6 +40,13 @@ namespace PillDock
         public double DockWidth { get => Get(0.0); set => Set(Math.Clamp(value, 0, 1800)); } // 0 fits the icons
         public double IconSize { get => Get(36.0); set => Set(Math.Clamp(value, 20, 72)); }
         public double DockMargin { get => Get(10.0); set => Set(Math.Clamp(value, 0, 60)); }
+        public bool DockHill { get => Get(false); set { Set(value); Tell(nameof(Shape)); } }                              // a hill that rises from the bottom edge instead of a pill
+        public double DockSlope { get => Get(145.0); set { Set(Math.Clamp(value, 40, 320)); Tell(nameof(Shape)); } }      // how wide its sides are, in percent of its height
+        [JsonIgnore] public DockShape Shape { get => Named(DockHill, DockSlope); set { if (value == Shape) return; if (value != DockShape.Pill) DockSlope = Wide(value); DockHill = value != DockShape.Pill; } }
+        static DockShape Named(bool hill, double slope) => !hill ? DockShape.Pill : slope < 105 ? DockShape.Steep : slope < 190 ? DockShape.Medium : DockShape.Soft;
+        static double Wide(DockShape s) => s == DockShape.Soft ? 240 : s == DockShape.Medium ? 145 : 73;
+        public bool DockRoom { get => Get(true); set => Set(value); }   // a dock that stays keeps the windows above it
+        public bool DockBlend { get => Get(true); set => Set(value); }  // and the strip beside it carries on their colour
         public bool Magnify { get => Get(false); set => Set(value); }
         public bool Previews { get => Get(true); set => Set(value); }
         public bool WindowsKey { get => Get(true); set => Set(value); }
@@ -52,8 +64,15 @@ namespace PillDock
         // Status pill
         public bool StatusEnabled { get => Get(true); set => Set(value); }
         public bool StatusAutoHide { get => Get(true); set => Set(value); }
+        public bool StatusHill { get => Get(false); set { Set(value); Tell(nameof(StatusShape)); } }                      // hangs from the top edge like a hill upside down
+        public double StatusSlope { get => Get(145.0); set { Set(Math.Clamp(value, 40, 320)); Tell(nameof(StatusShape)); } }
+        [JsonIgnore] public DockShape StatusShape { get => Named(StatusHill, StatusSlope); set { if (value == StatusShape) return; if (value != DockShape.Pill) StatusSlope = Wide(value); StatusHill = value != DockShape.Pill; } }
+        public bool StatusRoom { get => Get(true); set => Set(value); }   // the same two as for the dock
+        public bool StatusBlend { get => Get(true); set => Set(value); }
         public PillPlace StatusPlace { get => Get(PillPlace.Centre); set => Set(value); }
         public bool ShowMedia { get => Get(true); set => Set(value); }
+        public NoticeSound NoticeSound { get => Get(NoticeSound.Chime); set => Set(value); }  // for those that Windows shows without a sound
+        public bool NoticePopups { get => Get(true); set => Set(value); }  // new notifications in our glass instead of Windows' own popups
         public PlayerWait PlayerAfter { get => Get(PlayerWait.Never); set => Set(value); }
         public double StatusHeight { get => Get(38.0); set => Set(Math.Clamp(value, 28, 60)); }
         public double StatusTop { get => Get(10.0); set => Set(Math.Clamp(value, 0, 80)); }
@@ -83,6 +102,7 @@ namespace PillDock
         public bool AutoUpdate { get => Get(true); set => Set(value); }
         public bool FilesSeen { get => Get(false); set => Set(value); } // its icon has been put into the dock once
         public int TermsAccepted { get => Get(0); set => Set(value); }
+        public DateTime? QuietUntil { get => Get<DateTime?>(null); set => Set(value); } // when do not disturb ends by itself
 
         public List<Pin> Pins { get => Get<List<Pin>>(null); set => Set(value); }
         public List<string> StartPins { get => Get<List<string>>(null); set => Set(value); } // app ids; null until brought over from Windows
@@ -95,13 +115,14 @@ namespace PillDock
             if (values.TryGetValue(name, out var old) && Equals(old, value)) return;
             values[name] = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
         }
+        void Tell(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
         public void PinsEdited() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Pins)));
         public void StartPinsEdited() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(StartPins)));
 
         // Back to factory look and behaviour; pinned apps stay.
         public void Reset()
         {
-            foreach (var name in values.Keys.Where(k => k != nameof(Pins) && k != nameof(StartPins) && k != nameof(AutoUpdate) && k != nameof(FilesSeen) && k != nameof(TermsAccepted)).ToList())
+            foreach (var name in values.Keys.Where(k => k != nameof(Pins) && k != nameof(StartPins) && k != nameof(AutoUpdate) && k != nameof(FilesSeen) && k != nameof(TermsAccepted) && k != nameof(QuietUntil)).ToList())
             {
                 values.Remove(name); PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
             }

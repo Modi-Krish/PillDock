@@ -32,7 +32,7 @@ One file. Nothing else to install. For laptops with an ARM processor (Snapdragon
 It takes the place of the Windows taskbar and gives it back when you exit. If you would rather keep the Windows taskbar, PillDock can give that one the same glass: see [below](#the-windows-taskbar-in-glass).
 
 - **Out of the way until you need it.** Rest the pointer on the bottom edge and the dock slides up. Brushing past the edge doesn't trigger it, and it stays hidden in full-screen apps.
-- **Or always there.** Turn off auto-hide and it floats over your windows, which keep their full size.
+- **Or always there.** Turn off auto-hide and it keeps your windows above it, so it never covers their buttons. The strip beside it takes the colour of the app above. If you prefer, it floats over your windows instead.
 - **Magnification** that follows the pointer exactly, if you like that. It's off by default.
 - **Live pictures of open windows.** Rest on an app to see each of its windows. Click one to go there, or close it right from the picture. Marks under the icon show how many are open.
 - **Pinned and running apps** with indicators. Click to open, switch or minimise; right-click to pin, move or close.
@@ -43,6 +43,18 @@ It takes the place of the Windows taskbar and gives it back when you exit. If yo
   <img src="docs/images/windows-light.png" width="680" alt="Three small window pictures above the browser icon in the dock">
 </picture>
 </p>
+
+## A pill, or a hill
+
+<p align="center">
+  <img src="docs/images/slopes.png" width="820" alt="A made-up music player between two sloped glass bars. Its dark colours carry on behind both of them">
+</p>
+
+Both bars can grow out of the edge of the screen instead of floating in front of it. Under **Settings › Dock › Shape** and **Settings › Status pill › Shape**, choose a pill or a soft, medium or steep slope; a slider sets everything between.
+
+- **Nothing gets covered.** Bars that stay on screen keep maximised and snapped windows between them.
+- **One piece with your app.** The strips beside the bars carry on the colour at the edge of the app, and follow when you change apps or pages. A side bar keeps its own colour.
+- **Your choice.** The space, the colour and the shape can each be switched off, for each bar on its own.
 
 ## The Windows taskbar, in glass
 
@@ -136,6 +148,21 @@ Wi-Fi and Bluetooth open right in the panel: see what is nearby, type a password
 </tr>
 </table>
 
+<table>
+<tr>
+<td width="50%" align="center"><img src="docs/images/popup.png" alt="Two new notifications in glass, one of them with the buttons Answer and Decline"></td>
+<td width="50%" align="center"><img src="docs/images/quiet.png" alt="Do not disturb with a choice of 30 minutes, 1 hour, 2 hours, until 8 in the morning, or no end"></td>
+</tr>
+<tr>
+<td align="center"><b>New notifications</b><br>They drop down from the top</td>
+<td align="center"><b>Do not disturb</b><br>Click the moon beside your notifications</td>
+</tr>
+</table>
+
+- **New notifications in glass,** with the same buttons Windows gives them. A click opens the exact message. One you can type into stays with Windows, so nothing is lost.
+- **Do not disturb with an end.** It is the switch of Windows itself, so calls and alarms you allow still come through. PillDock adds the timer.
+- **Always a sound.** Some apps send notifications silently; a soft chime fills in for those. Three sounds to choose from, or none.
+
 Pick a day in the calendar to write notes for it. Days with notes have a dot, and today's notes are open when you look.
 
 ## Now playing
@@ -225,6 +252,8 @@ If you take the first file on an ARM laptop, it still works, and PillDock change
 | Open or close Start | The Windows key |
 | Write a note for a day | Click the date in the pill, then the day |
 | Show the status pill | Rest the pointer on the very top edge, in the middle |
+| Change the shape of a bar | **Settings › Dock** or **Status pill**, under Shape |
+| An hour without interruptions | Click the bell in the pill, then the moon |
 | Pin, unpin, move or close an app | Right-click its icon in the dock |
 | Pin an app to Start or the dock | Right-click it in Start or Search |
 | Play or pause in the full-screen player | Space; Esc closes it |
@@ -244,7 +273,7 @@ If you take the first file on an ARM laptop, it still works, and PillDock change
 Changes show live while you make them.
 
 - **Glass:** light, dark or adaptive, with transparency, blur, shadow and border
-- **Dock and pill:** height, icon size, width and distance from the edge; the pill can also sit in the top-right corner
+- **Dock and pill:** shape, height, icon size, width and distance from the edge; the pill can also sit in the top-right corner
 - **Behaviour:** auto-hide for each pill, delays and animation speed
 - **Displays:** the main display or all of them
 
@@ -274,7 +303,7 @@ Microsoft offers no official way to do this, so PillDock loads a small library i
 <summary><b>Does it send anything about me anywhere?</b></summary>
 <br>
 
-No. PillDock has no accounts and no tracking. It asks GitHub whether there is a new version, and nothing else; you can switch that off. Your apps, files, notifications, music, calendar notes and phone details are read on your PC and stay there. To answer the Windows key, Alt+Tab, Win+. and Win+V, PillDock has to notice which keys are pressed together; it never records what you type, and you can switch each of them off under **Keys**. What you copy is only remembered if you switch that on, and only in memory. Wi-Fi passwords go straight to Windows and are never kept by PillDock. A web search opens in your browser, and only when you choose it.
+No. PillDock has no accounts and no tracking. It asks GitHub whether there is a new version, and nothing else; you can switch that off. Your apps, files, notifications, music, calendar notes and phone details are read on your PC and stay there. So does the colour at the edge of a window, which is all PillDock looks at for the strips beside its bars. To answer the Windows key, Alt+Tab, Win+. and Win+V, PillDock has to notice which keys are pressed together; it never records what you type, and you can switch each of them off under **Keys**. What you copy is only remembered if you switch that on, and only in memory. Wi-Fi passwords go straight to Windows and are never kept by PillDock. A web search opens in your browser, and only when you choose it.
 
 </details>
 
@@ -302,7 +331,7 @@ In `%LOCALAPPDATA%\PillDock`. To remove PillDock completely, turn off **Start wi
 - PillDock Files can't open archives that are locked with a password yet, and it doesn't replace the Open and Save windows of other programs.
 - While a program with administrator rights is in front, Windows answers the Windows key and Alt+Tab itself.
 - Tray icons of background apps are out of sight while the dock replaces the taskbar.
-- Clicking a notification opens the app, not the exact message.
+- Clicking a notification in the list opens the app, not the exact message. While it is still on screen as a popup, it opens the message.
 - Several displays are supported, but this hasn't been tested on real hardware yet.
 
 </details>

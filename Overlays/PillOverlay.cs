@@ -81,6 +81,14 @@ namespace PillDock.Overlays
             if (!Hide.Shown) Stage.Offset = Away;
         }
 
+        // ---- space of its own, for a pill that is always there
+
+        EdgeStrip strip; internal EdgeStrip Strip => strip;
+        protected void KeepRoom(AppTracker apps, bool room, int high, bool carryOn) { if (!room) { strip?.Dispose(); strip = null; } else { strip ??= new EdgeStrip(this, apps, Edge < 0); strip.Place(Display, high, carryOn); } }
+        internal void Recolour() { Adapt(); Glass.Refresh(); } // its bent edge would go on showing the colours before
+        // What of ours may lie over the windows next to the strip, so that it isn't taken for their colour.
+        internal virtual System.Collections.Generic.IEnumerable<RECT> Covering() { yield return PillOnScreen.Grow((int)Px(90), 0, (int)Px(90), 0); if (PanelOpen) yield return Panel.Area.Grow((int)Px(40), 0, (int)Px(40), 0); }
+
         // ---- showing and hiding
 
         Vector3 Away => new Vector3(0, Edge > 0 ? Window.Height - Pill.Top + Px(6) : -(Pill.Bottom + Px(6)), 0);
@@ -117,10 +125,12 @@ namespace PillDock.Overlays
 
         // ---- light or dark glass
 
+        double? Ground => strip?.Bright(PillOnScreen); // how bright it is behind the pill, if that is known without looking
+
         bool WantDark()
         {
             if (S.Theme != GlassTheme.Adaptive) return S.Theme == GlassTheme.Dark;
-            if (shade < 0) shade = Brightness(PillOnScreen);
+            if (shade < 0) shade = Ground ?? Brightness(PillOnScreen);
             // A little stickiness, so mid-tones don't flip back and forth.
             return Look.Dark ? shade < .56 : shade < .48;
         }
@@ -129,7 +139,7 @@ namespace PillDock.Overlays
         public void Adapt()
         {
             if (S.Theme != GlassTheme.Adaptive || Display == null || PanelOpen) return; // next to an open panel it would only see the panel
-            shade = Brightness(Window.Visible ? Next(PillOnScreen) : PillOnScreen);
+            shade = Ground ?? Brightness(Window.Visible ? Next(PillOnScreen) : PillOnScreen);
             if (WantDark() == Look.Dark) return;
             Look.Dark = !Look.Dark; Repaint();
         }
@@ -175,7 +185,7 @@ namespace PillDock.Overlays
         }
         void Aim(IntPtr l) => Hover(new POINT { X = (short)((long)l & 0xFFFF), Y = (short)((long)l >> 16 & 0xFFFF) });
 
-        void OpenMenu()
+        internal void OpenMenu()
         {
             var menu = Menu(); if (menu == null) return;
             var spot = MenuSpot(); Hide.Hold(true); menus.Open(menu, Dark, new System.Windows.Point(spot.X / Scale, spot.Y / Scale), Edge > 0, () => { if (!disposed) { Hide.Hold(HeldBySettings); Hide.Reconsider(); } });
@@ -194,9 +204,9 @@ namespace PillDock.Overlays
             // More body than the pill, so small text stays easy to read whatever is behind it.
             var look = new GlassLook { Transparency = S.Transparency * .72, Blur = Math.Max(S.Blur, 40), Shadow = S.Shadow, Border = S.Border };
             look.Dark = PanelOpen ? Panel.Dark : S.Theme == GlassTheme.Adaptive ? Brightness(behind) < .5 : S.Theme == GlassTheme.Dark;
-            Panel.Dark = look.Dark; Hide.Hold(true); Panel.Show(name, content(), look, Display, x, y, up, middle, width); PanelChanged();
+            Panel.Dark = look.Dark; Hide.Hold(true); Panel.Show(name, content(), look, Display, x, y, up, middle, width); PanelChanged(); PanelOpened?.Invoke();
         }
-        public event Action PanelClosed;
+        public event Action PanelClosed, PanelOpened;
         // A panel that hasn't been needed for a while is let go; making a new one takes a few hundredths of a second.
         public virtual void Tidy() { if (Panel != null && !Panel.IsOpen) { Panel.Dispose(); Panel = null; } }
         protected virtual void PanelChanged() { }
@@ -207,7 +217,7 @@ namespace PillDock.Overlays
 
         protected bool Gone => disposed; // late callbacks must not touch a removed pill
         bool disposed;
-        public virtual void Dispose() { disposed = true; Hide.Stop(); Panel?.Dispose(); Window.Dispose(); }
+        public virtual void Dispose() { disposed = true; strip?.Dispose(); Hide.Stop(); Panel?.Dispose(); Window.Dispose(); }
 
         protected static SolidColorBrush Ink(bool dark, double opacity = 1)
         {

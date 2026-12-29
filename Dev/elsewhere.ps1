@@ -20,6 +20,8 @@ public static class Screen9 {
  static bool Open(string n) { var h = FindWindow("Windows.UI.Core.CoreWindow", n); int v = 1; if (h != IntPtr.Zero) DwmGetWindowAttribute(h, 14, out v, 4); return h != IntPtr.Zero && v == 0; }
  public static string Quiet() { string was = ""; for (int i = 0; i < 6 && (Open("Start") || Open("Search")); i++) { was += Open("Start") ? "Start " : "Search "; keybd_event(0x1B, 0, 0, UIntPtr.Zero); keybd_event(0x1B, 0, 2, UIntPtr.Zero); System.Threading.Thread.Sleep(900); } return was; }
  public static void Point(int x, int y) { SetCursorPos(x, y); }
+ [StructLayout(LayoutKind.Sequential)] struct R { public int l, t, r, b; } [DllImport("user32.dll")] static extern bool SystemParametersInfo(int a, int b, out R r, int f);
+ public static int Free() { R r; SystemParametersInfo(0x30, 0, out r, 0); return r.b; } // where the space for windows ends
  public static void Shot(string file) { using (var b = new System.Drawing.Bitmap(GetSystemMetrics(0), GetSystemMetrics(1))) { using (var g = System.Drawing.Graphics.FromImage(b)) g.CopyFromScreen(0, 0, 0, 0, b.Size); b.Save(file); } }
 }
 '@
@@ -73,6 +75,15 @@ function Changeover {
   Say ("   after {0:0} s: {1}, running {2}, settings kept {3}, left over: {4}" -f $came, (Kind $e), @(Get-Process PillDock -ErrorAction SilentlyContinue).Count, ((Get-Content "$d\settings.json" -Raw) -match '66'), ((Get-ChildItem $d -Filter 'PillDock.*' | ForEach-Object Name) -join ', ')); Say "   $(Get-Content "$d\update.json" -Raw)"; if (Test-Path "$d\error.log") { Get-Content "$d\error.log" | Select-Object -First 12 | ForEach-Object { Say "   log: $_" } }
   Get-Process PillDock -ErrorAction SilentlyContinue | Stop-Process -Force; Stop-Job $job; Receive-Job $job | ForEach-Object { Say "   asked for $_" }
 }
+# A dock that keeps its strip free, over a real program, and what is left of that when PillDock ends, one way or the other.
+function Strip {
+  $before = [Screen9]::Free(); foreach ($end in 'asked', 'killed') {
+    $d = Fresh "strip-$end" "{$stay,`"DockHill`":true,`"DockHeight`":44,`"IconSize`":20}"; $n = Start-Process notepad -WindowStyle Maximized -PassThru; $p = Start-Process "$d\PillDock.exe" -ArgumentList '--quiet' -PassThru; Start-Sleep 9; $kept = [Screen9]::Free(); [Screen9]::Shot("$Out\strip-$end.png")
+    if ($end -eq 'asked') { $e = [Threading.EventWaitHandle]::new($false, 'ManualReset', 'PillDock.Exit'); $e.Set() | Out-Null; [void]$p.WaitForExit(15000); $e.Dispose() } else { Stop-Process -Id $p.Id -Force }
+    $t = Get-Date; while ([Screen9]::Free() -lt $before -and ((Get-Date) - $t).TotalSeconds -lt 12) { Start-Sleep -Milliseconds 200 }; Say ("== strip, {0}: {1} free before, {2} with the dock, {3} afterwards ({4:0.0} s)" -f $end, $before, $kept, [Screen9]::Free(), ((Get-Date) - $t).TotalSeconds); Start-Sleep 1; [Screen9]::Shot("$Out\strip-$end-after.png")
+    if (Test-Path "$d\error.log") { Get-Content "$d\error.log" | Select-Object -First 12 | ForEach-Object { Say "   log: $_" } }; Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
+  }
+}
 $stay = '"AutoUpdate":false,"FilesSeen":true,"TermsAccepted":3,"DockAutoHide":false,"StatusAutoHide":false'
 if ($oobe) { Start-Sleep 20 }; Get-Process wsl, SystemPropertiesAdvanced, SystemPropertiesPerformance -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue # what this machine starts with Explorer
 # The ARM machine keeps asking to install WSL, in front of everything.
@@ -81,6 +92,10 @@ Say "open by itself: $([Screen9]::Quiet())"; (New-Object -ComObject Shell.Applic
 if ($Part -eq 'a') {
   Look 'dock' "{$stay}" 12; [Screen9]::Shot("$Out\after-dock.png"); Look 'glass' "{$stay,`"DockEnabled`":false,`"TrimTaskbar`":true}" 14; [Screen9]::Shot("$Out\after-glass.png"); Look 'light' "{$stay,`"Theme`":`"Light`"}" 10; Files
   if ($Exe -notlike '*arm64*' -and (Get-CimInstance Win32_OperatingSystem).OSArchitecture -like '*ARM*') { try { Changeover } catch { Say "changeover: $_" } }
+}
+elseif ($Part -eq 'd') {
+  foreach ($k in '', '\NonPackaged') { $r = "HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userNotificationListener$k"; New-Item -Force $r | Out-Null; Set-ItemProperty $r Value Allow } # lets PillDock read this machine's notifications
+  foreach ($s in 'slope', 'ceiling', 'popup') { Suite $s 200 }; Say "free after the tests: $([Screen9]::Free())"; Strip
 }
 elseif ($Part -eq 'b') { foreach ($s in 'looks', 'clicks', 'stress', 'extras', 'panels', 'launcher', 'real') { Suite $s 150 } }
 else { foreach ($s in 'taskbar', 'taskbar', 'taskbar', 'place', 'media', 'connect', 'keys', 'notes', 'peek', 'pages', 'news', 'typing') { Suite $s 150 } }

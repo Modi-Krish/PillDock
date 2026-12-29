@@ -159,11 +159,18 @@ namespace PillDock
             Open<IAudioSessionManager2>(output).GetSessionEnumerator(out var e); e.GetCount(out int n);
             for (int i = 0; i < n; i++) { e.GetSession(i, out var o); var s = (IAudioSessionControl2)o; s.GetState(out int state); if (state == 1 && s.IsSystemSoundsSession() != 0 && s.GetProcessId(out uint pid) == 0 && pid != 0) yield return (s, pid); }
         }
+        // Whether Windows itself is making a sound at this moment, such as the one for a notification.
+        public Task<bool> WindowsHeard() => Ask(() =>
+        {
+            if (output == null) return false; Open<IAudioSessionManager2>(output).GetSessionEnumerator(out var e); e.GetCount(out int n);
+            for (int i = 0; i < n; i++) { e.GetSession(i, out var o); if (((IAudioSessionControl2)o).IsSystemSoundsSession() == 0 && ((IAudioMeterInformation)o).GetPeakValue(out float p) == 0 && p > .0005) return true; } return false;
+        }, false);
         public Task<List<SoundApp>> Sounding() => Ask(() =>
         {
             var list = new List<SoundApp>();
             foreach (var (s, pid) in Sessions())
             {
+                if (pid == Environment.ProcessId) continue; // our own chime
                 ((IAudioMeterInformation)s).GetPeakValue(out float level); ((ISimpleAudioVolume)s).GetMute(out bool muted); if (level < .0005 && !muted) continue;
                 try
                 {

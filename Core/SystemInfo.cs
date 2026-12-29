@@ -143,6 +143,22 @@ namespace PillDock
             Post(() => Notifications = n);
         }
 
+        public void CountNotices() => Start("notifications", ReadNotifications);
+
+        // The notification behind a popup, for its picture and the program it came from. The newest few are enough to look at.
+        public async Task<Notice> FindNotice(string title, string body)
+        {
+            if (Samples != null) return Samples.FirstOrDefault(n => n.Title == title); if (notifications == null) return null;
+            foreach (var n in (await notifications.GetNotificationsAsync(NotificationKinds.Toast)).OrderByDescending(n => n.CreationTime).Take(4))
+                try
+                {
+                    var text = n.Notification.Visual.GetBinding(KnownNotificationBindings.ToastGeneric)?.GetTextElements().Select(t => t.Text?.Trim()).Where(t => !string.IsNullOrEmpty(t)).ToList(); if (text == null || text.Count == 0 || text[0] != title) continue;
+                    var found = new Notice { Id = n.Id, Time = n.CreationTime, Title = title, Body = body }; try { found.App = n.AppInfo.DisplayInfo.DisplayName; found.AppId = n.AppInfo.AppUserModelId; found.Logo = await Logo(n.AppInfo); } catch (Exception ex) when (ex is COMException || ex is NullReferenceException || ex is IOException || ex is NotSupportedException) { } return found;
+                }
+                catch (COMException) { } // dismissed while being read
+            return null;
+        }
+
         public static List<Notice> Samples; // the self-test shows these instead of the user's own notifications
         public bool CanReadNotices => notifications != null || Samples != null;
 

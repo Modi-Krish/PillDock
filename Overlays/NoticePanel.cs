@@ -23,6 +23,8 @@ namespace PillDock.Overlays
             if (expand != null) { Media = new MediaStack(info, expand, false) { Margin = new Thickness(0, 0, 0, 10) }; Children.Add(new Border { Child = Media }); }
             var head = new DockPanel { Margin = new Thickness(10, 2, 4, 8), Height = 32 }; clear = Parts.Button("Text", "Clear all", "Clear all notifications", async () => { try { await info.DismissAll(); } catch (Exception ex) { Log.Error("notifications", ex); } Read(); }); clear.VerticalAlignment = VerticalAlignment.Center;
             DockPanel.SetDock(clear, Dock.Right); head.Children.Add(clear); head.Children.Add(Parts.Text("Notifications", 15, true)); Children.Add(head);
+            // A moon beside them: do not disturb, and for how long.
+            Moon = Parts.Button("Round", "\uE708", "Do not disturb", () => { if (Quiet.On) { asking = false; _ = Quiet.Stop(); } else asking = !asking; Hush(); }); Moon.VerticalAlignment = VerticalAlignment.Center; Moon.Margin = new Thickness(0, 0, 4, 0); DockPanel.SetDock(Moon, Dock.Right); head.Children.Insert(1, Moon); Children.Add(hush); Hush(); Quiet.Look(); Quiet.Changed += Hush; Unloaded += (s, e) => Quiet.Changed -= Hush;
             var scroll = new ScrollViewer { Content = list, MaxHeight = 300, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false }; Children.Add(scroll);
             Children.Add(calendar.Colour(Border.BackgroundProperty, "Tile")); if (Notes.On(DateTime.Today).Count > 0) picked = DateTime.Today; DrawMonth(); ShowDay(false); Fill(new List<Notice>());
             // On a small screen the list gives way first. After that it depends on what the panel was opened for: the calendar goes, or the music card.
@@ -38,6 +40,14 @@ namespace PillDock.Overlays
             // The count changes whenever Windows adds or removes one, on builds that report it; opening always reads afresh.
             var look = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) }; look.Tick += (s, e) => Read(); look.Start(); // only while this panel is open
             info.Changed += CountChanged; Unloaded += (s, e) => { info.Changed -= CountChanged; look.Stop(); }; Read();
+        }
+
+        bool asking; readonly StackPanel hush = new StackPanel { Margin = new Thickness(10, 0, 4, 8) }; public Button Moon { get; } public List<Button> Lengths { get; } = new List<Button>(); public string Hushed => (hush.Children.Count > 0 ? hush.Children[0] as TextBlock : null)?.Text;
+        void Hush()
+        {
+            hush.Children.Clear(); Lengths.Clear(); if (Moon == null) return; Moon.SetResourceReference(Control.BackgroundProperty, Quiet.On ? "Accent" : "Tile"); Moon.SetResourceReference(Control.ForegroundProperty, Quiet.On ? "OnAccent" : "Ink"); Moon.ToolTip = Quiet.On ? "Turn off do not disturb" : "Do not disturb"; hush.Visibility = Quiet.On || asking ? Visibility.Visible : Visibility.Collapsed;
+            if (Quiet.On) { asking = false; hush.Children.Add(Parts.Text("Do not disturb is on" + (Quiet.Until == null ? "" : ", " + char.ToLower(Quiet.Words[0]) + Quiet.Words.Substring(1)), 12.5, false, "Quiet")); return; }
+            if (!asking) return; var row = new WrapPanel(); foreach (var (name, brief, end) in Quiet.Choices) { var b = Parts.Button("Text", brief, "Do not disturb: " + name, () => _ = Quiet.Begin(end())); b.Padding = new Thickness(11, 5, 11, 6); b.Margin = new Thickness(0, 0, 5, 4); Lengths.Add(b); row.Children.Add(b); } hush.Children.Add(row);
         }
 
         void CountChanged() { if (SystemInfo.Samples == null && info.Notifications != Count) Read(); }
@@ -69,7 +79,7 @@ namespace PillDock.Overlays
             logo.VerticalAlignment = VerticalAlignment.Top; logo.Margin = new Thickness(0, 2, 0, 0);
             var row = new DockPanel(); DockPanel.SetDock(logo, Dock.Left); row.Children.Add(logo); row.Children.Add(text);
             // Windows lets only the app itself open the exact item, so this opens the app.
-            var open = Parts.Button("Row", row, $"{n.App}: {n.Title}", () => { if (n.AppId != null) Parts.Open(@"shell:AppsFolder\" + n.AppId); }); open.Padding = new Thickness(12, 10, 12, 11); open.SetResourceReference(Control.BackgroundProperty, "Tile");
+            var open = Parts.Button("Row", row, $"{n.App}: {n.Title}", () => Parts.OpenSender(n.AppId)); open.Padding = new Thickness(12, 10, 12, 11); open.SetResourceReference(Control.BackgroundProperty, "Tile");
             var x = Parts.Button("Round", "\uE711", "Dismiss", () => { info.Dismiss(n.Id); Read(); }); x.Width = x.Height = 24; x.FontSize = 10; x.HorizontalAlignment = HorizontalAlignment.Right; x.VerticalAlignment = VerticalAlignment.Top; x.Margin = new Thickness(0, 6, 7, 0); FirstDismiss ??= x;
             var card = new Grid { Margin = new Thickness(4, 0, 4, 6) }; card.Children.Add(open); card.Children.Add(x); return card;
         }

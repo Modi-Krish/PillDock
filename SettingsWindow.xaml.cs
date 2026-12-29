@@ -41,19 +41,32 @@ namespace PillDock
                 case 0:
                     // Our dock and the Windows taskbar in our glass follow the same settings; what only one of them can do is only shown there.
                     bool ours = settings.Taskbar == TaskbarKind.Dock; Card("Taskbar"); Kind(); if (settings.Taskbar == TaskbarKind.Windows) { Note(Pc.GlassTaskbar ? "Choose PillDock or Windows in glass to change how it looks." : "Choose PillDock to change how it looks."); break; }
-                    Card(ours ? "Dock" : "Behaviour"); Toggle("Hide automatically", ours ? "Slides away until you rest the pointer on the bottom edge. Off keeps it there, floating over your windows." : "Slides away until you rest the pointer on the bottom edge. This is the setting of Windows itself, and it goes back to what it was when the glass goes.", nameof(Settings.DockAutoHide));
+                    if (ours) { Card("Shape"); Shapes(false); When(nameof(Settings.DockHill), true, () => Slide("Slope", nameof(Settings.DockSlope), 40, 320, "{0:0}%", "Low is steep, high is long and soft.")); }
+                    Card(ours ? "Dock" : "Behaviour"); Toggle("Hide automatically", ours ? "Slides away until you rest the pointer on the bottom edge. Off keeps it there all the time." : "Slides away until you rest the pointer on the bottom edge. This is the setting of Windows itself, and it goes back to what it was when the glass goes.", nameof(Settings.DockAutoHide));
+                    if (ours) When(nameof(Settings.DockAutoHide), false, () =>
+                    {
+                        Toggle("Keep windows above the dock", "Maximised windows end above it, so it never covers their buttons. Off lets it float over them.", nameof(Settings.DockRoom));
+                        When(nameof(Settings.DockRoom), true, () => Toggle("Carry on the app's colour", "The strip beside the dock takes the colour at the bottom of the window above it. Off shows your wallpaper there.", nameof(Settings.DockBlend)));
+                    });
                     Card("Size and position"); Slide("Height", nameof(Settings.DockHeight), 44, 104, "{0:0} px"); Slide("Icon size", nameof(Settings.IconSize), 20, 72, "{0:0} px");
-                    Slide("Minimum width", nameof(Settings.DockWidth), 0, 1800, "{0:0} px", "At 0 it fits its icons."); Slide("Space below", nameof(Settings.DockMargin), 0, 60, "{0:0} px");
+                    Slide("Minimum width", nameof(Settings.DockWidth), 0, 1800, "{0:0} px", "At 0 it fits its icons."); if (ours) When(nameof(Settings.DockHill), false, Below); else Below(); void Below() => Slide("Space below", nameof(Settings.DockMargin), 0, 60, "{0:0} px");
                     Card("Icons"); Toggle("Magnify on hover", "Icons swell under the pointer, like the Mac dock.", nameof(Settings.Magnify)); if (ours) { Toggle("Show open windows", "Rest on an app to see a small live picture of each window it has open.", nameof(Settings.Previews)); Toggle("Search button", null, nameof(Settings.ShowSearch)); }
                     Card("Start"); Toggle("Show the linked phone", "Your phone's battery, shortcuts and latest items beside Start, from Phone Link.", nameof(Settings.ShowPhone));
                     if (ours) Note("Right-click an icon in the dock to pin, unpin or move it."); break;
                 case 1:
+                    Card("Shape"); Shapes(true); When(nameof(Settings.StatusHill), true, () => Slide("Slope", nameof(Settings.StatusSlope), 40, 320, "{0:0}%", "Low is steep, high is long and soft."));
                     Card("Status pill"); Toggle("Show the status pill", "Notifications, Bluetooth, Wi-Fi, volume, battery, date and time.", nameof(Settings.StatusEnabled));
-                    Toggle("Hide automatically", "Slides away until you rest the pointer on the top edge where it sits.", nameof(Settings.StatusAutoHide));
+                    Toggle("Hide automatically", "Slides away until you rest the pointer on the top edge where it sits. Off keeps it there all the time.", nameof(Settings.StatusAutoHide));
+                    When(nameof(Settings.StatusAutoHide), false, () =>
+                    {
+                        Toggle("Keep windows below it", "Maximised windows begin below it, so it never covers their tabs and buttons. Off lets it float over them.", nameof(Settings.StatusRoom));
+                        When(nameof(Settings.StatusRoom), true, () => Toggle("Carry on the app's colour", "The strip beside it takes the colour at the top of the window below. Off shows your wallpaper there.", nameof(Settings.StatusBlend)));
+                    });
                     Toggle("Show what just changed", "The volume, the charger, a USB drive or a finished download, for a moment.", nameof(Settings.ShowMoments));
                     Toggle("Show what is playing", "The song in the pill, and its card above your notifications.", nameof(Settings.ShowMedia));
                     Choice("Full-screen player", "Appears by itself when you leave the PC alone while music plays. Esc or a click beside it closes it.", settings.PlayerAfter, v => settings.PlayerAfter = v, v => v switch { PlayerWait.Never => "Never", PlayerWait.TwoMinutes => "2 min", _ => "5 min" });
-                    Card("Size and position"); Slide("Height", nameof(Settings.StatusHeight), 28, 60, "{0:0} px"); Slide("Space above", nameof(Settings.StatusTop), 0, 80, "{0:0} px");
+                    Card("Notifications"); Toggle("Show new notifications in glass", "They drop down from the top with the same buttons Windows gives them. Off leaves them to Windows.", nameof(Settings.NoticePopups)); When(nameof(Settings.NoticePopups), true, () => Choice("Sound", "For apps that send theirs silently. The others keep the sound of Windows.", settings.NoticeSound, v => { settings.NoticeSound = v; Chime.Play(v); })); Hush();
+                    Card("Size and position"); Slide("Height", nameof(Settings.StatusHeight), 28, 60, "{0:0} px"); When(nameof(Settings.StatusHill), false, () => Slide("Space above", nameof(Settings.StatusTop), 0, 80, "{0:0} px"));
                     Choice("Position", "In the middle of the top edge, or in its right corner.", settings.StatusPlace, v => { settings.StatusPlace = v; Nav_Changed(null, null); });
                     if (settings.StatusPlace == PillPlace.Right) Slide("Space to the right", nameof(Settings.StatusRight), 0, 400, "{0:0} px"); break;
                 case 2:
@@ -121,8 +134,38 @@ namespace PillDock
             if (hint != null) words.Children.Add(new TextBlock { Text = hint, FontSize = 12, Foreground = (Brush)Resources["Quiet"], TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
             var row = new DockPanel { Margin = new Thickness(0, 11, 0, 11) }; DockPanel.SetDock(control, Dock.Right); control.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(control); row.Children.Add(words);
-            if (card.Children.Count > 0) card.Children.Add(new Border { Height = 1, Background = (Brush)Resources["Line"] });
+            if (card.Children.Count > 0 || card.Parent is StackPanel) card.Children.Add(new Border { Height = 1, Background = (Brush)Resources["Line"] });
             card.Children.Add(row); AutomationProperties.SetName(control, title);
+        }
+
+        // Rows that only mean something while another setting is on, or off.
+        void When(string property, bool on, Action rows)
+        {
+            var outer = card; var inner = new StackPanel(); outer.Children.Add(inner); card = inner; rows(); card = outer; inner.SetBinding(VisibilityProperty, new Binding(property) { Converter = new Same(v => (bool)v == on ? Visibility.Visible : Visibility.Collapsed, null) });
+        }
+        sealed class Same : IValueConverter
+        {
+            readonly Func<object, object> to, back; public Same(Func<object, object> to, Func<object, object> back) { this.to = to; this.back = back; }
+            public object Convert(object v, Type t, object p, System.Globalization.CultureInfo c) => to(v); public object ConvertBack(object v, Type t, object p, System.Globalization.CultureInfo c) => back(v);
+        }
+
+        // The shapes of the dock or the status pill, each with a small drawing of itself at the edge of the screen.
+        void Shapes(bool top)
+        {
+            var row = new System.Windows.Controls.Primitives.UniformGrid { Columns = 4, Margin = new Thickness(-4, 10, -4, 10) };
+            foreach (DockShape shape in Enum.GetValues(typeof(DockShape)))
+            {
+                const double w = 104, h = 17, foot = 34; double side = shape switch { DockShape.Soft => 34, DockShape.Medium => 22, _ => 11 }, body = 44 + 2 * side; var ink = new SolidColorBrush(Color.FromRgb(226, 230, 238)); var fill = new SolidColorBrush(Color.FromArgb(52, 255, 255, 255));
+                var draw = new DrawingGroup(); draw.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, w + 24, foot + 2)))); draw.Children.Add(new GeometryDrawing(null, new Pen(new SolidColorBrush(Color.FromRgb(92, 99, 114)), 1.4), new LineGeometry(new Point(0, foot + .7), new Point(w + 24, foot + .7)))); if (top) draw.Transform = new ScaleTransform(1, -1);
+                if (shape == DockShape.Pill) draw.Children.Add(new GeometryDrawing(fill, new Pen(ink, 1.4), new RectangleGeometry(new Rect((w + 24 - 66) / 2, foot - h - 4, 66, h), h / 2, h / 2)));
+                else { double left = (w + 24 - body) / 2; draw.Children.Add(new GeometryDrawing(fill, null, Glass.Slope.Hill(left, foot - h, body, h, side, 0, true))); draw.Children.Add(new GeometryDrawing(null, new Pen(ink, 1.4), Glass.Slope.Hill(left, foot - h, body, h, side, 0, false))); }
+                for (int i = -1; i <= 1; i++) draw.Children.Add(new GeometryDrawing(ink, null, new EllipseGeometry(new Point((w + 24) / 2 + i * 12, foot - h / 2 - (shape == DockShape.Pill ? 4 : 0)), 2.6, 2.6)));
+                string name = shape switch { DockShape.Pill => "Pill", DockShape.Soft => "Soft slope", DockShape.Medium => "Medium slope", _ => "Steep slope" };
+                var face = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center }; face.Children.Add(new Image { Source = new DrawingImage(draw), Height = 38, Stretch = Stretch.Uniform }); face.Children.Add(new TextBlock { Text = name, FontSize = 12.5, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 5, 0, 1) });
+                var r = new RadioButton { Content = face, GroupName = top ? "StatusShape" : "Shape", Margin = new Thickness(4, 0, 4, 0), HorizontalContentAlignment = HorizontalAlignment.Center }; AutomationProperties.SetName(r, name);
+                r.SetBinding(RadioButton.IsCheckedProperty, new Binding(top ? nameof(Settings.StatusShape) : nameof(Settings.Shape)) { Converter = new Same(v => shape.Equals(v), v => (bool)v ? shape : Binding.DoNothing) }); row.Children.Add(r);
+            }
+            card.Children.Add(row);
         }
 
         void Toggle(string title, string hint, string property) { var c = new CheckBox(); c.SetBinding(CheckBox.IsCheckedProperty, new Binding(property)); Row(title, hint, c); }
@@ -150,6 +193,16 @@ namespace PillDock
             }
             Row(title, hint, new Border { Background = (Brush)Resources["Line"], CornerRadius = new CornerRadius(10), Padding = new Thickness(3), Child = bar });
         }
+
+        // Do not disturb, with how long it still lasts.
+        bool hears;
+        void Hush()
+        {
+            if (!hears) { hears = true; Quiet.Changed += Heard; Closed += (s, e) => Quiet.Changed -= Heard; Quiet.Look(); }
+            var c = new CheckBox { IsChecked = Quiet.On }; c.Click += (s, e) => _ = c.IsChecked == true ? Quiet.Begin(null) : Quiet.Stop(); Row("Do not disturb", Quiet.On ? Quiet.Words + ". New notifications wait quietly in the list." : "New notifications wait quietly in the list. Choose a time and it ends by itself.", c);
+            var row = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) }; foreach (var (name, brief, end) in Quiet.Choices) if (end() is DateTime) { var b = new Button { Content = brief, Margin = new Thickness(0, 0, 8, 0) }; AutomationProperties.SetName(b, "Do not disturb: " + name); b.Click += (s, e) => _ = Quiet.Begin(end()); row.Children.Add(b); } card.Children.Add(row);
+        }
+        void Heard() { if (Nav.SelectedIndex == 1) Nav_Changed(null, null); }
 
         void StartWithWindows()
         {

@@ -38,6 +38,7 @@ namespace PillDock.Glass
         readonly CompositionSurfaceBrush[] bends = new CompositionSurfaceBrush[3];
         readonly CompositionRoundedRectangleGeometry[] shapes = new CompositionRoundedRectangleGeometry[5];
         readonly double[] insets = new double[5];
+        readonly ContainerVisual[] holders = new ContainerVisual[5]; readonly Windows.UI.Composition.Visual[] cut = new Windows.UI.Composition.Visual[5];
         readonly CompositionColorBrush tintBrush;
         readonly CompositionEffectBrush glass;
         readonly (double inset, float bend)[] rim; double corner; readonly bool sheet;
@@ -45,6 +46,9 @@ namespace PillDock.Glass
 
         public ContainerVisual Visual { get; }
         public float Height => height; public double Own { get; private set; } public double Clear { get; private set; } // how bright its tint alone is and how much gets past it, 0 to 1
+        // Above 0 the glass is a hill standing on the ground, or hanging from the ceiling, instead of a capsule: how wide each side is for its height. The sides
+        // are part of its width.
+        public double Slope; public bool Hangs; public float Side => (float)Math.Round(Slope * height); bool Hilly => Slope > 0;
         public SpriteVisual Shadow => shadow; // a sheet leaves it out, so that it can lie in a window of its own
 
         // Without a corner radius the ends are fully round.
@@ -68,23 +72,32 @@ namespace PillDock.Glass
             {
                 bends[i] = c.CreateSurfaceBrush(copy); bends[i].Stretch = CompositionStretch.Fill;
                 var ring = Full(c.CreateSpriteVisual()); ring.Brush = bends[i];
-                Clip(ring, i, rim[i].inset); Visual.Children.InsertAtTop(ring);
+                Visual.Children.InsertAtTop(Clip(ring, i, rim[i].inset));
             }
-            var middle = Full(c.CreateContainerVisual()); Clip(middle, rim.Length, sheet ? 0 : ClearInset);
-            middle.Children.InsertAtTop(backdrop); Visual.Children.InsertAtTop(middle);
+            var middle = Full(c.CreateContainerVisual()); middle.Children.InsertAtTop(backdrop);
+            Visual.Children.InsertAtTop(Clip(middle, rim.Length, sheet ? 0 : ClearInset));
 
             tint = Full(c.CreateSpriteVisual()); tintBrush = c.CreateColorBrush(); tint.Brush = tintBrush;
-            Clip(tint, rim.Length + 1, 0); Visual.Children.InsertAtTop(tint);
+            Visual.Children.InsertAtTop(Clip(tint, rim.Length + 1, 0));
             shine = Full(c.CreateSpriteVisual()); Visual.Children.InsertAtTop(shine);
         }
 
         static T Full<T>(T v) where T : Windows.UI.Composition.Visual { v.RelativeSizeAdjustment = Vector2.One; return v; }
 
-        void Clip(Windows.UI.Composition.Visual v, int index, double inset)
+        // Each layer lies in a holder of its own, because a hill takes two cuts.
+        ContainerVisual Clip(Windows.UI.Composition.Visual v, int index, double inset)
         {
-            insets[index] = inset;
+            insets[index] = inset; var holder = holders[index] = Full(c.CreateContainerVisual()); holder.Children.InsertAtTop(cut[index] = v);
             shapes[index] = c.CreateRoundedRectangleGeometry();
-            v.Clip = c.CreateGeometricClip(shapes[index]); v.BorderMode = CompositionBorderMode.Soft;
+            v.Clip = c.CreateGeometricClip(shapes[index]); v.BorderMode = CompositionBorderMode.Soft; return holder;
+        }
+
+        // The left side stays where it is, the right side moves along with the width.
+        const int Reach = 8192; bool hill;
+        void CutHill(int i, float inset)
+        {
+            holders[i].Clip = c.CreateGeometricClip(c.CreatePathGeometry(Glass.Slope.Half(Side, height, inset, false, Hangs, Reach))); holders[i].BorderMode = CompositionBorderMode.Soft;
+            var right = c.CreateGeometricClip(c.CreatePathGeometry(Glass.Slope.Half(Side, height, inset, true, Hangs, Reach))); var e = c.CreateExpressionAnimation("Vector2(v.Size.X, 0)"); e.SetReferenceParameter("v", Visual); right.StartAnimation("Offset", e); cut[i].Clip = right;
         }
 
         public void Apply(double heightPx, double dpiScale, GlassLook look)
@@ -94,12 +107,14 @@ namespace PillDock.Glass
             for (int i = 0; i < shapes.Length; i++)
             {
                 if (shapes[i] == null) continue;
-                float inset = (float)(insets[i] * scale);
+                float inset = (float)(insets[i] * scale); if (Hilly) { bool bent = i < rim.Length; holders[i].IsVisible = !bent; if (!bent) CutHill(i, 0); continue; } // no bent edge: it stands in front of windows all day, and Windows renews such copies only when the glass itself changes
+                if (hill) { holders[i].IsVisible = true; holders[i].Clip = null; cut[i].Clip = c.CreateGeometricClip(shapes[i]); }
                 shapes[i].Offset = new Vector2(inset); shapes[i].CornerRadius = new Vector2(Math.Max(0, (corner > 0 ? (float)(corner * scale) : height / 2) - inset));
                 var e = c.CreateExpressionAnimation("Vector2(Max(0, v.Size.X - inset * 2), Max(0, v.Size.Y - inset * 2))");
                 e.SetReferenceParameter("v", Visual); e.SetScalarParameter("inset", inset);
                 shapes[i].StartAnimation("Size", e);
             }
+            hill = Hilly;
             for (int i = 0; i < rim.Length; i++)
             {
                 bends[i].CenterPoint = new Vector2(corner > 0 ? Visual.Size.X / 2 : 0, height / 2); bends[i].Scale = new Vector2(corner > 0 ? rim[i].bend : 1, rim[i].bend);
@@ -141,14 +156,21 @@ namespace PillDock.Glass
                 lastLook = look; if (late) return; late = true; shine.Opacity = 0; shadow.Opacity = 0;
                 GlassEngine.NowCanDraw += () => { DrawChrome(lastLook); Motion.Fade(shine, 1, 350); Motion.Fade(shadow, 1, 350); }; return;
             }
-            double h = sheet ? 2 * SheetEnd + 8 : height / scale, r = corner > 0 ? corner : h / 2, px = 1 / scale, room = Math.Round(ShadowRoom * scale) / scale, w = Math.Round((2 * r + 8) * scale) / scale;
+            double h = sheet ? 2 * SheetEnd + 8 : height / scale, r = Hilly ? Side / scale : corner > 0 ? corner : h / 2, px = 1 / scale, room = Math.Round(ShadowRoom * scale) / scale, w = Math.Round((2 * r + 8) * scale) / scale;
             double end = Math.Min(1, 64 / h); // light falls off over the same distance on tall glass
-            Geometry Shape(double inset) => new RectangleGeometry(new Rect(room + inset, room + inset, w - 2 * inset, h - 2 * inset), Math.Max(0, r - inset), Math.Max(0, r - inset));
+            Geometry Shape(double inset) => Hilly ? Glass.Slope.Hill(room, room, w, h, r, inset, true, Hangs) : new RectangleGeometry(new Rect(room + inset, room + inset, w - 2 * inset, h - 2 * inset), Math.Max(0, r - inset), Math.Max(0, r - inset));
             Brush Tone(byte shade, double o) => new SolidColorBrush(Color.FromArgb((byte)(255 * o), shade, shade, shade));
             Brush White(Point from, Point to, params (double at, double o)[] stops)
             {
                 var g = new LinearGradientBrush { StartPoint = from, EndPoint = to };
                 foreach (var (at, o) in stops) g.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(255 * o), 255, 255, 255), at));
+                return g;
+            }
+            // Along a hill the edge comes out of the ground: nothing at the very foot, all of it at the top.
+            Brush Rising(byte shade, double o)
+            {
+                var g = new LinearGradientBrush { StartPoint = new Point(room, 0), EndPoint = new Point(room + w, 0), MappingMode = BrushMappingMode.Absolute };
+                foreach (var (at, k) in new[] { (0, 0d), (.42 * r, .7), (r, 1), (w - r, 1), (w - .42 * r, .7), (w, 0) }) g.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(255 * o * k), shade, shade, shade), at / w));
                 return g;
             }
             Point top = new Point(0, 0), bottom = new Point(0, 1), across = new Point(1, 1);
@@ -158,7 +180,8 @@ namespace PillDock.Glass
             double s = look.Shadow / 100;
             if (s > 0)
             {
-                shade.Add(dc => dc.DrawGeometry(Tone(0, .46 * s), null, Shape(2)), 30, 9);
+                if (Hilly) shade.Add(dc => dc.DrawGeometry(Tone(0, .40 * s), null, Shape(2)), 16, 2); // it stands on the ground, so there is no light below it
+                else shade.Add(dc => dc.DrawGeometry(Tone(0, .46 * s), null, Shape(2)), 30, 9);
                 shade.Add(dc => dc.DrawGeometry(Tone(0, .28 * s), null, Shape(.5)), 7, 2);
             }
             // Only outside the glass, so the shadow never dirties the backdrop.
@@ -167,6 +190,14 @@ namespace PillDock.Glass
 
             double lift = look.Dark ? .55 : 1;
             var light = new Layers { Clip = Shape(0) };
+            if (Hilly)
+            {
+                Pen Line(byte tone, double o, double wide) => new Pen(Rising(tone, o), wide); Geometry Edge(double inset) => Glass.Slope.Hill(room, room, w, h, r, inset, false, Hangs);
+                light.Add(dc => dc.DrawGeometry(White(Hangs ? bottom : top, Hangs ? top : bottom, (0, .30 * lift), (.30 * end, .10 * lift), (.65 * end, .02), (1, .03)), null, Shape(0)));
+                light.Add(dc => dc.DrawGeometry(null, Line(255, .42 * lift, 3), Edge(1.2)), 6);
+                if (look.Border) light.Add(dc => { dc.DrawGeometry(null, Line(0, look.Dark ? .34 : .30, px), Edge(px * .5)); dc.DrawGeometry(null, Line(255, look.Dark ? .66 : .95, px * 1.1), Edge(px * (look.Dark ? 1.05 : 1.6))); });
+                Place(shine, GlassEngine.Upload(light, pw, ph, scale)); return;
+            }
             // Light through the body: bright shoulder, clear belly, faint bounce from below.
             light.Add(dc => dc.DrawGeometry(White(top, bottom, (0, .30 * lift), (.25 * end, .10 * lift), (.55 * end, 0), (1 - .18 * end, .02), (1, .15 * lift)), null, Shape(0)));
             // Inner glow hugging the rim.

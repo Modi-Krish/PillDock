@@ -31,8 +31,12 @@ namespace PillDock.Overlays
         public FrameworkElement Content => (FrameworkElement)body.Child;
         public RECT Area { get; private set; } // on screen, in pixels
 
-        public GlassPanel()
+        // One that is "still" only shows something: it never takes the focus and doesn't leave by itself.
+        readonly bool still; const int EXSTYLE = -20, NOACTIVATE = 0x8000000, TOOL = 0x80; [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
+
+        public GlassPanel(bool still = false)
         {
+            this.still = still;
             stage = GlassEngine.Compositor.CreateContainerVisual(); stage.RelativeSizeAdjustment = Vector2.One; stage.Opacity = 0;
             back.Root.Children.InsertAtTop(stage); stage.Children.InsertAtTop(glass.Visual);
             // Barely-there paint, so clicks between controls stay on the panel.
@@ -48,6 +52,11 @@ namespace PillDock.Overlays
             new WindowInteropHelper(front) { Owner = back.Handle }.EnsureHandle();
             // See-through windows are copied back from the GPU anyway, so drawing these few controls without it is lighter.
             HwndSource.FromHwnd(Handle).CompositionTarget.RenderMode = RenderMode.SoftwareOnly;
+            if (still)
+            {
+                front.ShowActivated = false; SetWindowLong(Handle, EXSTYLE, Native.GetWindowLong(Handle, EXSTYLE) | NOACTIVATE | TOOL);
+                HwndSource.FromHwnd(Handle).AddHook((IntPtr h, int m, IntPtr w, IntPtr l, ref bool done) => { if (m != 0x21) return IntPtr.Zero; done = true; return (IntPtr)3; }); return; // take the click, never the focus
+            }
             front.Activated += (s, e) => { active = true; aside = false; };
             front.Deactivated += (s, e) =>
             {
@@ -71,10 +80,12 @@ namespace PillDock.Overlays
             back.Show(); glass.Refresh(); stage.CenterPoint = new Vector3(middle ? back.Width / 2f : (float)(back.Width - Margin * scale), (float)(up ? back.Height - Margin * scale : Margin * scale), 0);
             stage.StopAnimation("Offset"); stage.Offset = new Vector3(0, (float)((up ? 14 : -10) * scale), 0); stage.Scale = new Vector3(.95f, .95f, 1); stage.Opacity = 0;
             Motion.Move(stage, Vector3.Zero, 360); Motion.Zoom(stage, 1, 360); Motion.Fade(stage, 1, 160);
-            front.Opacity = 1; Fade(frame, 0, 1, 170, 50); front.Show(); front.Activate(); Native.SetForegroundWindow(Handle);
+            front.Opacity = 1; Fade(frame, 0, 1, 170, 50); front.Show(); if (still) return; front.Activate(); Native.SetForegroundWindow(Handle);
             // Windows sometimes turns down the first request while the click is still being handled.
             var again = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) }; again.Tick += (s, e) => { again.Stop(); if (IsOpen && Native.GetForegroundWindow() != Handle) { Native.SetForegroundWindow(Handle); front.Activate(); } }; again.Start();
         }
+
+        public void MoveTo(int atX, int atY) { if (!IsOpen || atX == x && atY == y) return; x = atX; y = atY; shown = default; Fit(looks, 0); }
 
         public void Redraw() { if (IsOpen) glass.Restyle(looks); }
 

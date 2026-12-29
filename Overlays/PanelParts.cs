@@ -56,6 +56,17 @@ namespace PillDock.Overlays
 
         public static string Speaker(SystemInfo i) => i.Muted || i.Volume is null or 0 ? "\uE74F" : i.Volume < 34 ? "\uE993" : i.Volume < 67 ? "\uE994" : "\uE995";
 
+        // The program a notification came from. Those of Windows itself often name a part of it that can't be opened, so they lead to the page they are about.
+        public static void OpenSender(string app)
+        {
+            if (string.IsNullOrEmpty(app)) return; string shell = @"shell:AppsFolder\" + app; Open(Icons.DisplayName(shell) != null ? shell : SenderPage(app));
+        }
+        internal static string SenderPage(string app)
+        {
+            foreach (var (part, page) in new[] { ("Defender", "windowsdefender:"), ("Security", "windowsdefender:"), ("Update", "ms-settings:windowsupdate"), ("StartupApp", "ms-settings:startupapps"), ("Bth", "ms-settings:bluetooth"), ("Bluetooth", "ms-settings:bluetooth"), ("Print", "ms-settings:printers"), ("Disk", "ms-settings:storagesense"), ("Battery", "ms-settings:batterysaver"), ("AutoPlay", "ms-settings:autoplay") }) if (app.Contains(part, StringComparison.OrdinalIgnoreCase)) return page;
+            return "ms-settings:notifications";
+        }
+
         public static void Open(string target)
         {
             try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true })?.Dispose(); }

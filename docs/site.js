@@ -77,7 +77,7 @@
     const a = nav.appendChild(document.createElement('a')); a.href = d[1]; a.setAttribute('aria-label', d[0]); a.innerHTML = `<svg viewBox="0 0 48 48">${d[3]}</svg>`; items.push({ e: a, name: d[0], to: d[1], pic: d[2], w: 0 });
   }
   let icon = 46, rest = 0, height = 74, amount = 0, want = 0, cursor = 0, hot = null; const MORE = .62, REACH = 2.6;
-  function lay() { const small = innerWidth <= 560; icon = small ? 38 : 46; height = small ? 62 : 74; let x = small ? 9 : 13; for (const i of items) { const w = i.bar ? (small ? 10 : 18) : icon + (small ? 5 : 14); i.c = x + w / 2; x += w; } rest = x + (small ? 9 : 13); nav.style.width = rest + 'px'; nav.style.setProperty('--full', icon * (1 + MORE) + 'px'); nav.style.setProperty('--k', 1 + MORE); bend(); place(); }
+  function lay() { const small = innerWidth <= 560; icon = small ? 38 : 46; height = small ? 62 : 74; let x = small ? 9 : 13; for (const i of items) { const w = i.bar ? (small ? 10 : 18) : icon + (small ? 5 : 14); i.c = x + w / 2; x += w; } rest = x + (small ? 9 : 13); nav.style.width = rest + 'px'; nav.style.setProperty('--rest', rest + 'px'); nav.style.setProperty('--full', icon * (1 + MORE) + 'px'); nav.style.setProperty('--k', 1 + MORE); bend(); place(); }
   const span = x => clamp((x - cursor) / (REACH * (icon + 14)), -1, 1), swell = x => amount * Math.cos(Math.PI / 2 * span(x)) ** 2, push = x => { const s = span(x); return amount * MORE * REACH * (icon + 14) * (s / 2 + Math.sin(Math.PI * s) / (2 * Math.PI)); };
   function place() {
     const l = push(0), r = push(rest); glass.style.left = l + 'px'; glass.style.width = rest + r - l + 'px';
@@ -184,6 +184,27 @@
       else join('Connecting\u2026');
     }));
   }
+
+  // ---- the shape of both bars: pills that float, or hills that grow out of the edge
+  const slope = $('#slope'); let own = false; function wearShape(k) {
+    body.classList.toggle('hill', k > 0); slope.disabled = !k; if (k) { body.style.setProperty('--slope', k); slope.value = k * 100; range(slope); }
+    const near = k ? (k < 1.05 ? '.73' : k < 1.9 ? '1.45' : '2.4') : '0'; $$('[data-shape]').forEach(b => b.setAttribute('aria-pressed', b.dataset.shape === near));
+  }
+  $$('[data-shape]').forEach(b => b.addEventListener('click', () => { own = true; wearShape(+b.dataset.shape); })); slope.addEventListener('input', () => { own = true; wearShape(slope.value / 100); }); slope.disabled = true;
+  // It shows by itself what is meant, once you are looking at it.
+  new IntersectionObserver((es, o) => es.forEach(e => { if (e.isIntersecting) { o.disconnect(); setTimeout(() => { if (!own) wearShape(1.45); }, still ? 0 : 900); } }), { threshold: 1 }).observe($('.shapes'));
+
+  // ---- notifications to try, and an hour of quiet
+  const NEWS = [['Messages', 'Maya', 'Are we still on for lunch?', 'Yes please', 'Later'], ['Calendar', 'Design review', 'Starts in 10 minutes', 'Snooze', 'Dismiss'], ['Phone', 'Sam is calling', 'Mobile', 'Answer', 'Decline']]; const notes = $('#notes'), toast = $('#toast'); let told = 0, leave, quiet = false, bell;
+  const card2 = n => `<div class="note"><i>${n[0][0]}</i><div><small>${n[0]}</small><b>${n[1]}</b><span>${n[2]}</span></div></div>`, keep = n => { notes.insertAdjacentHTML('afterbegin', card2(n)); while (notes.children.length > 3) notes.lastElementChild.remove(); };
+  keep(['Store', '3 apps were updated', 'Yesterday']); keep(['Photos', 'Your memories are ready', 'Take a look back at last weekend.']);
+  function ding() { try { bell ??= new (window.AudioContext || window.webkitAudioContext)(); bell.resume(); for (const [at, f] of [[0, 880], [.13, 1318.5]]) { const o = bell.createOscillator(), g = bell.createGain(), t = bell.currentTime + at; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.16, t + .006); g.gain.exponentialRampToValueAtTime(.0005, t + .9); o.connect(g); g.connect(bell.destination); o.start(t); o.stop(t + 1); } } catch { } }
+  function gone() { clearTimeout(leave); toast.classList.remove('on'); }
+  $('#send').addEventListener('click', () => { const n = NEWS[told++ % NEWS.length]; if (quiet) { keep(n); return; } toast.innerHTML = card2(n) + `<div class="acts"><button>${n[3]}</button><button>${n[4]}</button></div>`; $$('button', toast).forEach(b => b.addEventListener('click', gone)); void toast.offsetWidth; toast.classList.add('on'); ding(); clearTimeout(leave); leave = setTimeout(() => { gone(); keep(n); }, 6000); });
+  toast.addEventListener('pointerenter', () => clearTimeout(leave)); toast.addEventListener('pointerleave', () => { leave = setTimeout(gone, 1200); });
+  function hush(on, words) { quiet = on; $('#moon').setAttribute('aria-pressed', on); $('#pbell').setAttribute('href', on ? '#i-moon' : '#i-bell'); $('#chips').hidden = true; $('#left').hidden = !on; $('#left').textContent = 'Do not disturb is on' + words; if (on) gone(); }
+  $('#moon').addEventListener('click', () => { if (quiet) hush(false, ''); else $('#chips').hidden = !$('#chips').hidden; });
+  $$('[data-min]').forEach(b => b.addEventListener('click', () => { const m = +b.dataset.min; hush(true, m > 0 ? `, ${m < 60 ? m + ' min' : m / 60 + ' h'} left` : m < 0 ? ', until 8:00' : ''); }));
 
   // ---- pictures that stand up as you reach them, and things that rise
   const tilts = $$('.tilt img').map(e => ({ e, soft: !!e.closest('.shot') })); function stand() { if (still) return; for (const { e, soft } of tilts) { const r = e.parentElement.getBoundingClientRect(), t = clamp((innerHeight - r.top) / (innerHeight * .78), 0, 1), k = 1 - (1 - (1 - t) ** 3); e.style.transform = k < .001 ? 'none' : `perspective(1600px) rotateX(${(soft ? 14 : 34) * k}deg) scale(${1 - .1 * k})`; } }

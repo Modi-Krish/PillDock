@@ -24,7 +24,7 @@
 <!-- The status pill. Its clock follows the scroll. -->
 <div class="pill glass" id="pill">
   <button class="song" id="pillsong" aria-label="Jump to the music section" tabindex="-1"><canvas width="48" height="48"></canvas><span></span><i class="bars" aria-hidden="true"><b></b><b></b><b></b><b></b></i></button>
-  <a class="part" href="#pill-demo" aria-label="Quick settings"><svg><use href="#i-bell"/></svg><svg id="pbt"><use href="#i-bt"/></svg><svg id="pwifi"><use href="#i-wifi"/></svg><svg><use href="#i-vol"/></svg><span class="batt" aria-hidden="true"><i></i></span></a>
+  <a class="part" href="#pill-demo" aria-label="Quick settings"><svg><use id="pbell" href="#i-bell"/></svg><svg id="pbt"><use href="#i-bt"/></svg><svg id="pwifi"><use href="#i-wifi"/></svg><svg><use href="#i-vol"/></svg><span class="batt" aria-hidden="true"><i></i></span></a>
   <a class="part clock" href="#top" aria-label="Back to the top"><time id="clock">6:12</time></a>
 </div>
 
@@ -48,8 +48,26 @@
     </div>
     <ul class="traits">
       <li><b>Out of the way.</b> It slides up when you rest on the bottom edge, and stays down in games and films.</li>
-      <li><b>Or always there.</b> Pinned open, it floats over your windows. They keep their full size.</li>
+      <li><b>Or always there.</b> Pinned open, it keeps your windows above it, or floats over them if you prefer.</li>
       <li><b>Never lost.</b> Exit PillDock and the Windows taskbar is back at once.</li>
+    </ul>
+  </section>
+
+  <section id="shape" data-nav="dock" data-time="610">
+    <h2>A pill, or a hill</h2>
+    <p class="lead">Both bars can grow out of the edge of the screen instead of floating in front of it. Pick a shape, and the two on this page change with you.</p>
+    <div class="shapes" role="group" aria-label="Shape of both bars on this page">
+      <button data-shape="0" aria-pressed="true"><svg viewBox="0 0 120 34" aria-hidden="true"><path d="M0 33h120" opacity=".4"/><rect x="28" y="7" width="64" height="18" rx="9"/></svg>Pill</button>
+      <button data-shape="2.4" aria-pressed="false"><svg viewBox="0 0 120 34" aria-hidden="true"><path d="M0 33h120" opacity=".4"/><path d="M4 33C24 33 21 13 41 13H79C99 13 96 33 116 33"/></svg>Soft slope</button>
+      <button data-shape="1.45" aria-pressed="false"><svg viewBox="0 0 120 34" aria-hidden="true"><path d="M0 33h120" opacity=".4"/><path d="M14 33C28 33 27 13 41 13H79C93 13 92 33 106 33"/></svg>Medium slope</button>
+      <button data-shape=".73" aria-pressed="false"><svg viewBox="0 0 120 34" aria-hidden="true"><path d="M0 33h120" opacity=".4"/><path d="M27 33C35 33 34 13 41 13H79C86 13 85 33 93 33"/></svg>Steep slope</button>
+      <label>Slope<input type="range" id="slope" min="40" max="320" value="145"></label>
+    </div>
+    <figure class="wide tilt"><img src="images/slopes.png" width="1600" height="900" alt="A made-up music player between two sloped glass bars. Its dark colours carry on behind both of them" loading="lazy"><figcaption>From the app: a made-up music player between both bars</figcaption></figure>
+    <ul class="traits">
+      <li><b>Nothing gets covered.</b> Bars that stay on screen keep your windows between them, so no tab or button hides behind one.</li>
+      <li><b>One piece.</b> The strips beside them take the colour of the app they touch, and change when you change apps.</li>
+      <li><b>Every slope between.</b> One slider goes from steep to long and soft, for each bar on its own.</li>
     </ul>
   </section>
 
@@ -90,6 +108,23 @@
           <p class="foot">Battery 84%, about 5 h 12 min left</p>
         </div>
         <div class="page sub" id="sub" hidden></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="notices" data-nav="pill-demo" data-time="900">
+    <div class="split">
+      <div class="words">
+        <h2>Told, not interrupted</h2>
+        <p>New notifications drop down in glass, with the same buttons Windows gives them. Answer, snooze, or let them go. If an app sends one silently, a soft chime fills in.</p>
+        <p>Need an hour to yourself? Do not disturb ends by itself when the time is up.</p>
+        <p class="more"><button class="get small" id="send"><svg><use href="#i-bell"/></svg>Send one to this page</button></p>
+      </div>
+      <div class="panel glass" id="hush" role="group" aria-label="Notifications you can try">
+        <div class="head"><b>Notifications</b><button class="disc" id="moon" aria-pressed="false" aria-label="Do not disturb"><svg><use href="#i-moon"/></svg></button></div>
+        <div class="chips" id="chips" hidden><button data-min="30">30 min</button><button data-min="60">1 h</button><button data-min="120">2 h</button><button data-min="-1">Until 8:00</button><button data-min="0">No end</button></div>
+        <p class="foot" id="left" hidden></p>
+        <div id="notes"></div>
       </div>
     </div>
   </section>
@@ -167,6 +202,8 @@
   <p><a href="https://github.com/Modi-Krish/PillDock">Source code</a><a href="https://github.com/Modi-Krish/PillDock/releases">All versions</a><a href="https://github.com/Modi-Krish/PillDock/blob/main/TERMS.md">Terms</a><a href="https://github.com/Modi-Krish/PillDock/issues">Report a problem</a></p>
 </footer>
 
+<div class="toast glass" id="toast" role="status" aria-live="polite"></div>
+
 <!-- The dock is the navigation. -->
 <nav class="dock glass" id="nav" aria-label="Sections"></nav>
 <div class="peek glass" id="peek" aria-hidden="true"><b></b><img alt=""></div>
@@ -182,6 +219,7 @@
     <linearGradient id="gF" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#4a5270"/><stop offset="1" stop-color="#161a2c"/></linearGradient>
   </defs>
   <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.6 1.6H4.400ZM10 20.200a2.200 2.200 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.500 14.400A8 8 0 0 1 9.600 4.500a8 8 0 1 0 9.900 9.900Z" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linejoin="round"/></symbol>
   <symbol id="i-bt" viewBox="0 0 24 24"><path d="m7 7.500 10 9-5 4.500V3l5 4.500-10 9" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linejoin="round" stroke-linecap="round"/></symbol>
   <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M3 9.500a13.500 13.500 0 0 1 18 0M6 13a9 9 0 0 1 12 0M9 16.400a4.600 4.600 0 0 1 6 0" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"/><circle cx="12" cy="19.400" r="1.500" fill="currentColor"/></symbol>
   <symbol id="i-vol" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500ZM15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linejoin="round" stroke-linecap="round"/></symbol>

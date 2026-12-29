@@ -20,7 +20,7 @@ namespace PillDock.Overlays
         public ToggleButton Switch { get; } public Button Back { get; } public Dictionary<string, PanelRow> Rows { get; } = new Dictionary<string, PanelRow>();
         protected bool Here { get; private set; }
 
-        protected PanelPage(SystemInfo info, string title, Action back, string more, string page, bool flips = true)
+        protected PanelPage(SystemInfo info, string title, Action back, string more, string page, bool flips = true, bool looks = true)
         {
             Info = info; var head = new DockPanel { Margin = new Thickness(2, 0, 6, 8), Height = 36 };
             Back = Parts.Button("Round", "\uE72B", "Back", back); Back.FontSize = 13; DockPanel.SetDock(Back, Dock.Left); head.Children.Add(Back);
@@ -28,7 +28,7 @@ namespace PillDock.Overlays
             {
                 Switch = new ToggleButton { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) }; Switch.SetResourceReference(StyleProperty, "Switch"); AutomationProperties.SetName(Switch, title); DockPanel.SetDock(Switch, Dock.Right); head.Children.Add(Switch);
                 Switch.Click += async (s, e) => { bool to = Switch.IsChecked == true; Switch.IsEnabled = false; bool done = await Flip(to); Switch.IsEnabled = true; if (!done) Switch.IsChecked = !to; Refresh(); };
-                again = Parts.Button("Round", "\uE72C", "Look again", Search); again.FontSize = 14; again.ToolTip = "Look again"; again.RenderTransform = turn; again.RenderTransformOrigin = new Point(.5, .5); DockPanel.SetDock(again, Dock.Right); head.Children.Add(again);
+                again = Parts.Button("Round", "\uE72C", "Look again", Search); again.FontSize = 14; again.ToolTip = "Look again"; again.RenderTransform = turn; again.RenderTransformOrigin = new Point(.5, .5); DockPanel.SetDock(again, Dock.Right); if (looks) head.Children.Add(again);
             }
             var name = Parts.Text(title, 15, true); name.Margin = new Thickness(6, 0, 0, 1); head.Children.Add(name); Children.Add(head);
             Children.Add(new ScrollViewer { Content = List, MaxHeight = 380, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
@@ -218,6 +218,20 @@ namespace PillDock.Overlays
             else { var box = new TextBox { MaxLength = 16, Margin = new Thickness(0, 0, 0, 10) }; box.SetResourceReference(StyleProperty, "Field"); box.SetResourceReference(TextBoxBase.CaretBrushProperty, "Ink"); AutomationProperties.SetName(box, "Pairing code"); Yes = Parts.Button("Main", "Pair", "Pair", () => Done(box.Text.Trim())); box.KeyDown += (s, e) => { if (e.Key == Key.Enter) { e.Handled = true; Done(box.Text.Trim()); } }; r.Unfold(words, box, PanelRow.Side(no, Yes)); box.Focus(); }
             return answer.Task;
         }
+    }
+
+    // Quiet for a while, or until one says so.
+    sealed class QuietPage : PanelPage
+    {
+        readonly TextBlock now = Parts.Text("", 12.5, false, "Quiet"); public List<Button> Choices { get; } = new List<Button>();
+        public QuietPage(SystemInfo info, Action back) : base(info, "Do not disturb", back, "More notification settings", "ms-settings:notifications", true, false)
+        {
+            now.Margin = new Thickness(12, 0, 12, 8); now.TextWrapping = TextWrapping.Wrap; List.Children.Add(now);
+            foreach (var (name, _, end) in Quiet.Choices) { var b = Parts.Button("Row", Parts.Text(name, 13), name, () => _ = Quiet.Begin(end())); b.Padding = new Thickness(14, 10, 14, 11); b.Margin = new Thickness(4, 0, 4, 5); b.SetResourceReference(Control.BackgroundProperty, "Tile"); Choices.Add(b); List.Children.Add(b); }
+        }
+        protected override async Task<bool> Flip(bool on) { if (on) await Quiet.Begin(null); else await Quiet.Stop(); return true; }
+        protected override void Begin() { Quiet.Changed += Refresh; Quiet.Look(); } protected override void End() => Quiet.Changed -= Refresh; protected override void Search() { }
+        public override void Refresh() { Switch.IsChecked = Quiet.On; now.Text = Quiet.On ? $"{Quiet.Words}. New notifications wait quietly in the list." : "New notifications wait quietly in the list. Calls and alarms still come through, as chosen in Windows."; }
     }
 
     sealed class SoundPage : PanelPage
