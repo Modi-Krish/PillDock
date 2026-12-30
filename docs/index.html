@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>PillDock: your Windows taskbar, in glass</title>
-<meta name="description" content="A glass dock, status pill, file manager, music player, Start and Search for Windows 11 and 10. Free, open source, one file to install.">
+<meta name="description" content="A glass dock, status pill, file manager, settings, music player, Start and Search for Windows 11 and 10. Free, open source, one file to install.">
 <meta name="theme-color" content="#1b1d45">
 <meta property="og:title" content="PillDock: your Windows taskbar, in glass">
-<meta property="og:description" content="A glass dock, status pill, file manager, music player, Start and Search for Windows 11 and 10. Free and open source.">
+<meta property="og:description" content="A glass dock, status pill, file manager, settings, music player, Start and Search for Windows 11 and 10. Free and open source.">
 <meta property="og:image" content="https://modi-krish.github.io/PillDock/images/start-dark.png">
 <meta property="og:url" content="https://modi-krish.github.io/PillDock/">
 <meta property="og:type" content="website">
@@ -71,6 +71,36 @@
     </ul>
   </section>
 
+  <section id="row" data-nav="dock" data-time="632">
+    <h2>Or a whole row of them</h2>
+    <p class="lead">Your apps get a pill of their own, and others stand beside it: how full the PC is, what goes on, what time it is. Switch off the ones you don't need.</p>
+    <div class="pills" id="pills" role="group" aria-label="A row of pills you can try">
+      <button class="glass" data-pill="drive" aria-label="236 GB free"><svg class="ring" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="8.500" pathLength="100" stroke-dasharray="50 100"/></svg><b>236 GB</b><span>free</span></button>
+      <button class="glass" data-pill="memory" aria-label="Memory"><svg class="ring warm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="8.500" pathLength="100" stroke-dasharray="64 100" id="memring"/></svg><b id="mempart">64%</b><span id="memsize">10.2 GB</span></button>
+      <button class="glass" data-pill="processor" aria-label="Processor"><b id="cpupart">24%</b><svg class="graph" viewBox="0 0 52 18" preserveAspectRatio="none" aria-hidden="true"><path id="cpuline" d="M0 14 52 14"/></svg></button>
+      <button class="glass" data-pill="time" aria-label="The time, which opens your day"><svg><use href="#i-wifi"/></svg><svg><use href="#i-vol"/></svg><span class="batt" aria-hidden="true"><i></i></span><b id="rowclock">10:32</b></button>
+      <button class="glass" data-pill="code" aria-label="Copy the code 482 913"><svg><use href="#i-key"/></svg><b id="codeword">482 913</b><svg><use id="codeicon" href="#i-copy"/></svg></button>
+      <span class="glass apps" id="rowapps" aria-hidden="true"></span>
+      <button class="glass" data-pill="timer" aria-label="A timer. Click to pause it"><svg class="ring warm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="8.500" pathLength="100" stroke-dasharray="100 100" id="timering"/></svg><b id="timeleft">24:54</b></button>
+    </div>
+    <div class="chips picks" id="which" role="group" aria-label="Which pills stand in the row"><button data-has="drive" aria-pressed="true">Free space</button><button data-has="memory" aria-pressed="true">Memory</button><button data-has="processor" aria-pressed="true">Processor</button><button data-has="time" aria-pressed="true">Time</button><button data-has="code" aria-pressed="true">Codes</button><button data-has="timer" aria-pressed="true">Timer</button></div>
+    <div class="split" id="day">
+      <div class="words">
+        <h3>The time opens your day</h3>
+        <p>What plays, a timer, what you copied, things to do, your notifications and this week, in one place.</p>
+        <p>Write a note with a time in it, such as &ldquo;Lunch 13:00&rdquo;, and it finds its own place. This one works.</p>
+      </div>
+      <div class="panel glass" id="today" role="group" aria-label="Your day, which you can try">
+        <div class="head"><b id="hello">Good morning</b><b id="bigclock">10:32</b></div>
+        <div id="todo"><button aria-pressed="false"><i><svg><use href="#i-ok"/></svg></i>Water the plants</button><button aria-pressed="true"><i><svg><use href="#i-ok"/></svg></i>Post the letter</button></div>
+        <div class="week" id="week" aria-hidden="true"></div>
+        <div id="agenda"></div>
+        <form id="jot"><input type="text" maxlength="60" placeholder="Lunch 13:00" aria-label="A note, with a time if you like" autocomplete="off"><button class="do">Add</button></form>
+      </div>
+    </div>
+    <figure class="wide tilt"><img src="images/row-of-pills.png" width="1520" height="830" alt="The row of pills in the app, with quick settings and the panel of the day open above it" loading="lazy"><figcaption>From the app, with a made-up day</figcaption></figure>
+  </section>
+
   <section id="taskbar" data-nav="dock" data-time="655">
     <h2>Or keep the one you have</h2>
     <p class="lead">Happy with the Windows taskbar, just not with its looks? PillDock can give it the same glass. Every app button is still the one from Windows, with its previews and its right-click menu.</p>
@@ -112,11 +142,24 @@
     </div>
   </section>
 
+  <section id="winset" data-nav="pill-demo" data-time="825">
+    <h2>Win+I, in the same glass</h2>
+    <p class="lead">For everything else there is a lighter version of the Windows settings. Resolution, sound, wallpaper, power, mouse and keyboard are changed right there, and programs uninstalled. What it doesn't have, it opens in Windows.</p>
+    <figure class="wide tilt walls" id="walls"><img src="images/windows-settings.png" width="1120" height="820" alt="Settings in dark glass over a dark wallpaper" loading="lazy"><img src="images/windows-settings-light.png" width="1120" height="820" alt="The same settings in light glass over a light wallpaper" loading="lazy"></figure>
+    <div class="under"><div class="pick" role="group" aria-label="What lies behind the window"><button data-wall="dark" aria-pressed="true">Dark background</button><button data-wall="light" aria-pressed="false">Light background</button></div><p>The window goes with the place where it stands. Move it over something light, and it turns light.</p></div>
+    <ul class="traits">
+      <li><b>One search for both.</b> It finds the pages here and all those of Windows.</li>
+      <li><b>Safe to try.</b> A new resolution goes back by itself after 15 seconds, unless you keep it.</li>
+      <li><b>Rather the original?</b> One switch, and Win+I opens Windows' own settings again.</li>
+    </ul>
+  </section>
+
   <section id="notices" data-nav="pill-demo" data-time="900">
     <div class="split">
       <div class="words">
         <h2>Told, not interrupted</h2>
         <p>New notifications drop down in glass, with the same buttons Windows gives them. Answer, snooze, or let them go. If an app sends one silently, a soft chime fills in.</p>
+        <p>A code in a message? One click copies it. And if a program uses your camera or microphone, a sign in the pill tells you.</p>
         <p>Need an hour to yourself? Do not disturb ends by itself when the time is up.</p>
         <p class="more"><button class="get small" id="send"><svg><use href="#i-bell"/></svg>Send one to this page</button></p>
       </div>
@@ -162,6 +205,22 @@
     <figure class="wide tilt"><img src="images/files-dark.png" width="1240" height="810" alt="PillDock Files: a glass window with places on the left and a folder of files" loading="lazy"><figcaption>PillDock Files, with sample files</figcaption></figure>
   </section>
 
+  <section id="care" data-nav="light" data-time="1250">
+    <div class="split flip">
+      <div class="words">
+        <h2>A check&#8209;up, any time</h2>
+        <p>PC care gives your PC a number from 0 to 100, and says where every missing point went. Processor, memory, graphics and drives are shown live.</p>
+        <p>Then choose what may go. Caches are deleted at once, because programs make them again. Everything else is kept for 30 days, and one click puts it back.</p>
+        <p class="more">It also shows what starts with Windows, and lets you switch that off.</p>
+      </div>
+      <div class="panel glass" id="carebox" role="group" aria-label="PC care you can try, with made-up numbers">
+        <div class="score"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="51"/><circle cx="60" cy="60" r="51" pathLength="100" stroke-dasharray="74 100" id="scorering"/></svg><b id="score">74</b><p><strong id="verdict">Could do with some care</strong><small id="why">6.7 GB can be cleaned up</small></p></div>
+        <div id="heaps"><button aria-pressed="true" data-gb="3.1"><span><b>Temporary files</b><small>Kept for 30 days</small></span><em>3.1 GB</em><i></i></button><button aria-pressed="true" data-gb="1.4" data-cache><span><b>Browser caches</b><small>Made again when needed</small></span><em>1.4 GB</em><i></i></button><button aria-pressed="true" data-gb="2.2"><span><b>Old installers</b><small>Kept for 30 days</small></span><em>2.2 GB</em><i></i></button></div>
+        <div class="ends"><p class="foot" id="carefoot" role="status">Nothing is touched before you say so</p><button class="do" id="cleanup">Clean up</button></div>
+      </div>
+    </div>
+  </section>
+
   <section id="swift" data-nav="light" data-time="1262">
     <div class="split">
       <div class="words">
@@ -203,6 +262,7 @@
       <details><summary>Why does Windows warn me?</summary><p>The program isn't signed by a registered publisher, which costs money every year. The source is public, and each release lists the fingerprint of its file, so you can check that you have the real one.</p></details>
       <details><summary>What do I need?</summary><p>64-bit Windows 11, or Windows 10 version 2004 or newer. Nothing else has to be installed. For a laptop with an ARM processor, such as Snapdragon, there is <a href="https://github.com/Modi-Krish/PillDock/releases/latest/download/PillDock-arm64.exe">a file of its own</a>. Glass for the Windows taskbar itself needs Windows 11.</p></details>
       <details><summary>Does it run on a Chromebook?</summary><p>There is a separate version for Chrome, with the dock, the pill, search, music and calendar notes on every new tab. Chromebooks don't let any app replace their own bar at the bottom. <a href="https://github.com/Modi-Krish/PillDock/blob/main/chromebook/README.md">How to install it</a></p></details>
+      <details><summary>Can the cleaner delete something I need?</summary><p>It only takes what you choose, from places where programs leave things behind. Caches are deleted at once. Everything else is kept for 30 days, and one click puts it back. What is in the Recycle Bin can't be brought back, so it is left out unless you add it.</p></details>
       <details><summary>How do I get rid of it?</summary><p>Like any other app: Settings, Apps, Installed apps, PillDock, Uninstall. Your taskbar returns by itself.</p></details>
       <details><summary>Does it change my taskbar for good?</summary><p>No. PillDock hides the Windows taskbar, or puts glass on it, only while it runs. The normal one also comes back if PillDock crashes or is ended from Task Manager.</p></details>
     </div>
@@ -244,6 +304,8 @@
   <symbol id="i-ear" viewBox="0 0 24 24"><path d="M5 14.500V12a7 7 0 0 1 14 0v2.500M5 14v4.500h2.700V14ZM19 14v4.500h-2.700V14Z" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linejoin="round"/></symbol>
   <symbol id="i-mouse" viewBox="0 0 24 24"><rect x="7.500" y="3.500" width="9" height="17" rx="4.500" fill="none" stroke="currentColor" stroke-width="1.700"/><path d="M12 7v3" stroke="currentColor" stroke-width="1.700" stroke-linecap="round"/></symbol>
   <symbol id="i-spk" viewBox="0 0 24 24"><rect x="6.500" y="3" width="11" height="18" rx="2.500" fill="none" stroke="currentColor" stroke-width="1.700"/><circle cx="12" cy="14.500" r="3" fill="none" stroke="currentColor" stroke-width="1.700"/><circle cx="12" cy="7.300" r="1.100" fill="currentColor"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="15.500" cy="8.500" r="4.500" fill="none" stroke="currentColor" stroke-width="1.700"/><path d="M12.200 11.800 4.500 19.500V21h3v-2h2v-2h2l1.900-1.900" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.500" y="4" width="11" height="13" rx="2.500" fill="none" stroke="currentColor" stroke-width="1.700"/><path d="M15.500 20h-8a3 3 0 0 1-3-3V8" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.200c0-.9 1-1.500 1.800-1l10 6.800c.7.500.7 1.500 0 2l-10 6.800c-.8.500-1.800-.1-1.800-1Z" fill="currentColor"/></symbol>
   <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4.500" width="4.200" height="15" rx="1.400" fill="currentColor"/><rect x="13.800" y="4.500" width="4.200" height="15" rx="1.400" fill="currentColor"/></symbol>
   <symbol id="i-prev" viewBox="0 0 24 24"><path d="M18.500 6.300v11.400c0 .8-.9 1.300-1.600.8L9 13v5H6.500V6H9v5l7.900-5.500c.7-.5 1.600 0 1.600.8Z" fill="currentColor"/></symbol>

@@ -194,8 +194,54 @@
   // It shows by itself what is meant, once you are looking at it.
   new IntersectionObserver((es, o) => es.forEach(e => { if (e.isIntersecting) { o.disconnect(); setTimeout(() => { if (!own) wearShape(1.45); }, still ? 0 : 900); } }), { threshold: 1 }).observe($('.shapes'));
 
+  // ---- a row of pills. The numbers are made up, and the time is the one of this page.
+  const pills = $('#pills'), only = (e, on, off) => new IntersectionObserver(es => es.forEach(x => x.isIntersecting ? on() : off())).observe(e); $('#rowapps').innerHTML = [0, 6, 4, 3].map(n => `<svg viewBox="0 0 48 48">${ICONS[n][3]}</svg>`).join('');
+  let load = Array.from({ length: 27 }, (_, i) => .22 + .16 * Math.sin(i * .9) + .12 * Math.sin(i * 2.3)), mem = 64, rest2 = 1494, holds = false, ticking;
+  function numbers() {
+    load.push(clamp(load[load.length - 1] * .62 + Math.random() * .46, .04, .92)); load.shift(); $('#cpuline').setAttribute('d', 'M' + load.map((v, i) => (i * 2).toFixed(1) + ' ' + (17 - v * 16).toFixed(1)).join(' ')); $('#cpupart').textContent = Math.round(load[26] * 100) + '%';
+    mem = clamp(mem + Math.round((Math.random() - .5) * 3), 58, 71); $('#mempart').textContent = mem + '%'; $('#memsize').textContent = (mem * .1594).toFixed(1) + ' GB'; $('#memring').setAttribute('stroke-dasharray', mem + ' 100'); if (!holds && rest2 > 0) rest2--; $('#timeleft').textContent = clock(rest2); $('#timering').setAttribute('stroke-dasharray', (rest2 / 15).toFixed(1) + ' 100');
+  }
+  only(pills, () => { clearInterval(ticking); ticking = setInterval(numbers, 1000); }, () => clearInterval(ticking)); numbers();
+  $$('#which button').forEach(b => b.addEventListener('click', () => { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); $(`[data-pill=${b.dataset.has}]`).classList.toggle('out', !on); }));
+  const see = s => $(s).scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' }); let copied;
+  $$('[data-pill]').forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.pill; if (k === 'time') see('#today'); else if (k === 'timer') { holds = !holds; b.style.opacity = holds ? .6 : ''; }
+    else if (k === 'code') { clearTimeout(copied); $('#codeword').textContent = 'Copied'; $('#codeicon').setAttribute('href', '#i-ok'); copied = setTimeout(() => { $('#codeword').textContent = '482 913'; $('#codeicon').setAttribute('href', '#i-copy'); }, 1800); } else see('#carebox');
+  }));
+
+  // Your day: things to tick off, and notes that find their place by the time in them.
+  const agenda = $('#agenda'), day2 = [['Standup', 555], ['Design review', 990], ['Dinner with Ola', 1155]]; let hour = 0; const said = m => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+  function days(fresh) {
+    agenda.replaceChildren(...day2.slice().sort((a, b) => (a[1] ?? -1) - (b[1] ?? -1)).map(n => {
+      const d = document.createElement('div'), s = document.createElement('span'), x = document.createElement('button'); if (n[1] != null) { const t = document.createElement('b'); t.textContent = said(n[1]); d.append(t); d.classList.toggle('past', n[1] < hour); }
+      s.textContent = n[0]; x.textContent = '\u00d7'; x.setAttribute('aria-label', 'Remove ' + n[0]); x.addEventListener('click', () => { day2.splice(day2.indexOf(n), 1); days(); }); d.append(s, x); if (n === fresh) d.classList.add('new'); return d;
+    }));
+  }
+  const week = $('#week'), nowDay = new Date(); for (let i = 0; i < 7; i++) { const d = new Date(nowDay); d.setDate(d.getDate() - d.getDay() + i); const s = week.appendChild(document.createElement('span')); if (i === nowDay.getDay()) s.className = 'now'; s.innerHTML = `<small>${d.toLocaleDateString('en', { weekday: 'short' })}</small>${d.getDate()}`; }
+  $$('#todo button').forEach(b => b.addEventListener('click', () => b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true')));
+  $('#jot').addEventListener('submit', e => {
+    e.preventDefault(); const i = $('#jot input'), text = i.value.trim(); if (!text) { i.focus({ preventScroll: true }); return; } const m = text.match(/(^|[^\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])/), words = m ? (text.slice(0, m.index).replace(/\s+at\s*$/i, ' ') + m[1] + text.slice(m.index + m[0].length)).replace(/\s+/g, ' ').replace(/^at\s+|\s+at$/i, '').trim() : text;
+    const n = [words || text, m ? +m[2] * 60 + +m[3] : null]; day2.push(n); if (day2.length > 6) day2.shift(); i.value = ''; days(n);
+  });
+  function hours() { const t = $('#clock').textContent, [h, m] = t.split(':').map(Number); $('#rowclock').textContent = $('#bigclock').textContent = t; $('#hello').textContent = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; const was = hour; hour = h * 60 + m; if (day2.some(n => n[1] != null && n[1] < hour !== n[1] < was)) days(); }
+  new MutationObserver(hours).observe($('#clock'), { childList: true, characterData: true, subtree: true }); days(); hours();
+
+  // ---- the same window over something dark and over something light
+  $$('[data-wall]').forEach(b => b.addEventListener('click', () => { $('#walls').classList.toggle('light', b.dataset.wall === 'light'); $$('[data-wall]').forEach(o => o.setAttribute('aria-pressed', o === b)); }));
+
+  // ---- PC care: what is chosen goes, and all but the caches can come back
+  const heaps = $$('#heaps button'), carefoot = $('#carefoot'), tidy = $('#cleanup'); let score = 74, cleaned = false; const sum = l => l.reduce((a, b) => a + +b.dataset.gb, 0), gb = v => v.toFixed(1) + ' GB', marked = () => heaps.filter(b => b.getAttribute('aria-pressed') === 'true'), cache = b => 'cache' in b.dataset;
+  function rate(to) { const from = score, t0 = performance.now(); score = to; $('#scorering').setAttribute('stroke-dasharray', to + ' 100'); $('#verdict').textContent = to >= 90 ? 'In great shape' : to >= 75 ? 'In good shape' : 'Could do with some care'; if (still) { $('#score').textContent = to; return; } (function go(n) { const t = clamp((n - t0) / 900, 0, 1); $('#score').textContent = Math.round(from + (to - from) * (1 - (1 - t) ** 3)); if (t < 1) requestAnimationFrame(go); })(t0); }
+  function weigh() { const v = sum(marked()); $('#why').textContent = v ? gb(v) + ' can be cleaned up' : 'Nothing is chosen'; tidy.disabled = !v; }
+  heaps.forEach(b => b.addEventListener('click', () => { b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); weigh(); }));
+  tidy.addEventListener('click', () => {
+    const l = marked(), kept = sum(l.filter(b => !cache(b)));
+    if (cleaned) { cleaned = false; heaps.forEach(b => b.disabled = false); tidy.textContent = 'Clean up'; carefoot.textContent = kept ? 'Everything that was kept is back' : 'Nothing is touched before you say so'; rate(74); weigh(); return; }
+    cleaned = true; heaps.forEach(b => b.disabled = true); $('#why').textContent = gb(sum(l)) + ' are free again'; carefoot.textContent = kept ? gb(kept) + ' are kept for 30 days' : 'Programs make caches again'; tidy.textContent = kept ? 'Put it back' : 'Once more'; rate(Math.round(74 + sum(l) / 6.7 * 21));
+  });
+
   // ---- notifications to try, and an hour of quiet
-  const NEWS = [['Messages', 'Maya', 'Are we still on for lunch?', 'Yes please', 'Later'], ['Calendar', 'Design review', 'Starts in 10 minutes', 'Snooze', 'Dismiss'], ['Phone', 'Sam is calling', 'Mobile', 'Answer', 'Decline']]; const notes = $('#notes'), toast = $('#toast'); let told = 0, leave, quiet = false, bell;
+  const NEWS = [['Messages', 'Maya', 'Are we still on for lunch?', 'Yes please', 'Later'], ['Bank', 'Your code', '482 913 is your code. It is valid for 5 minutes.', 'Copy 482 913', 'Dismiss'], ['Calendar', 'Design review', 'Starts in 10 minutes', 'Snooze', 'Dismiss'], ['Phone', 'Sam is calling', 'Mobile', 'Answer', 'Decline']]; const notes = $('#notes'), toast = $('#toast'); let told = 0, leave, quiet = false, bell;
   const card2 = n => `<div class="note"><i>${n[0][0]}</i><div><small>${n[0]}</small><b>${n[1]}</b><span>${n[2]}</span></div></div>`, keep = n => { notes.insertAdjacentHTML('afterbegin', card2(n)); while (notes.children.length > 3) notes.lastElementChild.remove(); };
   keep(['Store', '3 apps were updated', 'Yesterday']); keep(['Photos', 'Your memories are ready', 'Take a look back at last weekend.']);
   function ding() { try { bell ??= new (window.AudioContext || window.webkitAudioContext)(); bell.resume(); for (const [at, f] of [[0, 880], [.13, 1318.5]]) { const o = bell.createOscillator(), g = bell.createGain(), t = bell.currentTime + at; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.16, t + .006); g.gain.exponentialRampToValueAtTime(.0005, t + .9); o.connect(g); g.connect(bell.destination); o.start(t); o.stop(t + 1); } } catch { } }
@@ -208,7 +254,7 @@
 
   // ---- pictures that stand up as you reach them, and things that rise
   const tilts = $$('.tilt img').map(e => ({ e, soft: !!e.closest('.shot') })); function stand() { if (still) return; for (const { e, soft } of tilts) { const r = e.parentElement.getBoundingClientRect(), t = clamp((innerHeight - r.top) / (innerHeight * .78), 0, 1), k = 1 - (1 - (1 - t) ** 3); e.style.transform = k < .001 ? 'none' : `perspective(1600px) rotateX(${(soft ? 14 : 34) * k}deg) scale(${1 - .1 * k})`; } }
-  const seen = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('on'); seen.unobserve(e.target); if (e.target.classList.contains('bars2')) count(e.target); } }), { threshold: .22 }); $$('.words > *, section > h2, section > .lead, .desk, .tune, .how, .traits li, .steps li, .faq details, .final .cta, .panel, .card').forEach(e => { if (e.closest('.hero')) return; e.classList.add('rise'); const k = [...e.parentElement.children].indexOf(e); e.style.setProperty('--d', Math.min(k, 4) * .08 + 's'); seen.observe(e); });
+  const seen = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('on'); seen.unobserve(e.target); if (e.target.classList.contains('bars2')) count(e.target); } }), { threshold: .22 }); $$('.words > *, section > h2, section > .lead, .desk, .tune, .how, .pills, .picks, .under, .traits li, .steps li, .faq details, .final .cta, .panel, .card').forEach(e => { if (e.closest('.hero')) return; e.classList.add('rise'); const k = [...e.parentElement.children].indexOf(e); e.style.setProperty('--d', Math.min(k, 4) * .08 + 's'); seen.observe(e); });
 
   // ---- memory, with the numbers that were really measured (see the note on the page)
   function versus(el, unit, us, them, label) { el.innerHTML = [['us', ...us], ['them', ...them]].map(([c, v, t]) => `<div class="${c}"><b><em style="font-style:normal" data-to="${v}">${still ? v : 0}</em><small>${unit}</small></b><span>${t}</span><i style="--w:${v / Math.max(us[0], them[0]) * 100}"></i></div>`).join(''); el.setAttribute('aria-label', label); seen.observe(el); }
