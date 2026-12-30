@@ -75,6 +75,7 @@ namespace PillDock
         public bool SwitchWindows { get => Get(true); set => Set(value); }  // Alt+Tab
         public bool EmojiKey { get => Get(true); set => Set(value); }       // Win+.
         public bool ClipKey { get => Get(true); set => Set(value); }        // Win+V
+        public bool GlassSettings { get => Get(true); set => Set(value); }  // Win+I and the gears open the settings of Windows on our glass
         public bool ClipHistory { get => Get(false); set => Set(value); }   // only once somebody has said yes
         public bool ShowSenses { get => Get(true); set => Set(value); }     // a sign in the pill while a program uses the camera or the microphone
         public bool ShowMoments { get => Get(true); set => Set(value); }    // volume, charger, USB drives, downloads
@@ -102,7 +103,7 @@ namespace PillDock
         public double Blur { get => Get(30.0); set => Set(Math.Clamp(value, 0, 100)); }
         public double Shadow { get => Get(60.0); set => Set(Math.Clamp(value, 0, 100)); }
         public bool Border { get => Get(true); set => Set(value); }
-        public GlassTheme OwnTheme { get => Get(GlassTheme.Light); set => Set(value); } // the settings window itself; adaptive follows Windows, as Files does
+        public GlassTheme OwnTheme { get => Get(GlassTheme.Light); set => Set(value); } // both settings windows; adaptive follows Windows, as Files does
 
         // Behaviour
         public double HideDelay { get => Get(700.0); set => Set(Math.Clamp(value, 100, 5000)); }

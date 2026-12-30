@@ -57,13 +57,13 @@ namespace PillDock.Overlays
                 // What takes the screen for itself waits until the panel has gone.
                 Action After(Action go) => async () => { done(); await System.Threading.Tasks.Task.Delay(260); go(); };
                 yield return hush = new PanelSquare("\uE708", "Quiet", () => _ = Quiet.On ? Quiet.Stop() : Quiet.Begin(null), "Do not disturb"); yield return focus = new PanelSquare("\uE916", "Focus", () => { if (Countdown.On && Countdown.Focus) Countdown.Stop(); else Countdown.Start(TimeSpan.FromMinutes(25), true); }, "25 minutes without interruptions");
-                yield return this.night = new PanelSquare("\uE771", "Dark", () => { DarkMode.Set(!DarkMode.On); checks = 3; settle.Start(); Update(); }, "Windows' dark mode"); yield return new PanelSquare("\uE924", "Screenshot", After(() => Parts.Open("ms-screenclip:")), "Choose a part of the screen");
+                yield return this.night = new PanelSquare("\uE771", "Dark", () => { Shine.Dark = !Shine.Dark; checks = 3; settle.Start(); Update(); }, "Windows' dark mode"); yield return new PanelSquare("\uE924", "Screenshot", After(() => Parts.Open("ms-screenclip:")), "Choose a part of the screen");
                 yield return new PanelSquare("\uEBC6", "Cast", After(() => Native.WinKey(0x4B)), "Wireless displays"); yield return new PanelSquare("\uE706", "Night light", () => Parts.Open("ms-settings:nightlight"), "Open its settings");
                 if (Pc.Eleven) yield return cc = new PanelSquare("\uE7F0", "Captions", () => { LiveCaptions.Toggle(); checks = 12; settle.Start(); }, "Live captions"); else yield return new PanelSquare("\uE709", "Airplane", () => Parts.Open("ms-settings:network-airplanemode")); yield return new PanelSquare("\uE776", "Access", () => Parts.Open("ms-settings:easeofaccess"), "Accessibility settings");
             }
 
             battery = Parts.Text("", 12.5, false, "Quiet"); var foot = new DockPanel { Margin = new Thickness(12, 6, 4, 0) };
-            var gear = Parts.Button("Round", "\uE713", "Windows settings", () => Parts.Open("ms-settings:")); DockPanel.SetDock(gear, Dock.Right); if (row) { var power = Parts.Power(dark, done); DockPanel.SetDock(power, Dock.Right); foot.Children.Add(power); } foot.Children.Add(gear);
+            var gear = Parts.Button("Round", "\uE713", "Windows settings", () => App.WindowsSettings()); DockPanel.SetDock(gear, Dock.Right); if (row) { var power = Parts.Power(dark, done); DockPanel.SetDock(power, Dock.Right); foot.Children.Add(power); } foot.Children.Add(gear);
             if (row) foreach (var (glyph, name, go) in new (string, string, Action)[] { ("\uE72E", "Lock", () => { done(); Account.Lock(); }), ("\uE9D9", "PC care", () => App.Care()) }) { var b = Parts.Button("Round", glyph, name, go); b.ToolTip = name; DockPanel.SetDock(b, Dock.Right); foot.Children.Add(b); } foot.Children.Add(battery); home.Children.Add(foot);
 
             // Only there while an update waits, or on the day one arrived.
@@ -104,7 +104,7 @@ namespace PillDock.Overlays
             if (bluetooth.IsEnabled) bluetooth.Show(info.BluetoothOn, !info.HasBluetooth ? "Not available" : info.BluetoothOn ? "On" : "Off");
             if (sound != null)
             {
-                sound.Show(info.Volume != null && !info.Muted, info.Volume == null ? "No output" : info.Muted ? "Muted" : info.Output?.Name ?? "On"); hush.Show(Quiet.On); focus.Show(Countdown.On && Countdown.Focus); night.Show(DarkMode.On); cc?.Show(LiveCaptions.Running);
+                sound.Show(info.Volume != null && !info.Muted, info.Volume == null ? "No output" : info.Muted ? "Muted" : info.Output?.Name ?? "On"); hush.Show(Quiet.On); focus.Show(Countdown.On && Countdown.Focus); night.Show(Shine.Dark); cc?.Show(LiveCaptions.Running);
             }
             else
             {

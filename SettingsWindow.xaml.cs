@@ -38,9 +38,9 @@ namespace PillDock
 
         // ---- its glass
 
-        static bool WantsDark(Settings s) => s.OwnTheme == GlassTheme.Adaptive ? !FilesWindow.LightApps() : s.OwnTheme == GlassTheme.Dark;
+        internal static bool WantsDark(Settings s) => s.OwnTheme == GlassTheme.Adaptive ? !FilesWindow.LightApps() : s.OwnTheme == GlassTheme.Dark;
         // Lighter than that of Files: more of what is behind it comes through, and less shadow lies around it. It never gets so clear that the text suffers.
-        static GlassLook Glazed(Settings s, bool dark) => new GlassLook { Transparency = Math.Min(s.Transparency * .75, dark ? 62 : 46), Blur = Math.Max(s.Blur, 70), Shadow = s.Shadow * .7, Border = s.Border, Dark = dark };
+        internal static GlassLook Glazed(Settings s, bool dark) => new GlassLook { Transparency = Math.Min(s.Transparency * .75, dark ? 62 : 46), Blur = Math.Max(s.Blur, 70), Shadow = s.Shadow * .7, Border = s.Border, Dark = dark };
         void Restyle(object sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
             if (shut || e.PropertyName is not (nameof(Settings.OwnTheme) or nameof(Settings.Transparency) or nameof(Settings.Blur) or nameof(Settings.Shadow) or nameof(Settings.Border))) return;
@@ -109,10 +109,10 @@ namespace PillDock
                     Card("PillDock Files"); Toggle("Open from the folder icon in the dock", "Off opens File Explorer from there.", nameof(Settings.FilesFromDock)); DefaultFiles(); Buttons(("Open PillDock Files", () => Files.FilesApp.Launch()));
                     Card("Good to know"); foreach (var (keys, what) in new[] { ("Space", "Look into a file without opening it"), ("Ctrl+F", "Search here; Enter also looks in all folders below"), ("Ctrl+T", "New tab"), ("Ctrl+Shift+D", "Two folders side by side"), ("F2", "Rename, also many at once"), ("Ctrl+Z", "Take back what was moved, renamed or deleted") }) Row(what, null, new TextBlock { Text = keys, Foreground = Tone("Quiet") }); break;
                 case 3:
-                    Card("Instead of Windows"); Toggle("Start with the Windows key", "Off gives the key back to the Windows Start menu.", nameof(Settings.WindowsKey)); Toggle("Alt+Tab", "All open windows as live pictures in glass.", nameof(Settings.SwitchWindows)); Toggle("Emoji with Win and .", null, nameof(Settings.EmojiKey)); Toggle("What you copied with Win+V", null, nameof(Settings.ClipKey));
+                    Card("Instead of Windows"); Toggle("Start with the Windows key", "Off gives the key back to the Windows Start menu.", nameof(Settings.WindowsKey)); Toggle("Alt+Tab", "All open windows as live pictures in glass.", nameof(Settings.SwitchWindows)); Toggle("Emoji with Win and .", null, nameof(Settings.EmojiKey)); Toggle("What you copied with Win+V", null, nameof(Settings.ClipKey)); Toggle("Windows settings in glass", "Win+I and the gears open PillDock's light version. Off opens the one of Windows.", nameof(Settings.GlassSettings));
                     Card("Privacy"); Toggle("Remember what I copy", "The last 25 things, in memory only. What password managers mark as private is never kept.", nameof(Settings.ClipHistory)); Note("While a program with administrator rights is in front, Windows answers these keys itself."); break;
                 case 4:
-                    Card("Theme"); Choice("Glass", "Adaptive picks light or dark from what is behind each pill.", settings.Theme, v => settings.Theme = v); Choice("This window", "Its glass is lighter than that of Files.", settings.OwnTheme, v => settings.OwnTheme = v, v => v == GlassTheme.Adaptive ? "Like Windows" : v.ToString(), "Own");
+                    Card("Theme"); Choice("Glass", "Adaptive picks light or dark from what is behind each pill.", settings.Theme, v => settings.Theme = v); Choice("Settings windows", "This one and the settings of Windows. Their glass is lighter than that of Files.", settings.OwnTheme, v => settings.OwnTheme = v, v => v == GlassTheme.Adaptive ? "Like Windows" : v.ToString(), "Own");
                     Card("Material"); Slide("Transparency", nameof(Settings.Transparency), 0, 100, "{0:0}%"); Slide("Extra blur", nameof(Settings.Blur), 0, 100, "{0:0}%", "Added to the blur Windows always applies.");
                     Slide("Shadow", nameof(Settings.Shadow), 0, 100, "{0:0}%"); Toggle("Glass border", null, nameof(Settings.Border)); break;
                 case 5:

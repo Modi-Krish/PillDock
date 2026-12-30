@@ -114,7 +114,7 @@ namespace PillDock.Overlays
             return m;
         }
 
-        void Open(Entry e) { done(); Parts.Open(e.Open); }
+        void Open(Entry e) { done(); if (e.Kind == EntryKind.Setting && settings.GlassSettings && PcSettings.Takes(e.Open) is string page) App.WindowsSettings(page); else Parts.Open(e.Open); }
         static void Admin(Entry e)
         {
             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Target ?? e.Open) { UseShellExecute = true, Verb = "runas" })?.Dispose(); }
@@ -224,8 +224,8 @@ namespace PillDock.Overlays
             var name = Parts.Text(Account.Name, 13); name.Margin = new Thickness(10, 0, 6, 0); var who = new StackPanel { Orientation = Orientation.Horizontal }; who.Children.Add(face); who.Children.Add(name);
             var me = Parts.Button("Row", who, "Your account", () => { done(); Parts.Open("ms-settings:yourinfo"); }); me.Height = 44; me.Padding = new Thickness(6, 0, 8, 0); d.Children.Add(me);
             Power = Parts.Power(dark, done); DockPanel.SetDock(Power, Dock.Right); d.Children.Add(Power);
-            var gear = Parts.Button("Round", "\uE713", "Windows settings", () => { done(); Parts.Open("ms-settings:"); }); gear.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(gear, Dock.Right); d.Children.Add(gear); return d;
+            var gear = Parts.Button("Round", "\uE713", "Windows settings", () => { done(); App.WindowsSettings(); }); gear.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(gear, Dock.Right); d.Children.Add(gear); return d;
         }
-        static BitmapImage Photo(string path) { var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = 96; b.UriSource = new Uri(path); b.EndInit(); b.Freeze(); return b; }
+        internal static BitmapImage Photo(string path) { var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = 96; b.UriSource = new Uri(path); b.EndInit(); b.Freeze(); return b; }
     }
 }

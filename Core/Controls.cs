@@ -57,19 +57,6 @@ namespace PillDock
         }
     }
 
-    // Windows' own dark mode, for its apps and for itself.
-    static class DarkMode
-    {
-        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern bool SendNotifyMessage(IntPtr h, uint m, IntPtr w, string l);
-        const string Key = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
-        public static bool On { get { using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Key); return k?.GetValue("AppsUseLightTheme") is int n && n == 0; } }
-        public static void Set(bool dark)
-        {
-            try { using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(Key)) foreach (var name in new[] { "AppsUseLightTheme", "SystemUsesLightTheme" }) k.SetValue(name, dark ? 0 : 1, Microsoft.Win32.RegistryValueKind.DWord); SendNotifyMessage((IntPtr)0xFFFF, 0x1A, IntPtr.Zero, "ImmersiveColorSet"); } // everybody is told, as Windows' own settings do
-            catch (Exception ex) when (ex is UnauthorizedAccessException || ex is System.Security.SecurityException || ex is System.IO.IOException) { Log.Error("dark mode", ex); }
-        }
-    }
-
     static class LiveCaptions
     {
         public static bool Running { get { var p = Process.GetProcessesByName("LiveCaptions"); foreach (var x in p) x.Dispose(); return p.Length > 0; } }

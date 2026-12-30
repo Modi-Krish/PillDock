@@ -4,7 +4,7 @@ using System.Threading;
 
 namespace PillDock
 {
-    // Listens for a few keys that PillDock answers instead of Windows: the Windows key on its own (Start), Win+. (emoji), Win+V (what was copied) and
+    // Listens for a few keys that PillDock answers instead of Windows: the Windows key on its own (Start), Win+. (emoji), Win+V (what was copied), Win+I (settings) and
     // Alt+Tab. Everything else is passed on untouched. Other keys are only looked at to tell a shortcut from a single press; nothing is kept.
     sealed class WinKey : IDisposable
     {
@@ -19,13 +19,13 @@ namespace PillDock
         [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandle(string name);
 
-        const uint Mask = 0x8001, TAB = 9, SHIFT = 0x10, CTRL = 0x11, ALT = 0x12, ESC = 0x1B, LEFT = 0x25, RIGHT = 0x27, V = 0x56, LWIN = 0x5B, RWIN = 0x5C, LALT = 0xA4, RALT = 0xA5, SEMICOLON = 0xBA, DOT = 0xBE;
+        const uint Mask = 0x8001, TAB = 9, SHIFT = 0x10, CTRL = 0x11, ALT = 0x12, ESC = 0x1B, LEFT = 0x25, RIGHT = 0x27, I = 0x49, V = 0x56, LWIN = 0x5B, RWIN = 0x5C, LALT = 0xA4, RALT = 0xA5, SEMICOLON = 0xBA, DOT = 0xBE;
         readonly Action<string> pressed; readonly Hook proc; readonly Thread thread; uint id, eaten; IntPtr hook; bool down, alone, used, switching; readonly ManualResetEventSlim ready = new ManualResetEventSlim();
         public bool Working => hook != IntPtr.Zero;
-        public volatile bool Start, Emoji, Copied, Switch; // which of them PillDock answers
+        public volatile bool Start, Emoji, Copied, Switch, Control; // which of them PillDock answers
         internal static int Brake; // for the tests: letting go of the Windows key is noticed this many milliseconds late
 
-        // Tells "start", "emoji", "clips", and for Alt+Tab "next", "back", "done" or "cancel". The hook has a thread to itself, so typing never waits for
+        // Tells "start", "emoji", "clips", "settings", and for Alt+Tab "next", "back", "done" or "cancel". The hook has a thread to itself, so typing never waits for
         // whatever else the app is doing.
         public WinKey(Action<string> pressed)
         {
@@ -68,7 +68,7 @@ namespace PillDock
                 else if (press && down)
                 {
                     alone = false; bool plain = !Held(SHIFT) && !Held(CTRL) && !Held(ALT);
-                    if (plain && (k.Vk == V && Copied || k.Vk is DOT or SEMICOLON && Emoji)) { if (eaten != k.Vk) { eaten = k.Vk; used = true; Native.Tap(0xE8); pressed(k.Vk == V ? "clips" : "emoji"); } return (IntPtr)1; }
+                    if (plain && (k.Vk == V && Copied || k.Vk == I && Control || k.Vk is DOT or SEMICOLON && Emoji)) { if (eaten != k.Vk) { eaten = k.Vk; used = true; Native.Tap(0xE8); pressed(k.Vk == V ? "clips" : k.Vk == I ? "settings" : "emoji"); } return (IntPtr)1; }
                 }
                 // Alt+Tab. The program in front has seen Alt go down and will see it come up; the unused key keeps it from opening its menu then.
                 else if (k.Vk == TAB && press && Switch && (k.Flags & 0x20) != 0 && !Held(CTRL)) { if (!switching) { switching = true; Native.Tap(0xE8); } eaten = TAB; pressed(Held(SHIFT) ? "back" : "next"); return (IntPtr)1; }

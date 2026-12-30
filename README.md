@@ -108,6 +108,20 @@ Right-click the dock and choose **PC care**, or open it from quick settings.
 - **Clean up.** Choose what goes. Caches are deleted at once; everything else is kept for 30 days, and one click puts it back.
 - **What starts with Windows.** Switch off what you don't need. Nothing is removed, and you can switch it on again.
 
+## The settings of Windows, in glass
+
+<p align="center">
+  <img src="docs/images/windows-settings.png" width="820" alt="Settings window in glass on the page Personalisation, with two wallpapers and switches for dark mode, transparency and animations">
+</p>
+
+**Win+I** opens a lighter version of the Windows settings.
+
+- **Changed right there:** brightness, resolution and refresh rate, Wi-Fi, Bluetooth, sound, dark mode, wallpaper, power mode and sleep, mouse, keyboard, the clock, and uninstalling programs.
+- **Safe to try.** A new resolution goes back by itself after 15 seconds unless you keep it.
+- **One search for both.** It finds the pages here and all the others, which open in Windows' own settings.
+
+Rather have the original? Switch off **Windows settings in glass** under **Settings › Keys**.
+
 ## Keys that do more
 
 <p align="center">
@@ -117,6 +131,7 @@ Right-click the dock and choose **PC care**, or open it from quick settings.
 - **Alt+Tab** shows every window as a live picture in glass.
 - **Win+.** opens all emoji Windows knows, with search. Enter types the first one.
 - **Win+V** shows the last 25 things you copied, if you switch that on. They stay in memory and never reach the disk.
+- **Win+I** opens the [settings of Windows, in glass](#the-settings-of-windows-in-glass).
 - **A word at the top** when the volume changes, the charger is plugged in, a USB drive arrives or a download is done. Click it to go there.
 
 Each of these can be switched off.
@@ -290,7 +305,7 @@ If you take the first file on an ARM laptop, it still works, and PillDock change
 | Look inside a file | Select it in PillDock Files and press Space |
 | Two folders side by side | Ctrl+Shift+D in PillDock Files |
 | Rename many files at once | Select them and press F2 |
-| Emoji; what you copied | Win+. and Win+V |
+| Emoji; what you copied; settings of Windows | Win+., Win+V and Win+I |
 | Close a panel | Esc, or click anywhere else |
 | Open the settings | Right-click a dock icon, or start PillDock again |
 | Exit | Right-click a dock icon, then **Exit PillDock** |
@@ -356,7 +371,7 @@ In `%LOCALAPPDATA%\PillDock`. To remove PillDock completely, turn off **Start wi
 <summary><b>What can't it do?</b></summary>
 <br>
 
-- Airplane mode and energy saver can't be switched by apps like this one, so those tiles open Windows Settings.
+- Airplane mode and energy saver can't be switched by apps like this one, so those tiles open Windows Settings. So do printers, VPN, the accent colour and the size of text.
 - PillDock Files can't open archives that are locked with a password yet, and it doesn't replace the Open and Save windows of other programs.
 - While a program with administrator rights is in front, Windows answers the Windows key and Alt+Tab itself. The dock and the pill still answer the mouse.
 - Tray icons of background apps are out of sight while the dock replaces the taskbar.

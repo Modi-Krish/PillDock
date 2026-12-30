@@ -126,14 +126,14 @@ namespace PillDock.Overlays
         public ButtonBase Main => main; public ToggleButton Flip { get; }
         public string State => state.Text;
 
-        public PanelTile(string glyph, string name, Action click, Action more = null, bool switches = true)
+        public PanelTile(string glyph, string name, Action click, Action more = null, bool switches = true, bool inside = false) // "inside": what it opens is ours
         {
             this.name = name; CornerRadius = new CornerRadius(28); Height = 56; Margin = new Thickness(4); this.Colour(BackgroundProperty, "Tile");
             symbol = Parts.Symbol(glyph, 17); disc = new Border { Width = 38, Height = 38, CornerRadius = new CornerRadius(19), Child = symbol }; state = Parts.Text("", 11.5, false, "Quiet");
             var words = new StackPanel { Margin = new Thickness(9, 0, 2, 1), VerticalAlignment = VerticalAlignment.Center }; words.Children.Add(Parts.Text(name, 12.5, true)); words.Children.Add(state);
             var row = new DockPanel(); bool paged = more != null; TranslateTransform nudge = null; if (!paged) { DockPanel.SetDock(disc, Dock.Left); row.Children.Add(disc); }
             else { var go = Parts.Symbol("\uE76C", 11, "Quiet"); go.RenderTransform = nudge = new TranslateTransform(); go.Margin = new Thickness(0, 0, 14, 0); DockPanel.SetDock(go, Dock.Right); row.Children.Add(go); }
-            if (!switches) { var go = Parts.Symbol("\uE8A7", 11, "Quiet"); go.Margin = new Thickness(0, 0, 14, 0); DockPanel.SetDock(go, Dock.Right); row.Children.Add(go); }
+            if (!switches) { var go = Parts.Symbol(inside ? "\uE76C" : "\uE8A7", 11, "Quiet"); go.Margin = new Thickness(0, 0, 14, 0); DockPanel.SetDock(go, Dock.Right); row.Children.Add(go); }
             row.Children.Add(words);
             main = switches && !paged ? new ToggleButton() : new Button(); main.Content = row; main.Padding = new Thickness(8, 0, 0, 0); main.SetResourceReference(StyleProperty, "Row"); main.Height = 56; Shape.SetLight(main, 0);
             // Windows decides whether a switch really moved, so it only changes when Windows reports it.

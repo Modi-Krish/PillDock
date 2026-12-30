@@ -107,7 +107,7 @@ namespace PillDock.Glass
             glass = new GlassCapsule(Corner, true); stage.Children.InsertAtTop(glass.Visual); glass.Apply(600 * scale, scale, look); glass.Resize(new Vector2(900, 600));
             under = GlassEngine.Compositor.CreateContainerVisual(); behind.Root.Children.InsertAtTop(under); under.Children.InsertAtTop(glass.Shadow);
 
-            source = new HwndSource(new HwndSourceParameters("PillDock content") { ParentWindow = Handle, WindowStyle = 0x56000000, ExtendedWindowStyle = 0, UsesPerPixelTransparency = true, TreatAsInputRoot = true, Width = 900, Height = 600 });
+            source = new HwndSource(new HwndSourceParameters("PillDock content") { ParentWindow = Handle, WindowStyle = 0x56000000, ExtendedWindowStyle = 0, UsesPerPixelTransparency = true, TreatAsInputRoot = true, Width = 1, Height = 1 }); // WPF never gives back the first picture it makes for such a window, so that one is as small as can be
             source.CompositionTarget.RenderMode = RenderMode.SoftwareOnly; source.AddHook(Child); source.RootVisual = room;
             SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, NOSIZE | NOMOVE | NOZORDER | NOACTIVATE | FRAMECHANGED);
         }
@@ -254,7 +254,7 @@ namespace PillDock.Glass
 
         public void Dispose()
         {
-            if (gone) return; gone = true;
+            if (gone) return; gone = true; glass.Drop();
             source.Dispose(); target.Dispose(); behind.Dispose(); windows.Remove(Handle); DestroyWindow(Handle);
         }
     }

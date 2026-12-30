@@ -143,8 +143,8 @@ namespace PillDock
             T Watched<T>(T o) where T : PillOverlay { o.Hide.Changed += on => { Used(); Hub.Watch(); if (o is StatusOverlay) { if (on) { Moment.Close(); Quiet.Look(); } Popup.Place(); } }; o.PanelClosed += () => { Used(); Popup.Place(); }; o.PanelOpened += () => { if (o.Panel.Content is DayPanel { Tab: "notices" }) Popup.Clear(); if (o is StatusOverlay) { if (o.Panel.Showing is "notices" or "date") Popup.Clear(); else Popup.Place(); } }; return o; }
             foreach (var o in Pills) o.HoldForSettings(settingsWindow?.Preview == true);
             // The key opens our Start only while there is a dock to open it from.
-            bool dock = Floor.Any(), take = dock && (Settings.WindowsKey || Settings.EmojiKey || Settings.ClipKey) || Settings.SwitchWindows; if (take && Key == null) Key = new WinKey(what => Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => Pressed(what)))); else if (!take && Key != null) { Key.Dispose(); Key = null; }
-            if (Key != null) { Key.Start = dock && Settings.WindowsKey; Key.Emoji = dock && Settings.EmojiKey; Key.Copied = dock && Settings.ClipKey; Key.Switch = Settings.SwitchWindows; }
+            bool dock = Floor.Any(), take = dock && (Settings.WindowsKey || Settings.EmojiKey || Settings.ClipKey) || Settings.SwitchWindows || Settings.GlassSettings; if (take && Key == null) Key = new WinKey(what => Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => Pressed(what)))); else if (!take && Key != null) { Key.Dispose(); Key = null; }
+            if (Key != null) { Key.Start = dock && Settings.WindowsKey; Key.Emoji = dock && Settings.EmojiKey; Key.Copied = dock && Settings.ClipKey; Key.Switch = Settings.SwitchWindows; Key.Control = Settings.GlassSettings; }
             idle.IsEnabled = Settings.PlayerAfter != PlayerWait.Never; ApplyTaskbar(); HearToasts(Settings.NoticePopups && !testing); Hub.Watch(); Feel();
 
             void Match<T>(List<T> have, bool enabled, Func<Display, T> make) where T : PillOverlay
@@ -162,7 +162,7 @@ namespace PillDock
         // The self-test only listens while it sends notifications of its own, so nobody's real ones end up in its pictures.
         internal void HearToasts(bool on) { if (on && toasts == null) toasts = new Toasts(t => { Codes.Heard(t.Title, t.Body); return Quiet.Own || Popup.Show(t); }, k => Popup.Went(k), () => { if (!Quiet.Own) Chime.ForNotice(Info.Audio, Settings.NoticeSound); }); else if (!on && toasts != null) { toasts.Dispose(); toasts = null; } }
 
-        void Pressed(string what) { if (ending) return; if (what is "next" or "back" or "done" or "cancel") { foreach (var o in Pills) if (what == "next") o.Panel?.Close(false); Switcher.Press(what); Used(); } else StartKey(what); }
+        void Pressed(string what) { if (ending) return; if (what is "next" or "back" or "done" or "cancel") { foreach (var o in Pills) if (what == "next") o.Panel?.Close(false); Switcher.Press(what); Used(); } else if (what == "settings") { Player?.Leave(); Native.MayComeForward(); WindowsSettings(); } else StartKey(what); }
 
         // Opens or closes Start, emoji or what was copied, on the display the pointer is on.
         void StartKey(string what)
@@ -176,7 +176,7 @@ namespace PillDock
         readonly DispatcherTimer still = Once(20000); bool rested;
         // Starts the wait again whenever something of PillDock is used.
         void Used() { rested = false; Again(still); }
-        void Settle() { if (rested || Player != null || Popup.IsOpen || settingsWindow != null || CareWindow.Open != null || Docks.Any(d => d.Peek?.IsOpen == true) || Pills.Any(o => o.Panel?.IsOpen == true || o.Hide.Shown && o.Hide.Automatic)) { if (!rested) Again(still); return; } rested = true; foreach (var o in Pills) o.Tidy(); Popup.Tidy(); Chime.Tidy(); _ = Thrift.Rest(); }
+        void Settle() { if (rested || Player != null || Popup.IsOpen || settingsWindow != null || CareWindow.Open != null || PcSettings.Open != null || Docks.Any(d => d.Peek?.IsOpen == true) || Pills.Any(o => o.Panel?.IsOpen == true || o.Hide.Shown && o.Hide.Automatic)) { if (!rested) Again(still); return; } rested = true; foreach (var o in Pills) o.Tidy(); Popup.Tidy(); Chime.Tidy(); _ = Thrift.Rest(); }
 
         // ---- updates
 
@@ -236,6 +236,9 @@ namespace PillDock
             else if (Settings.DockEnabled && tray != null) { tray.Dispose(); tray = null; }
         }
 
+        internal static App Current0 => Current as App; // null in tests that run without the whole app
+        // The settings of Windows, on our glass or as they come.
+        internal static void WindowsSettings(string page = "home") { if (Current is not App { ending: false } a) return; foreach (var o in a.Pills) o.Panel?.Close(false); if (a.Settings.GlassSettings) PcSettings.Show(a.Settings, a.Info, page); else Parts.Open("ms-settings:"); }
         internal static void Care(string page = "home") { if (Current is App { ending: false } a) { foreach (var o in a.Pills) o.Panel?.Close(false); CareWindow.Show(a.Settings, page); } }
         internal void ShowSettings() => ShowSettings(-1);
         internal void ShowSettings(int page)
@@ -261,7 +264,7 @@ namespace PillDock
             // Settings is null in a second instance, which must not touch the first one's taskbar.
             if (Settings != null)
             {
-                CareWindow.Open?.Dispose(); Settings.Save(); Key?.Dispose(); Moments?.Dispose(); Switcher?.Dispose(); Clips?.Dispose(); idle.Stop(); Player?.Close(); toasts?.Dispose(); toasts = null; Popup?.Dispose(); foreach (var o in Pills.ToList()) o.Dispose();
+                CareWindow.Open?.Dispose(); PcSettings.Open?.Dispose(); Settings.Save(); Key?.Dispose(); Moments?.Dispose(); Switcher?.Dispose(); Clips?.Dispose(); idle.Stop(); Player?.Close(); toasts?.Dispose(); toasts = null; Popup?.Dispose(); foreach (var o in Pills.ToList()) o.Dispose();
                 // A new version takes over at once, so the Windows taskbar doesn't come back in between.
                 if (HandingOver) { glass?.Finish(); NativeTaskbar.FreeAll(true); Watchdog.Dismiss(); } else RestoreTaskbar(); tray?.Dispose(); Hub.Dispose();
             }
