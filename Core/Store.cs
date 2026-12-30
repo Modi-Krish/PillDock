@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text.Json;
 
 namespace PillDock
 {
@@ -14,6 +15,19 @@ namespace PillDock
 
         // For somebody who declines the terms: not even an empty folder stays.
         public static void LeaveNothing() { try { if (!Beside && Directory.Exists(Folder) && Directory.GetFileSystemEntries(Folder).Length == 0) Directory.Delete(Folder); } catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { } }
+
+        // Small lists of the user's own, such as notes. One that can't be read is kept beside the new one.
+        public static T Read<T>(string name) where T : class
+        {
+            string file = File(name); try { return System.IO.File.Exists(file) ? JsonSerializer.Deserialize<T>(System.IO.File.ReadAllText(file)) : null; }
+            catch (Exception ex) when (ex is IOException || ex is JsonException || ex is UnauthorizedAccessException) { Log.Error(name, ex); try { System.IO.File.Copy(file, file + ".bad", true); } catch (Exception no) when (no is IOException || no is UnauthorizedAccessException) { } return null; }
+        }
+        static readonly JsonSerializerOptions style = new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        public static void Write(string name, object what)
+        {
+            string file = File(name); try { System.IO.File.WriteAllText(file + ".new", JsonSerializer.Serialize(what, what.GetType(), style)); System.IO.File.Move(file + ".new", file, true); }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { Log.Error(name, ex); }
+        }
 
         static string Pick()
         {

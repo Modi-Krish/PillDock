@@ -41,6 +41,19 @@ namespace PillDock.Overlays
             var b = new Button { Content = content }; b.SetResourceReference(FrameworkElement.StyleProperty, style); AutomationProperties.SetName(b, name); b.Click += (s, e) => { if (e.OriginalSource == b) click?.Invoke(); }; return b; // a button may lie inside another one, which must not take the click for its own
         }
 
+        // The button that opens the ways to leave the PC.
+        public static Button Power(Func<bool> dark, Action done)
+        {
+            var b = Button("Round", "\uE7E8", "Power", null); b.VerticalAlignment = VerticalAlignment.Center;
+            b.Click += (s, e) =>
+            {
+                var m = new ContextMenu { PlacementTarget = b, Placement = PlacementMode.Top, HorizontalOffset = -150 }; MenuHost.Dress(m, dark());
+                void Way(string text, string glyph, Action go) => m.Items.Add(MenuHost.Item(text, () => { done(); go(); }, glyph));
+                Way("Lock", "\uE72E", Account.Lock); Way("Sleep", "\uE708", Account.Sleep); Way("Sign out", "\uF3B1", Account.SignOut); m.Items.Add(new Separator()); Way("Restart", "\uE777", Account.Restart); Way("Shut down", "\uE7E8", Account.TurnOff); m.IsOpen = true; MenuHost.Current = m;
+            };
+            return b;
+        }
+
         // Everything drawn on glass takes its colours from here, for light or dark glass.
         public static void Colours(ResourceDictionary to, bool dark)
         {
@@ -72,6 +85,19 @@ namespace PillDock.Overlays
             try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true })?.Dispose(); }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is System.IO.FileNotFoundException) { Log.Error("open " + target, ex); }
         }
+    }
+
+    // A square with a symbol and its name below. It is lit while what it switches is on.
+    sealed class PanelSquare : Button
+    {
+        readonly TextBlock symbol, name; readonly string title;
+        public PanelSquare(string glyph, string title, Action click, string tip = null)
+        {
+            this.title = title; SetResourceReference(StyleProperty, "Row"); Height = 66; Margin = new Thickness(4); Shape.SetCorner(this, new CornerRadius(20)); symbol = Parts.Symbol(glyph, 17); name = Parts.Text(title, 11); name.HorizontalAlignment = HorizontalAlignment.Center; name.Margin = new Thickness(2, 6, 2, 0);
+            var both = new StackPanel(); both.Children.Add(symbol); both.Children.Add(name); Content = both; if (tip != null) ToolTip = tip; Click += (s, e) => click(); Show(false);
+        }
+        public bool Lit { get; private set; }
+        public void Show(bool on) { Lit = on; SetResourceReference(BackgroundProperty, on ? "Accent" : "Tile"); foreach (var t in new[] { symbol, name }) t.Colour(TextBlock.ForegroundProperty, on ? "OnAccent" : "Ink"); AutomationProperties.SetName(this, on ? title + ", on" : title); }
     }
 
     // A slider that jumps to the pointer and follows it from wherever it is pressed.

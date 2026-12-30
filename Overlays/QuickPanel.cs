@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 
@@ -14,6 +16,8 @@ namespace PillDock.Overlays
         readonly Button mute; readonly TextBlock battery; readonly Latest dim = new Latest(v => Brightness.Write(v));
         readonly System.Windows.Threading.DispatcherTimer settle = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
 
+        // The kind that belongs to the row of pills has small squares for what is only switched, and the ways to leave the PC.
+        readonly PanelTile sound; PanelSquare hush, focus, night, cc; public IReadOnlyList<PanelSquare> Squares { get; } = Array.Empty<PanelSquare>();
         int checks;
         // For the self-test.
         public PanelTile Bluetooth => bluetooth; public PanelTile Captions => captions; public PanelSlider Dimmer => brightness; public PanelSlider Loudness => volume; public Button Mute => mute;
@@ -28,9 +32,9 @@ namespace PillDock.Overlays
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(() => { if (Page != null) Page.Back.Focus(); else wifi.Main.Focus(); })); if (back) Update();
         }
 
-        public QuickPanel(SystemInfo info, string start = "quick")
+        public QuickPanel(SystemInfo info, string start = "quick", Func<bool> dark = null, Action done = null)
         {
-            this.info = info; Margin = new Thickness(14);
+            bool row = done != null; this.info = info; Margin = new Thickness(14);
             wifi = new PanelTile("\uE701", "Wi-Fi", () => Switch(wifi, info.WifiOn, info.SetWifi, "ms-settings:network-wifi"), () => Go("wifi"));
             bluetooth = new PanelTile("\uE702", "Bluetooth", () => Switch(bluetooth, info.BluetoothOn, info.SetBluetooth, "ms-settings:bluetooth"), () => Go("bluetooth"));
             airplane = new PanelTile("\uE709", "Airplane mode", () => Parts.Open("ms-settings:network-airplanemode"), null, false);
@@ -39,17 +43,28 @@ namespace PillDock.Overlays
             access = new PanelTile("\uE776", "Accessibility", () => Parts.Open("ms-settings:easeofaccess"), null, false);
             var tiles = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
             var night = new PanelTile("\uE706", "Night light", () => Parts.Open("ms-settings:nightlight"), null, false); night.Show(false, "Open settings"); // Windows 10 has no live captions
-            foreach (var t in new[] { wifi, bluetooth, airplane, saver, Pc.Eleven ? captions : night, access }) tiles.Children.Add(t);
-            home.Children.Add(tiles); quiet = new PanelTile("\uE708", "Do not disturb", () => _ = Quiet.On ? Quiet.Stop() : Quiet.Begin(null), () => Go("quiet")); var last = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 }; Care = new PanelTile("\uE9D9", "PC care", () => App.Care(), null, false); Care.Show(false, CareWindow.Score is int score ? $"Score {score}" : "How it's doing"); last.Children.Add(quiet); last.Children.Add(Care); home.Children.Add(last);
+            foreach (var t in row ? new[] { wifi, bluetooth } : new[] { wifi, bluetooth, airplane, saver, Pc.Eleven ? captions : night, access }) tiles.Children.Add(t);
+            home.Children.Add(tiles); quiet = new PanelTile("\uE708", "Do not disturb", () => _ = Quiet.On ? Quiet.Stop() : Quiet.Begin(null), () => Go("quiet")); var last = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 }; Care = new PanelTile("\uE9D9", "PC care", () => App.Care(), null, false); Care.Show(false, CareWindow.Score is int score ? $"Score {score}" : "How it's doing"); if (!row) { last.Children.Add(quiet); last.Children.Add(Care); home.Children.Add(last); }
+            else home.Children.Add(sound = new PanelTile("\uE767", "Sound", () => info.SetMuted(!info.Muted), () => Go("sound")));
 
             var sliders = new Border { CornerRadius = new CornerRadius(22), Margin = new Thickness(4, 8, 4, 4), Padding = new Thickness(6) }.Colour(Border.BackgroundProperty, "Tile"); var rows = new StackPanel(); sliders.Child = rows;
             mute = Parts.Button("Round", "\uE767", "Mute", () => info.SetMuted(!info.Muted));
             if (Brightness.Read() is int now) { brightness.Report(now); brightness.Moved += dim.Set; rows.Children.Add(Row(new Border { Width = 34, Height = 34, Child = Parts.Symbol("\uE706", 16) }, brightness, new Border { Width = 34 })); }
             volume.Moved += info.SetVolume; Speakers = Parts.Button("Round", "\uE76C", "Choose the sound output", () => Go("sound")); Speakers.FontSize = 11; Speakers.ToolTip = "Choose the sound output"; rows.Children.Add(Row(mute, volume, Speakers));
-            home.Children.Add(sliders); Others(rows);
+            home.Children.Add(sliders); Others(rows); if (row) { var squares = new System.Windows.Controls.Primitives.UniformGrid { Columns = 4, Margin = new Thickness(0, 4, 0, 0) }; foreach (var q in Squares = Small().ToList()) squares.Children.Add(q); home.Children.Add(squares); }
+            IEnumerable<PanelSquare> Small()
+            {
+                // What takes the screen for itself waits until the panel has gone.
+                Action After(Action go) => async () => { done(); await System.Threading.Tasks.Task.Delay(260); go(); };
+                yield return hush = new PanelSquare("\uE708", "Quiet", () => _ = Quiet.On ? Quiet.Stop() : Quiet.Begin(null), "Do not disturb"); yield return focus = new PanelSquare("\uE916", "Focus", () => { if (Countdown.On && Countdown.Focus) Countdown.Stop(); else Countdown.Start(TimeSpan.FromMinutes(25), true); }, "25 minutes without interruptions");
+                yield return this.night = new PanelSquare("\uE771", "Dark", () => { DarkMode.Set(!DarkMode.On); checks = 3; settle.Start(); Update(); }, "Windows' dark mode"); yield return new PanelSquare("\uE924", "Screenshot", After(() => Parts.Open("ms-screenclip:")), "Choose a part of the screen");
+                yield return new PanelSquare("\uEBC6", "Cast", After(() => Native.WinKey(0x4B)), "Wireless displays"); yield return new PanelSquare("\uE706", "Night light", () => Parts.Open("ms-settings:nightlight"), "Open its settings");
+                if (Pc.Eleven) yield return cc = new PanelSquare("\uE7F0", "Captions", () => { LiveCaptions.Toggle(); checks = 12; settle.Start(); }, "Live captions"); else yield return new PanelSquare("\uE709", "Airplane", () => Parts.Open("ms-settings:network-airplanemode")); yield return new PanelSquare("\uE776", "Access", () => Parts.Open("ms-settings:easeofaccess"), "Accessibility settings");
+            }
 
             battery = Parts.Text("", 12.5, false, "Quiet"); var foot = new DockPanel { Margin = new Thickness(12, 6, 4, 0) };
-            var gear = Parts.Button("Round", "\uE713", "Windows settings", () => Parts.Open("ms-settings:")); DockPanel.SetDock(gear, Dock.Right); foot.Children.Add(gear); foot.Children.Add(battery); home.Children.Add(foot);
+            var gear = Parts.Button("Round", "\uE713", "Windows settings", () => Parts.Open("ms-settings:")); DockPanel.SetDock(gear, Dock.Right); if (row) { var power = Parts.Power(dark, done); DockPanel.SetDock(power, Dock.Right); foot.Children.Add(power); } foot.Children.Add(gear);
+            if (row) foreach (var (glyph, name, go) in new (string, string, Action)[] { ("\uE72E", "Lock", () => { done(); Account.Lock(); }), ("\uE9D9", "PC care", () => App.Care()) }) { var b = Parts.Button("Round", glyph, name, go); b.ToolTip = name; DockPanel.SetDock(b, Dock.Right); foot.Children.Add(b); } foot.Children.Add(battery); home.Children.Add(foot);
 
             // Only there while an update waits, or on the day one arrived.
             if (Updater.Ready || Updater.State.Updated > DateTime.Now.AddHours(-20))
@@ -58,7 +73,7 @@ namespace PillDock.Overlays
                 News = Parts.Button(ready ? "Main" : "Text", ready ? "Update now" : "What's new", ready ? "Update now" : "What's new", () => { if (ready) app.UpdateNow(); else app.ShowSettings(SettingsWindow.UpdatesPage); }); News.VerticalAlignment = VerticalAlignment.Center; var line = new DockPanel { Margin = new Thickness(6, 8, 10, 8) }; DockPanel.SetDock(News, Dock.Right); line.Children.Add(News); line.Children.Add(words); home.Children.Insert(0, new Border { CornerRadius = new CornerRadius(22), Margin = new Thickness(4, 2, 4, 6), Child = line }.Colour(Border.BackgroundProperty, "Tile"));
             }
             settle.Tick += (s, e) => { if (--checks <= 0) settle.Stop(); Update(); };
-            info.Changed += Update; Quiet.Changed += Update; Unloaded += (s, e) => { info.Changed -= Update; Quiet.Changed -= Update; settle.Stop(); }; Quiet.Look();
+            info.Changed += Update; Quiet.Changed += Update; Countdown.Changed += Update; Unloaded += (s, e) => { info.Changed -= Update; Quiet.Changed -= Update; Countdown.Changed -= Update; settle.Stop(); }; Quiet.Look();
             Update(); Go(start);
         }
 
@@ -87,8 +102,15 @@ namespace PillDock.Overlays
         {
             if (wifi.IsEnabled) wifi.Show(info.WifiOn, !info.HasWifi ? "Not available" : !info.WifiOn ? "Off" : info.Network == Link.Wireless ? info.NetworkName : "Not connected");
             if (bluetooth.IsEnabled) bluetooth.Show(info.BluetoothOn, !info.HasBluetooth ? "Not available" : info.BluetoothOn ? "On" : "Off");
-            quiet.Show(Quiet.On, Quiet.Words); bool flying = Airplane.On; airplane.Show(flying, flying ? "On" : "Off"); saver.Show(info.EnergySaver, info.EnergySaver ? "On" : "Off");
-            bool cc = LiveCaptions.Running; captions.Show(cc, cc ? "On" : "Off"); access.Show(false, "Open settings");
+            if (sound != null)
+            {
+                sound.Show(info.Volume != null && !info.Muted, info.Volume == null ? "No output" : info.Muted ? "Muted" : info.Output?.Name ?? "On"); hush.Show(Quiet.On); focus.Show(Countdown.On && Countdown.Focus); night.Show(DarkMode.On); cc?.Show(LiveCaptions.Running);
+            }
+            else
+            {
+                quiet.Show(Quiet.On, Quiet.Words); bool flying = Airplane.On; airplane.Show(flying, flying ? "On" : "Off"); saver.Show(info.EnergySaver, info.EnergySaver ? "On" : "Off");
+                bool said = LiveCaptions.Running; captions.Show(said, said ? "On" : "Off"); access.Show(false, "Open settings");
+            }
             volume.IsEnabled = mute.IsEnabled = info.Volume != null; volume.Report(info.Volume ?? 0);
             mute.Content = Parts.Speaker(info); System.Windows.Automation.AutomationProperties.SetName(mute, info.Muted ? "Unmute" : "Mute");
             battery.Text = !info.HasBattery ? "On mains power" : $"Battery {info.BatteryPercent}%" + (info.Charging ? info.BatteryPercent >= 100 ? ", fully charged" : ", charging" : info.MinutesLeft is int m ? $", about {(m >= 60 ? m / 60 + " h " : "")}{m % 60} min left" : "");

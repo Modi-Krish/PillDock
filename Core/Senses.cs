@@ -61,10 +61,17 @@ namespace PillDock
             string all = title + "\n" + body; if (!words.IsMatch(all)) return null; var found = number.Matches(all).Select(m => m.Value).Where(v => !(v.Length == 4 && int.Parse(v) is >= 1990 and <= 2035)).Distinct().ToList(); return found.Count == 1 ? new string(found[0].Where(char.IsDigit).ToArray()) : null; // two of them: nobody knows which
         }
         public static string Nice(string code) => code.Length == 6 ? code[..3] + " " + code[3..] : code;
+
+        // The last one that came, for a few minutes or until it was copied. It is only ever kept in memory.
+        static readonly DispatcherTimer end = new DispatcherTimer(); public static string Last { get; private set; } public static bool Taken { get; private set; } public static event Action Changed;
+        static Codes() { end.Tick += (s, e) => Forget(); }
+        static void Keep(double seconds) { end.Stop(); end.Interval = TimeSpan.FromSeconds(seconds); end.Start(); Changed?.Invoke(); }
+        public static void Heard(string title, string body) { if (In(title, body) is not string code) return; Last = code; Taken = false; Keep(180); }
+        public static void Forget() { end.Stop(); if (Last == null) return; Last = null; Taken = false; Changed?.Invoke(); }
         // Marked so that neither Windows nor PillDock keeps it in the list of copied things.
         public static void Copy(string code)
         {
-            try { var d = new System.Windows.DataObject(System.Windows.DataFormats.UnicodeText, code); d.SetData("ExcludeClipboardContentFromMonitorProcessing", new MemoryStream(new byte[4])); d.SetData("CanIncludeInClipboardHistory", new MemoryStream(new byte[4])); System.Windows.Clipboard.SetDataObject(d, true); } catch (COMException ex) { Log.Error("code", ex); }
+            try { var d = new System.Windows.DataObject(System.Windows.DataFormats.UnicodeText, code); d.SetData("ExcludeClipboardContentFromMonitorProcessing", new MemoryStream(new byte[4])); d.SetData("CanIncludeInClipboardHistory", new MemoryStream(new byte[4])); System.Windows.Clipboard.SetDataObject(d, true); if (code == Last) { Taken = true; Keep(2.2); } } catch (COMException ex) { Log.Error("code", ex); }
         }
     }
 }

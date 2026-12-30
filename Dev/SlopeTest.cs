@@ -37,7 +37,7 @@ namespace PillDock.Dev
 
             // Every shape, over wallpaper, at rest and with an icon under the pointer.
             s.DockAutoHide = true; s.DockHeight = 60; s.IconSize = 34; to(cx, edge); await Task.Delay(900);
-            foreach (DockShape shape in Enum.GetValues(typeof(DockShape)))
+            foreach (DockShape shape in new[] { DockShape.Pill, DockShape.Soft, DockShape.Medium, DockShape.Steep })
             {
                 s.Shape = shape; await Task.Delay(500); to(cx, edge); await Task.Delay(700); Shot("shape-" + shape.ToString().ToLower(), low); var spots = Dock().TestCenters(); Check($"{shape}: it is there, in the middle", Dock().OnScreen && Math.Abs((spots[0].X + spots[^1].X) / 2 - cx) <= 2 && s.Shape == shape);
                 Check($"{shape}: it stands {(shape == DockShape.Pill ? "above" : "on")} the bottom edge", shape == DockShape.Pill ? Dock().PillArea.Bottom == b.Bottom - (int)Math.Round(s.DockMargin * d.Scale) : Dock().PillArea.Bottom == b.Bottom);
@@ -85,7 +85,7 @@ namespace PillDock.Dev
         {
             var s = app.Settings; var b = d.Bounds; StatusOverlay Pill() => app.Statuses[0]; var seen = new RECT(b.Left, b.Top, b.Right, b.Top + (int)(170 * d.Scale)); int Free() => d.Free(true); s.DockAutoHide = true; s.StatusAutoHide = true; s.StatusHeight = 38;
             to(SpotX(app), b.Top); await Task.Delay(1100); int before = Pill().PillArea.Width;
-            foreach (DockShape shape in Enum.GetValues(typeof(DockShape)))
+            foreach (DockShape shape in new[] { DockShape.Pill, DockShape.Soft, DockShape.Medium, DockShape.Steep })
             {
                 s.StatusShape = shape; await Task.Delay(300); to(SpotX(app), b.Top); await Task.Delay(1000); Shot("top-" + shape.ToString().ToLower(), high); var p = Pill().PillArea; Check($"{shape}: it is {(shape == DockShape.Pill ? "below" : "at")} the top edge, in the middle ({p.Left} to {p.Right}, {p.Top})", Pill().OnScreen && Math.Abs((p.Left + p.Right) / 2 - cx) <= 2 && (shape == DockShape.Pill ? p.Top > b.Top : p.Top == b.Top) && s.StatusShape == shape);
             }

@@ -15,13 +15,12 @@ namespace PillDock.Overlays
     // The pill at the top of the screen: what is playing, notifications, Bluetooth, Wi-Fi, volume, battery, date and time.
     sealed class StatusOverlay : PillOverlay
     {
-        static readonly FontFamily Symbols = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), Words = new FontFamily("Segoe UI Variable Text, Segoe UI");
 
         readonly SystemInfo info; readonly Action openSettings; readonly AppTracker apps;
         // Upside down it hangs from the top edge itself, and its sides reach out beyond what is in it.
         bool Hilly => S.StatusHill; double Above => Hilly ? 0 : S.StatusTop; float Foot => Hilly ? Math.Max(0, (float)Math.Round(S.StatusSlope / 100 * Px(S.StatusHeight)) - Px(9 * S.StatusHeight / 38)) : 0;
         float Beside => Math.Max(Px(S.StatusRight), Foot); // in the corner there has to be room for its side
-        readonly SpriteVisual face, badge, charge, wash; readonly SpriteVisual[] bars = new SpriteVisual[4]; readonly DispatcherTimer beat = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(90) }; readonly Random any = new Random(); float loud; readonly CompositionPropertySet tall; Vector4 heights;
+        readonly SpriteVisual face, badge, charge, wash; readonly SoundBars bars;
         readonly Action fullScreen;
         readonly CompositionRoundedRectangleGeometry washShape;
         readonly DispatcherTimer minute = new DispatcherTimer();
@@ -45,14 +44,13 @@ namespace PillDock.Overlays
             wash = C.CreateSpriteVisual(); wash.Opacity = 0; washShape = C.CreateRoundedRectangleGeometry(); wash.Clip = C.CreateGeometricClip(washShape);
             face = C.CreateSpriteVisual(); badge = C.CreateSpriteVisual(); badge.Scale = Vector3.Zero; charge = C.CreateSpriteVisual(); charge.Opacity = 0;
             foreach (var v in new[] { wash, face, charge, badge }) Content.Children.InsertAtTop(v);
-            tall = C.CreatePropertySet(); tall.InsertVector4("Bars", heights = new Vector4(.22f)); // the heights of all four move together, in one go
-            for (int i = 0; i < bars.Length; i++) { bars[i] = C.CreateSpriteVisual(); bars[i].Opacity = 0; Content.Children.InsertAtTop(bars[i]); var e = C.CreateExpressionAnimation($"Vector3(1, t.Bars.{"XYZW"[i]}, 1)"); e.SetReferenceParameter("t", tall); bars[i].StartAnimation("Scale", e); }
+            bars = new SoundBars(Content, info);
             Countdown.Changed += TimerChanged; Senses.Changed += InfoChanged; second.Tick += (a, b) => { Draw(320); Count(); }; Hide.Changed += on => Count();
-            info.Changed += InfoChanged; Quiet.Changed += InfoChanged; info.Media.Changed += InfoChanged; Works.Changed += InfoChanged; minute.Tick += (a, b) => Tick(); beat.Tick += (a, b) => Beat();
-            Hide.Changed += on => { info.Listen(on); if (on) { info.Refresh(); Tick(); Charge(true); if (parts[Media].click != null) beat.Start(); } else { minute.Stop(); beat.Stop(); } };
+            info.Changed += InfoChanged; Quiet.Changed += InfoChanged; info.Media.Changed += InfoChanged; Works.Changed += InfoChanged; minute.Tick += (a, b) => Tick();
+            Hide.Changed += on => { info.Listen(on); if (on) { info.Refresh(); Tick(); Charge(true); bars.Move(parts[Media].click != null); } else { minute.Stop(); bars.Move(false); } };
             Apply();
         }
-        public override void Dispose() { Countdown.Changed -= TimerChanged; Senses.Changed -= InfoChanged; second.Stop(); info.Changed -= InfoChanged; Quiet.Changed -= InfoChanged; info.Media.Changed -= InfoChanged; Works.Changed -= InfoChanged; if (Hide.Shown) info.Listen(false); minute.Stop(); beat.Stop(); base.Dispose(); }
+        public override void Dispose() { Countdown.Changed -= TimerChanged; Senses.Changed -= InfoChanged; second.Stop(); info.Changed -= InfoChanged; Quiet.Changed -= InfoChanged; info.Media.Changed -= InfoChanged; Works.Changed -= InfoChanged; if (Hide.Shown) info.Listen(false); minute.Stop(); bars.Move(false); base.Dispose(); }
 
         protected override (double, float)? PanelsWill => (GlassPanel.Narrow, Px(10));
         void Toggle(string name) => TogglePanel(name, () => name switch
@@ -78,7 +76,7 @@ namespace PillDock.Overlays
 
         protected override void Repaint()
         {
-            Glass.Hangs = true; Glass.Slope = Hilly ? S.StatusSlope / 100 : 0; Glass.Apply(height, Scale, Look); drawn = barred = null;
+            Glass.Hangs = true; Glass.Slope = Hilly ? S.StatusSlope / 100 : 0; Glass.Apply(height, Scale, Look); drawn = null; bars.Forget();
             byte v = (byte)(Dark ? 255 : 0); Change(wash, C.CreateColorBrush(global::Windows.UI.Color.FromArgb((byte)(Dark ? 34 : 22), v, v, v))); double k = S.StatusHeight / 38;
             Change(charge, GlassEngine.Draw((int)Px((ChargeWide + 2 * Halo) * k), (int)Px((ChargeTall + 2 * Halo) * k), Scale, dc =>
             {
@@ -88,10 +86,7 @@ namespace PillDock.Overlays
             badge.Size = new Vector2(Px(12)); badge.CenterPoint = new Vector3(Px(6), Px(6), 0);
             Draw(0);
         }
-        const double ChargeWide = 24, ChargeTall = 12, Halo = 8; // the glow around the battery
-
-        FormattedText Type(string s, FontFamily f, double size, Brush ink, FontWeight weight) =>
-            new FormattedText(s, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(f, FontStyles.Normal, weight, FontStretches.Normal), size, ink, 1);
+        const double ChargeWide = Signs.BatteryWide, ChargeTall = 12, Halo = 8; // the glow around the battery
 
         void Draw(double ms)
         {
@@ -112,64 +107,47 @@ namespace PillDock.Overlays
                     foreach (var (g, brush) in new[] { (under, faint), (glyph, b) })
                     {
                         if (g == null) continue;
-                        var t = Type(g, Symbols, icon, brush, FontWeights.Normal); dc.DrawText(t, new Point(x + (icon - t.Width) / 2, mid - t.Height / 2));
+                        var t = Signs.Type(g, Signs.Symbols, icon, brush, FontWeights.Normal); dc.DrawText(t, new Point(x + (icon - t.Width) / 2, mid - t.Height / 2));
                     }
                     x += icon;
                 }
-                void Word(string s, FontWeight w, Brush b) { var t = Type(s, Words, size, b, w); dc.DrawText(t, new Point(x, mid - t.Height / 2)); x += t.WidthIncludingTrailingWhitespace; }
+                void Word(string s, FontWeight w, Brush b) { var t = Signs.Type(s, Signs.Words, size, b, w); dc.DrawText(t, new Point(x, mid - t.Height / 2)); x += t.WidthIncludingTrailingWhitespace; }
 
                 double left = end - 8 * k;
                 if (song != null || other != null)
                 {
                     // Its cover, its name as far as it fits, and bars that move with the sound.
-                    double side = 24 * k; x -= 6 * k; var spot = new Rect(x, mid - side / 2, side, side); var art = song?.Art;
-                    if (art != null) { double f = Math.Max(side / art.PixelWidth, side / art.PixelHeight), w = art.PixelWidth * f, t = art.PixelHeight * f; dc.PushClip(new RectangleGeometry(spot, 7 * k, 7 * k)); dc.DrawImage(art, new Rect(spot.X + (side - w) / 2, spot.Y + (side - t) / 2, w, t)); dc.Pop(); }
-                    else { dc.DrawRoundedRectangle(Ink(Dark, .16), null, spot, 7 * k, 7 * k); var note = Type("\uE8D6", Symbols, 13 * k, ink, FontWeights.Normal); dc.DrawText(note, new Point(x + (side - note.Width) / 2, mid - note.Height / 2)); }
-                    x += side + 8 * k; var name = Type(song?.Title ?? other.Name, Words, size, ink, FontWeights.Medium); name.MaxTextWidth = 128 * k; name.MaxLineCount = 1; name.Trimming = TextTrimming.CharacterEllipsis; dc.DrawText(name, new Point(x, mid - name.Height / 2)); x += name.Width + 9 * k;
+                    double side = 24 * k; x -= 6 * k; Signs.Cover(dc, new Rect(x, mid - side / 2, side, side), song?.Art, k, Ink(Dark, .16), ink);
+                    x += side + 8 * k; var name = Signs.Type(song?.Title ?? other.Name, Signs.Words, size, ink, FontWeights.Medium); name.MaxTextWidth = 128 * k; name.MaxLineCount = 1; name.Trimming = TextTrimming.CharacterEllipsis; dc.DrawText(name, new Point(x, mid - name.Height / 2)); x += name.Width + 9 * k;
                     barsAt = x; x += 17 * k; found[Media] = (left, x + gap / 2, () => Toggle("media")); left = x + gap / 2; x += gap;
                 }
                 if (work >= 0)
                 {
                     // A ring that fills while PillDock Files is copying.
-                    double rad = 7.6 * k, cx = x + rad; dc.DrawEllipse(null, new Pen(Ink(Dark, .25), 2.4 * k), new Point(cx, mid), rad, rad); double turn = Math.Min(.9999, work / 100.0) * 2 * Math.PI; if (work > 0) { var arc = new StreamGeometry(); using (var g = arc.Open()) { g.BeginFigure(new Point(cx, mid - rad), false, false); g.ArcTo(new Point(cx + rad * Math.Sin(turn), mid - rad * Math.Cos(turn)), new Size(rad, rad), 0, turn > Math.PI, SweepDirection.Clockwise, true, false); } dc.DrawGeometry(null, new Pen(new SolidColorBrush(Color.FromRgb(10, 132, 255)), 2.4 * k) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, arc); }
+                    double rad = 7.6 * k; Signs.Ring(dc, new Point(x + rad, mid), rad, 2.4 * k, work / 100.0, Ink(Dark, .25), new SolidColorBrush(Color.FromRgb(10, 132, 255)));
                     x += 2 * rad + 6 * k; Word(work + "%", FontWeights.Medium, ink); found[Work] = (left, x + gap / 2, () => Toggle("work")); left = x + gap / 2; x += gap;
                 }
                 if (clock != null)
                 {
                     // A ring that empties, and the time that is left.
-                    double rad = 7.6 * k, cx = x + rad, rest = 1 - Countdown.Part, turn = Math.Min(.9999, rest) * 2 * Math.PI; var tone = new SolidColorBrush(Countdown.Focus ? Color.FromRgb(191, 120, 255) : Color.FromRgb(255, 159, 10)); if (Countdown.Paused) tone.Opacity = .45; dc.DrawEllipse(null, new Pen(Ink(Dark, .25), 2.4 * k), new Point(cx, mid), rad, rad);
-                    if (rest > 0) { var arc = new StreamGeometry(); using (var g = arc.Open()) { g.BeginFigure(new Point(cx, mid - rad), false, false); g.ArcTo(new Point(cx - rad * Math.Sin(turn), mid - rad * Math.Cos(turn)), new Size(rad, rad), 0, turn > Math.PI, SweepDirection.Counterclockwise, true, false); } dc.DrawGeometry(null, new Pen(tone, 2.4 * k) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, arc); }
+                    double rad = 7.6 * k; var tone = Signs.Timer(Countdown.Focus); if (Countdown.Paused) tone.Opacity = .45; Signs.Ring(dc, new Point(x + rad, mid), rad, 2.4 * k, 1 - Countdown.Part, Ink(Dark, .25), tone, true);
                     x += 2 * rad + 6 * k; Word(clock, FontWeights.SemiBold, Countdown.Paused ? Ink(Dark, .6) : ink); found[Timer] = (left, x + gap / 2, () => Toggle("date")); left = x + gap / 2; x += gap;
                 }
                 if (cam || mic)
                 {
-                    if (cam) { Symbol("\uE722", new SolidColorBrush(Dark ? Color.FromRgb(76, 217, 100) : Color.FromRgb(24, 140, 50))); if (mic) x += 5 * k; } if (mic) Symbol("\uE720", new SolidColorBrush(Dark ? Color.FromRgb(255, 176, 74) : Color.FromRgb(190, 96, 0)));
+                    if (cam) { Symbol("\uE722", Signs.Camera(Dark)); if (mic) x += 5 * k; } if (mic) Symbol("\uE720", Signs.Microphone(Dark));
                     found[Sense] = (left, x + gap / 2, () => Parts.Open(cam ? "ms-settings:privacy-webcam" : "ms-settings:privacy-microphone")); left = x + gap / 2; x += gap;
                 }
                 badgeAt = x + icon * .80; Symbol(Quiet.On ? "\uE708" : "\uEA8F", ink); found[Bell] = (left, x + gap / 2, () => Toggle("notices"));
                 x += gap; double from = x - gap / 2;
                 if (info.HasBluetooth) { Symbol("\uE702", info.BluetoothOn ? ink : faint); double to = x + (gap - 2 * k) / 2; found[Bluetooth] = (from, to, () => Toggle("bluetooth")); from = to; x += gap - 2 * k; }
-                if (info.Network == Link.Wireless) Symbol(info.WifiBars switch { >= 4 => "\uE701", 3 => "\uE874", 2 => "\uE873", _ => "\uE872" }, ink, "\uE701");
+                if (info.Network == Link.Wireless) Symbol(Signs.Wifi(info.WifiBars), ink, "\uE701");
                 else if (info.Network == Link.Wired) Symbol("\uE839", ink); else Symbol("\uF384", faint);
                 found[Wifi] = (from, x + gap / 2, () => Toggle(info.HasWifi ? "wifi" : "quick")); from = x + gap / 2; x += gap;
-                if (info.Volume is int v) { Symbol(info.Muted || v == 0 ? "\uE74F" : v < 34 ? "\uE993" : v < 67 ? "\uE994" : "\uE995", info.Muted ? Ink(Dark, .55) : ink, info.Muted || v == 0 ? null : "\uE995"); x += gap; }
+                if (info.Volume is int v) { Symbol(Signs.Volume(v, info.Muted), info.Muted ? Ink(Dark, .55) : ink, info.Muted || v == 0 ? null : "\uE995"); x += gap; }
                 if (info.HasBattery)
                 {
-                    double bw = 24 * k, bh = 12 * k, top = mid - bh / 2, full = bw - 4 * k; int p = info.BatteryPercent;
-                    var level = info.Charging ? new SolidColorBrush(Color.FromRgb(48, 209, 88)) : p <= 20 ? new SolidColorBrush(Color.FromRgb(255, 69, 58)) : ink;
-                    dc.DrawRoundedRectangle(null, new Pen(Ink(Dark, .50), 1.1 * k), new Rect(x + .55 * k, top + .55 * k, bw - 1.1 * k, bh - 1.1 * k), 3.6 * k, 3.6 * k);
-                    dc.DrawRoundedRectangle(Ink(Dark, .50), null, new Rect(x + bw + 1 * k, mid - 2.1 * k, 1.7 * k, 4.2 * k), .9 * k, .9 * k);
-                    dc.DrawRoundedRectangle(level, null, new Rect(x + 2 * k, top + 2 * k, Math.Max(2.4 * k, full * p / 100), bh - 4 * k), 2 * k, 2 * k);
-                    fillFrom = x;
-                    if (info.Charging)
-                    {
-                        // Bolt with a hairline of glass around it, so it reads on the green.
-                        var bolt = Geometry.Parse("M 5.6,0 L 0,7.4 L 4,7.4 L 2.7,13 L 8.6,5.2 L 4.6,5.2 Z").Clone();
-                        bolt.Transform = new MatrixTransform(k * .92, 0, 0, k * .92, x + bw / 2 - 4 * k, mid - 6 * k);
-                        dc.DrawGeometry(null, new Pen(new SolidColorBrush(Dark ? Color.FromArgb(200, 24, 26, 32) : Color.FromArgb(150, 20, 90, 40)), 1.8 * k) { LineJoin = PenLineJoin.Round }, bolt);
-                        dc.DrawGeometry(Brushes.White, null, bolt);
-                    }
-                    x += bw + 7.5 * k; Word(p.ToString(CultureInfo.CurrentCulture) + "%", FontWeights.Medium, ink); x += gap;
+                    int p = info.BatteryPercent; Signs.Battery(dc, x, mid, k, p, info.Charging, Dark, ink, Ink(Dark, .50)); fillFrom = x; x += Signs.BatteryWide * k + 7.5 * k; Word(p.ToString(CultureInfo.CurrentCulture) + "%", FontWeights.Medium, ink); x += gap;
                 }
                 found[Quick] = (from, x - gap / 2, () => Toggle("quick"));
                 x += 3 * k; double start = x; Word(date, FontWeights.Medium, Ink(Dark, .72)); x += 8 * k; Word(time, FontWeights.SemiBold, ink);
@@ -186,34 +164,13 @@ namespace PillDock.Overlays
             else if (resized || ms == 0) { Glass.Visual.StopAnimation("Offset"); Glass.Visual.StopAnimation("Size"); Glass.Visual.Offset = pos; Glass.Visual.Size = box; }
 
             if (resized && hot >= 0) { if (parts[hot].click == null) hot = -1; Wash(hot, ms > 0); } // the part under the pointer has moved
-            Bars(barsAt, mid, k, song?.Tint ?? NowPlaying.Plain);
+            if (barsAt < 0) bars.Hide(); else { bars.Show(Pill.Left + Px(barsAt), Pill.Top + Px(mid), k, Scale, song?.Tint ?? NowPlaying.Plain, Dark); bars.Move(Hide.Shown); }
             badge.Offset = new Vector3(Pill.Left + Px(badgeAt) - Px(6), Pill.Top + Px(mid - icon * .36) - Px(6), 0);
             if (info.Notifications > 0 != seenNotifications > 0) Motion.Zoom(badge, info.Notifications > 0 ? 1 : 0, 360);
             seenNotifications = info.Notifications;
 
             charge.Size = new Vector2(Px((ChargeWide + 2 * Halo) * k), Px((ChargeTall + 2 * Halo) * k)); charge.Offset = new Vector3(Pill.Left + Px(fillFrom - Halo * k), Pill.Top + Px(mid - (ChargeTall / 2 + Halo) * k), 0);
             Charge(false);
-        }
-
-        // Four small bars after the title. They stand still when nothing plays and cost nothing while the pill is away.
-        string barred;
-        void Bars(double at, double mid, double k, Color tint)
-        {
-            bool on = at >= 0; if (on && Hide.Shown) { if (!beat.IsEnabled) beat.Start(); } else beat.Stop();
-            var c = Dark ? tint : Color.FromRgb((byte)(tint.R * .62), (byte)(tint.G * .62), (byte)(tint.B * .62)); float w = Px(2.6 * k), h = Px(14 * k); string look = $"{c} {w} {h}"; bool anew = on && look != barred; if (anew) barred = look;
-            for (int i = 0; i < bars.Length; i++)
-            {
-                var v = bars[i]; v.Opacity = on ? 1 : 0; if (!on) continue;
-                if (anew) Change(v, GlassEngine.Draw((int)w, (int)h, 1, dc => dc.DrawRoundedRectangle(new SolidColorBrush(c), null, new Rect(0, 0, w, h), w / 2, w / 2)));
-                v.Size = new Vector2(w, h); v.CenterPoint = new Vector3(w / 2, h / 2, 0); v.Offset = new Vector3(Pill.Left + Px(at + i * 4.4 * k), Pill.Top + Px(mid) - h / 2, 0);
-            }
-        }
-        void Beat()
-        {
-            float now = (float)Math.Min(1, Math.Pow(info.Audio.Level, .6) * 1.2); loud += (now - loud) * (now > loud ? .8f : .45f);
-            float To(float most) => Math.Clamp(.2f + loud * (.45f + .55f * (float)any.NextDouble()) * most, .2f, 1); var to = new Vector4(To(.78f), To(1), To(1), To(.78f));
-            if (Vector4.Distance(to, heights) < .015f) return; heights = to; // nothing to be heard: nothing to draw
-            var a = C.CreateVector4KeyFrameAnimation(); a.InsertKeyFrame(1, to); a.Duration = TimeSpan.FromMilliseconds(110); tall.StartAnimation("Bars", a);
         }
 
         // A few slow breaths of green when power is connected or the pill appears; not endless, to spare the GPU.

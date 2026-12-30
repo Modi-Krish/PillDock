@@ -223,13 +223,7 @@ namespace PillDock.Overlays
             face ??= new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Child = Parts.Symbol("\uE77B", 16) }.Colour(Border.BackgroundProperty, "Track");
             var name = Parts.Text(Account.Name, 13); name.Margin = new Thickness(10, 0, 6, 0); var who = new StackPanel { Orientation = Orientation.Horizontal }; who.Children.Add(face); who.Children.Add(name);
             var me = Parts.Button("Row", who, "Your account", () => { done(); Parts.Open("ms-settings:yourinfo"); }); me.Height = 44; me.Padding = new Thickness(6, 0, 8, 0); d.Children.Add(me);
-            Power = Parts.Button("Round", "\uE7E8", "Power", () => { }); Power.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(Power, Dock.Right); d.Children.Add(Power);
-            Power.Click += (s, e) =>
-            {
-                var m = new ContextMenu { PlacementTarget = Power, Placement = PlacementMode.Top, HorizontalOffset = -150 }; MenuHost.Dress(m, dark());
-                void Way(string text, string glyph, Action go) => m.Items.Add(MenuHost.Item(text, () => { done(); go(); }, glyph));
-                Way("Lock", "\uE72E", Account.Lock); Way("Sleep", "\uE708", Account.Sleep); Way("Sign out", "\uF3B1", Account.SignOut); m.Items.Add(new Separator()); Way("Restart", "\uE777", Account.Restart); Way("Shut down", "\uE7E8", Account.TurnOff); m.IsOpen = true; MenuHost.Current = m;
-            };
+            Power = Parts.Power(dark, done); DockPanel.SetDock(Power, Dock.Right); d.Children.Add(Power);
             var gear = Parts.Button("Round", "\uE713", "Windows settings", () => { done(); Parts.Open("ms-settings:"); }); gear.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(gear, Dock.Right); d.Children.Add(gear); return d;
         }
         static BitmapImage Photo(string path) { var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = 96; b.UriSource = new Uri(path); b.EndInit(); b.Freeze(); return b; }

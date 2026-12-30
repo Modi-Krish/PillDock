@@ -223,11 +223,12 @@ namespace PillDock
         [DllImport("user32.dll")] static extern bool LockWorkStation();
         [DllImport("powrprof.dll")] static extern bool SetSuspendState(bool hibernate, bool force, bool noWake);
 
+        internal static string Called { get; set; } // in the pictures of the self-test nobody's own name is seen
         public static string Name
         {
             get
             {
-                if (NetUserGetInfo(null, Environment.UserName, 10, out var p) != 0) return Environment.UserName;
+                if (Called != null) return Called; if (NetUserGetInfo(null, Environment.UserName, 10, out var p) != 0) return Environment.UserName;
                 try { var full = Marshal.PtrToStringUni(Marshal.PtrToStructure<USER10>(p).FullName); return string.IsNullOrWhiteSpace(full) ? Environment.UserName : full; } finally { NetApiBufferFree(p); }
             }
         }

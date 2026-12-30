@@ -20,8 +20,8 @@ Please read this before you install PillDock. By choosing **Accept**, you agree 
 - PillDock has no accounts, no advertising and no tracking. Nobody receives information about you or how you use it.
 - To do its job it reads things on your PC, such as your open windows, installed apps, recent files, notifications, the song that is playing, nearby Wi-Fi networks and Bluetooth devices, how busy the PC is, which program uses the camera or the microphone, and the phone you linked through Phone Link. All of this stays on your PC.
 - What you copy is only remembered if you switch that on. It is kept in memory, never on the disk, and is gone when PillDock ends. What password managers mark as private is left out.
-- When a message holds a code, PillDock offers to copy it. The code is never saved.
-- PillDock Files remembers which folders were open and pinned. Settings and calendar notes are saved in a folder on your PC. Wi-Fi passwords go straight to Windows and are not kept.
+- When a message holds a code, PillDock offers to copy it. The row of pills shows it for up to three minutes. The code is never saved.
+- PillDock Files remembers which folders were open and pinned. Settings, calendar notes and things to do are saved in a folder on your PC. Wi-Fi passwords go straight to Windows and are not kept.
 - To answer those keys, PillDock notices which keys are pressed together with them. It never records what you type.
 
 ## When it uses the internet

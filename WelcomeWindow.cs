@@ -65,13 +65,13 @@ namespace PillDock
         // Shows the simple Markdown the terms and release notes are written in: headings, lists, bold.
         internal static StackPanel Write(string text)
         {
-            var all = new StackPanel(); var quiet = Hex("#C9CDD6");
+            var all = new StackPanel(); const string quiet = "Read"; // the colours are those of the window it stands in
             foreach (var raw in text.Replace("\r", "").Split('\n'))
             {
                 var line = raw.Trim(); if (line.Length == 0) continue; bool main = line.StartsWith("# "), head = line.StartsWith("## "), item = line.StartsWith("- ");
-                var t = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = main ? 17 : head ? 14.5 : 13, FontWeight = main || head ? FontWeights.SemiBold : FontWeights.Normal, LineHeight = main || head ? double.NaN : 19, Margin = new Thickness(0, head ? 12 : 0, 0, head ? 4 : item ? 5 : 7) }; if (!main && !head) t.Foreground = quiet;
-                string words = line.TrimStart('#', ' '); if (item) words = line.Substring(2); int at = 0; foreach (Match m in Regex.Matches(words, @"\*\*(.+?)\*\*|`(.+?)`|\[(.+?)\]\(.+?\)")) { t.Inlines.Add(words.Substring(at, m.Index - at)); t.Inlines.Add(new Run(m.Groups[1].Value + m.Groups[2].Value + m.Groups[3].Value) { FontWeight = m.Groups[1].Success ? FontWeights.SemiBold : FontWeights.Normal, Foreground = m.Groups[1].Success ? Brushes.White : quiet }); at = m.Index + m.Length; } t.Inlines.Add(words.Substring(at));
-                if (!item) { all.Children.Add(t); continue; } var row = new DockPanel(); var dot = new TextBlock { Text = "\u2022", Foreground = quiet, Width = 14, FontSize = 13 }; DockPanel.SetDock(dot, Dock.Left); row.Children.Add(dot); row.Children.Add(t); all.Children.Add(row);
+                var t = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = main ? 17 : head ? 14.5 : 13, FontWeight = main || head ? FontWeights.SemiBold : FontWeights.Normal, LineHeight = main || head ? double.NaN : 19, Margin = new Thickness(0, head ? 12 : 0, 0, head ? 4 : item ? 5 : 7) }; t.SetResourceReference(TextBlock.ForegroundProperty, main || head ? "Ink" : quiet);
+                string words = line.TrimStart('#', ' '); if (item) words = line.Substring(2); int at = 0; foreach (Match m in Regex.Matches(words, @"\*\*(.+?)\*\*|`(.+?)`|\[(.+?)\]\(.+?\)")) { t.Inlines.Add(words.Substring(at, m.Index - at)); var run = new Run(m.Groups[1].Value + m.Groups[2].Value + m.Groups[3].Value) { FontWeight = m.Groups[1].Success ? FontWeights.SemiBold : FontWeights.Normal }; run.SetResourceReference(TextElement.ForegroundProperty, m.Groups[1].Success ? "Ink" : quiet); t.Inlines.Add(run); at = m.Index + m.Length; } t.Inlines.Add(words.Substring(at));
+                if (!item) { all.Children.Add(t); continue; } var row = new DockPanel(); var dot = new TextBlock { Text = "\u2022", Width = 14, FontSize = 13 }; dot.SetResourceReference(TextBlock.ForegroundProperty, quiet); DockPanel.SetDock(dot, Dock.Left); row.Children.Add(dot); row.Children.Add(t); all.Children.Add(row);
             }
             return all;
         }

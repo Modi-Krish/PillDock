@@ -19,7 +19,7 @@ namespace PillDock
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public enum PlayerWait { Never, TwoMinutes, FiveMinutes }
 
-    public enum DockShape { Pill, Soft, Medium, Steep }
+    public enum DockShape { Pill, Soft, Medium, Steep, Row }
 
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public enum NoticeSound { Off, Chime, Glass, Drop }
@@ -43,9 +43,25 @@ namespace PillDock
         public double DockMargin { get => Get(10.0); set => Set(Math.Clamp(value, 0, 60)); }
         public bool DockHill { get => Get(false); set { Set(value); Tell(nameof(Shape)); } }                              // a hill that rises from the bottom edge instead of a pill
         public double DockSlope { get => Get(145.0); set { Set(Math.Clamp(value, 40, 320)); Tell(nameof(Shape)); } }      // how wide its sides are, in percent of its height
-        [JsonIgnore] public DockShape Shape { get => Named(DockHill, DockSlope); set { if (value == Shape) return; if (value != DockShape.Pill) DockSlope = Wide(value); DockHill = value != DockShape.Pill; } }
+        [JsonIgnore] public DockShape Shape { get => DockRow ? DockShape.Row : Named(DockHill, DockSlope); set { if (value == Shape) return; if (value == DockShape.Row) { DockRow = true; return; } if (value != DockShape.Pill) DockSlope = Wide(value); DockHill = value != DockShape.Pill; DockRow = false; } }
         static DockShape Named(bool hill, double slope) => !hill ? DockShape.Pill : slope < 105 ? DockShape.Steep : slope < 190 ? DockShape.Medium : DockShape.Soft;
         static double Wide(DockShape s) => s == DockShape.Soft ? 240 : s == DockShape.Medium ? 145 : 73;
+        // A row of pills: the apps in one of them, and beside it others with the time, how full the PC is and what goes on. It has a size of its own.
+        public bool DockRow { get => Get(false); set { Set(value); Tell(nameof(Shape)); } }
+        public double RowHeight { get => Get(46.0); set => Set(Math.Clamp(value, 36, 72)); }
+        public double RowIcon { get => Get(28.0); set => Set(Math.Clamp(value, 18, 52)); }
+        public bool RowDrive { get => Get(true); set => Set(value); }
+        public bool RowMemory { get => Get(true); set => Set(value); }
+        public bool RowProcessor { get => Get(true); set => Set(value); }
+        public bool RowStatus { get => Get(true); set => Set(value); }  // Wi-Fi, volume, battery, date and time
+        public bool RowSong { get => Get(true); set => Set(value); }
+        public bool RowCode { get => Get(true); set => Set(value); }    // the code out of a message that has just come
+        public bool RowTimer { get => Get(true); set => Set(value); }
+        public bool StatusToo { get => Get(false); set => Set(value); } // the status pill at the top as well, although the row says the same
+        [JsonIgnore] public double DockTall => DockRow ? RowHeight : DockHeight;
+        [JsonIgnore] public double DockIcon => DockRow ? RowIcon : IconSize;
+        [JsonIgnore] public bool RowTells => DockEnabled && DockRow && RowStatus;
+        [JsonIgnore] public bool TopPill => StatusEnabled && (StatusToo || !RowTells);
         public bool DockRoom { get => Get(true); set => Set(value); }   // a dock that stays keeps the windows above it
         public bool DockBlend { get => Get(true); set => Set(value); }  // and the strip beside it carries on their colour
         public bool Magnify { get => Get(false); set => Set(value); }
@@ -68,7 +84,7 @@ namespace PillDock
         public bool StatusAutoHide { get => Get(true); set => Set(value); }
         public bool StatusHill { get => Get(false); set { Set(value); Tell(nameof(StatusShape)); } }                      // hangs from the top edge like a hill upside down
         public double StatusSlope { get => Get(145.0); set { Set(Math.Clamp(value, 40, 320)); Tell(nameof(StatusShape)); } }
-        [JsonIgnore] public DockShape StatusShape { get => Named(StatusHill, StatusSlope); set { if (value == StatusShape) return; if (value != DockShape.Pill) StatusSlope = Wide(value); StatusHill = value != DockShape.Pill; } }
+        [JsonIgnore] public DockShape StatusShape { get => Named(StatusHill, StatusSlope); set { if (value == StatusShape || value == DockShape.Row) return; if (value != DockShape.Pill) StatusSlope = Wide(value); StatusHill = value != DockShape.Pill; } }
         public bool StatusRoom { get => Get(true); set => Set(value); }   // the same two as for the dock
         public bool StatusBlend { get => Get(true); set => Set(value); }
         public PillPlace StatusPlace { get => Get(PillPlace.Centre); set => Set(value); }
@@ -86,6 +102,7 @@ namespace PillDock
         public double Blur { get => Get(30.0); set => Set(Math.Clamp(value, 0, 100)); }
         public double Shadow { get => Get(60.0); set => Set(Math.Clamp(value, 0, 100)); }
         public bool Border { get => Get(true); set => Set(value); }
+        public GlassTheme OwnTheme { get => Get(GlassTheme.Light); set => Set(value); } // the settings window itself; adaptive follows Windows, as Files does
 
         // Behaviour
         public double HideDelay { get => Get(700.0); set => Set(Math.Clamp(value, 100, 5000)); }

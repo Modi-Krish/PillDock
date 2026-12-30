@@ -56,6 +56,19 @@ Both bars can grow out of the edge of the screen instead of floating in front of
 - **One piece with your app.** The strips beside the bars carry on the colour at the edge of the app, and follow when you change apps or pages. A side bar keeps its own colour.
 - **Your choice.** The space, the colour and the shape can each be switched off, for each bar on its own.
 
+## A row of pills
+
+<p align="center">
+  <img src="docs/images/row-of-pills.png" width="820" alt="A row of glass pills along the bottom of the screen: free space, memory, processor, a song, the time, a code and the apps. Quick settings and the panel of the day are open above it">
+</p>
+
+Under **Settings › Dock › Shape**, choose **Row of pills**. The apps get a pill of their own, and others stand beside it, each of which can be switched off.
+
+- **How the PC is doing:** free space, memory, and the processor with a line for the last minute. The numbers are only read while you can see them.
+- **Wi-Fi, volume, battery and time.** The pill at the top isn't needed then and stays away, unless you want both.
+- **Your day.** Click the time for the song, a timer, what you copied, things to do, notifications, and this week with its notes. Write "Lunch 13:00" and it stands at one o'clock.
+- **Only when there is something:** a song, a code from a message, a timer, or files being copied.
+
 ## The Windows taskbar, in glass
 
 Choose **Settings › Dock › Taskbar › Windows in glass** and the taskbar you already have becomes one glass pill.
@@ -289,7 +302,7 @@ If you take the first file on an ARM laptop, it still works, and PillDock change
 Changes show live while you make them.
 
 - **Glass:** light, dark or adaptive, with transparency, blur, shadow and border
-- **Dock and pill:** shape, height, icon size, width and distance from the edge; the pill can also sit in the top-right corner
+- **Dock and pill:** one pill, a hill or a row of pills; shape, height, icon size, width and distance from the edge; the pill can also sit in the top-right corner
 - **Behaviour:** auto-hide for each pill, delays and animation speed
 - **Displays:** the main display or all of them
 

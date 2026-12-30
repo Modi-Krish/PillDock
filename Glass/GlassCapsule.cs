@@ -232,6 +232,9 @@ namespace PillDock.Glass
             }
         }
 
+        // For glass that goes while its window stays. A picture that is still being drawn for it is thrown away.
+        public void Drop() { drawing++; foreach (var v in new[] { shine, shadow }) { var old = v.Brush; v.Brush = null; GlassEngine.Free(old); } }
+
         // A stack of drawings, each optionally blurred and dropped down a little.
         sealed class Layers : System.Windows.Media.ContainerVisual
         {

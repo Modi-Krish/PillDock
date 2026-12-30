@@ -39,12 +39,13 @@ namespace PillDock
 
         public static string Processor => (Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString", null) as string)?.Replace("(R)", "").Replace("(TM)", "").Split('@')[0].Split(" with ")[0].Trim() ?? "Processor";
 
-        // The first reading only starts the count; what is measured between two of them comes with the second.
-        public Reading Read()
+        // The first reading only starts the count; what is measured between two of them comes with the second. The short one knows about processor and memory only.
+        public Reading Read() => Read(false);
+        public Reading Read(bool brief)
         {
             var r = new Reading();
             if (GetSystemTimes(out long i, out long k, out long u)) { long all = k + u; if (busy > 0 && all > busy) r.Cpu = Math.Clamp(1 - (double)(i - idle) / (all - busy), 0, 1); idle = i; busy = all; }
-            var m = new MEMORY { Size = (uint)Marshal.SizeOf<MEMORY>() }; if (GlobalMemoryStatusEx(ref m)) { r.MemoryAll = m.All; r.MemoryUsed = m.All - m.Free; }
+            var m = new MEMORY { Size = (uint)Marshal.SizeOf<MEMORY>() }; if (GlobalMemoryStatusEx(ref m)) { r.MemoryAll = m.All; r.MemoryUsed = m.All - m.Free; } if (brief) return r;
             if (!open) { open = true; if (PdhOpenQuery(null, IntPtr.Zero, out query) == 0) { if (PdhAddEnglishCounter(query, @"\GPU Engine(*)\Utilization Percentage", IntPtr.Zero, out engines) != 0) engines = IntPtr.Zero; if (PdhAddEnglishCounter(query, @"\PhysicalDisk(_Total)\% Idle Time", IntPtr.Zero, out disks) != 0) disks = IntPtr.Zero; } else query = IntPtr.Zero; }
             if (query != IntPtr.Zero && PdhCollectQueryData(query) == 0)
             {

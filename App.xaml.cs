@@ -82,12 +82,12 @@ namespace PillDock
             Hub.PointerMoved += (p, push) => { foreach (var o in Pills) o.PointerMoved(p, push); Moment.PointerMoved(p); };
             Hub.Places = () => Pills.Select(o => o.Watched).Append(Moment.IsOpen ? Moment.Area : default).ToArray();
             Works.Start(); Clips = new Clips(Hub.Handle) { On = Settings.ClipHistory }; Hub.ClipboardChanged += () => Clips.Heard(); Switcher = new Switcher(Settings);
-            Popup = new NoticePopup(Settings, Info, d => { var o = Statuses.FirstOrDefault(x => x.Display.Handle == d.Handle); bool open = o?.Panel?.IsOpen == true; return (o?.Hide.Shown == true ? o.PillArea : null, open ? o.Panel.Area : null, open && o.Panel.Showing is "notices" or "date"); }); Popup.Changed += Used;
+            Popup = new NoticePopup(Settings, Info, d => { var o = Statuses.FirstOrDefault(x => x.Display.Handle == d.Handle); bool open = o?.Panel?.IsOpen == true; return (o?.Hide.Shown == true ? o.PillArea : null, open ? o.Panel.Area : null, open && o.Panel.Showing is "notices" or "date" || Docks.Any(x => x.Panel is { IsOpen: true, Content: DayPanel { Tab: "notices" } })); }); Popup.Changed += Used;
             Quiet.Start(Settings); Senses senses = testing ? null : new Senses(); Exit += (s, a) => senses?.Dispose(); Senses.Began += (camera, who) => { if (Settings.ShowSenses) Moment.Show("sense", camera ? "\uE722" : "\uE720", camera ? "Camera in use" : "Microphone in use", who, null, null, false, 3200); };
             Countdown.Ended += focus => { Moment.Show("timer", "\uE916", focus ? "Time for a break" : "Time is up", focus ? "You have concentrated long enough" : null, null, null, true, 7000, true); Chime.Play(Settings.NoticeSound == NoticeSound.Off ? NoticeSound.Chime : Settings.NoticeSound); };
             Quiet.Ended += () => Moment.Show("quiet", "\uEA8F", "Do not disturb has ended", null, null, null, false, 3200);
             Moment = new Moment(Settings, d => { var pill = Statuses.FirstOrDefault(x => x.Display.Handle == d.Handle); return (Popup.On?.Handle == d.Handle ? Popup.Area : pill?.Hide.Shown == true ? pill.PillArea : null, pill?.IsDark ?? true); }); Moment.Opened += Hub.Watch;
-            Moments = new Moments(Info, Hub, Moment, () => Pills.Any(o => o.Panel?.IsOpen == true) || Player != null, () => Statuses.FirstOrDefault()?.OpenWork());
+            Moments = new Moments(Info, Hub, Moment, () => Pills.Any(o => o.Panel?.IsOpen == true) || Player != null, () => { if (Statuses.FirstOrDefault() is StatusOverlay top) top.OpenWork(); else Docks.FirstOrDefault()?.OpenWork(); });
             Hub.DisplaysChanged += () => Again(displays); Hub.WokeUp += () => { Again(displays); Info.Refresh(); Quiet.Woke(); Countdown.Woke(); };
             Hub.WallpaperOrThemeChanged += () => { Again(adapt); NativeTaskbar.Disturbed(); if (glass.On) Again(explorer); }; Hub.ExplorerRestarted += () => Again(explorer); Hub.SessionEnding += RestoreTaskbar;
             Apps.ForegroundChanged += () => { Feel(); foreach (var o in Pills) o.Hide.Reconsider(); foreach (var o in Pills) o.Panel?.FrontChanged(); Again(adapt); };
@@ -137,10 +137,10 @@ namespace PillDock
         {
             Motion.Speed = Settings.AnimationSpeed / 100;
             var all = Display.All(); var use = Settings.AllDisplays ? all : all.Where(d => d.Primary).ToList();
-            Match(Docks, Settings.DockEnabled, d => Watched(new DockOverlay(Settings, d, menus, Apps, ShowSettings)));
+            Match(Docks, Settings.DockEnabled, d => Watched(new DockOverlay(Settings, d, menus, Apps, ShowSettings, Info, Clips, () => ShowPlayer(d))));
             Match(Stands, Settings.Taskbar == TaskbarKind.Glass, d => Watched(new StandOverlay(Settings, d, menus)));
-            Match(Statuses, Settings.StatusEnabled, d => Watched(new StatusOverlay(Settings, d, menus, Info, Apps, ShowSettings, () => ShowPlayer(d))));
-            T Watched<T>(T o) where T : PillOverlay { o.Hide.Changed += on => { Used(); Hub.Watch(); if (o is StatusOverlay) { if (on) { Moment.Close(); Quiet.Look(); } Popup.Place(); } }; o.PanelClosed += () => { Used(); Popup.Place(); }; o.PanelOpened += () => { if (o is StatusOverlay) { if (o.Panel.Showing is "notices" or "date") Popup.Clear(); else Popup.Place(); } }; return o; }
+            Match(Statuses, Settings.TopPill, d => Watched(new StatusOverlay(Settings, d, menus, Info, Apps, ShowSettings, () => ShowPlayer(d))));
+            T Watched<T>(T o) where T : PillOverlay { o.Hide.Changed += on => { Used(); Hub.Watch(); if (o is StatusOverlay) { if (on) { Moment.Close(); Quiet.Look(); } Popup.Place(); } }; o.PanelClosed += () => { Used(); Popup.Place(); }; o.PanelOpened += () => { if (o.Panel.Content is DayPanel { Tab: "notices" }) Popup.Clear(); if (o is StatusOverlay) { if (o.Panel.Showing is "notices" or "date") Popup.Clear(); else Popup.Place(); } }; return o; }
             foreach (var o in Pills) o.HoldForSettings(settingsWindow?.Preview == true);
             // The key opens our Start only while there is a dock to open it from.
             bool dock = Floor.Any(), take = dock && (Settings.WindowsKey || Settings.EmojiKey || Settings.ClipKey) || Settings.SwitchWindows; if (take && Key == null) Key = new WinKey(what => Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => Pressed(what)))); else if (!take && Key != null) { Key.Dispose(); Key = null; }
@@ -160,7 +160,7 @@ namespace PillDock
         }
 
         // The self-test only listens while it sends notifications of its own, so nobody's real ones end up in its pictures.
-        internal void HearToasts(bool on) { if (on && toasts == null) toasts = new Toasts(t => Quiet.Own || Popup.Show(t), k => Popup.Went(k), () => { if (!Quiet.Own) Chime.ForNotice(Info.Audio, Settings.NoticeSound); }); else if (!on && toasts != null) { toasts.Dispose(); toasts = null; } }
+        internal void HearToasts(bool on) { if (on && toasts == null) toasts = new Toasts(t => { Codes.Heard(t.Title, t.Body); return Quiet.Own || Popup.Show(t); }, k => Popup.Went(k), () => { if (!Quiet.Own) Chime.ForNotice(Info.Audio, Settings.NoticeSound); }); else if (!on && toasts != null) { toasts.Dispose(); toasts = null; } }
 
         void Pressed(string what) { if (ending) return; if (what is "next" or "back" or "done" or "cancel") { foreach (var o in Pills) if (what == "next") o.Panel?.Close(false); Switcher.Press(what); Used(); } else StartKey(what); }
 
@@ -243,7 +243,7 @@ namespace PillDock
             if (settingsWindow == null)
             {
                 settingsWindow = new SettingsWindow(Settings);
-                settingsWindow.PreviewChanged += Hold; settingsWindow.Closed += (s, a) => { settingsWindow = null; Hold(); };
+                settingsWindow.PreviewChanged += Hold; settingsWindow.Closed += () => { settingsWindow = null; Hold(); };
                 settingsWindow.Show(); Hold();
             }
             if (page >= 0) settingsWindow.Nav.SelectedIndex = page; settingsWindow.Activate();

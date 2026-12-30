@@ -47,6 +47,7 @@ namespace PillDock.Overlays
         protected RECT Pill;
         protected RECT PillOnScreen => new RECT(Pill.Left + Window.X, Pill.Top + Window.Y, Pill.Right + Window.X, Pill.Bottom + Window.Y);
         public RECT PillArea => PillOnScreen;
+        internal virtual System.Collections.Generic.IEnumerable<RECT> Aside => System.Array.Empty<RECT>(); protected virtual RECT Whole => PillOnScreen; // what stands beside the pill, and both together
         public bool OnScreen => Window.Visible;
         public IntPtr Handle => Window.Handle; public int Left => Window.X; public int Top => Window.Y;
         public bool IsClickThrough => Window.ClickThrough;
@@ -92,7 +93,7 @@ namespace PillDock.Overlays
         internal void Recolour() { Adapt(); Glass.Refresh(260); } // its bent edge would go on showing the colours before
         protected bool Inner { get; private set; } // another display goes on where this one ends, so the pointer passes through here on its way
         // What of ours may lie over the windows next to the strip, so that it isn't taken for their colour.
-        internal virtual System.Collections.Generic.IEnumerable<RECT> Covering() { yield return PillOnScreen.Grow((int)Px(90), 0, (int)Px(90), 0); if (PanelOpen) yield return Panel.Area.Grow((int)Px(40), 0, (int)Px(40), 0); }
+        internal virtual System.Collections.Generic.IEnumerable<RECT> Covering() { yield return Whole.Grow((int)Px(90), 0, (int)Px(90), 0); if (PanelOpen) yield return Panel.Area.Grow((int)Px(40), 0, (int)Px(40), 0); }
 
         // ---- showing and hiding
 
@@ -134,12 +135,12 @@ namespace PillDock.Overlays
 
         // ---- light or dark glass
 
-        double? Ground => strip?.Bright(PillOnScreen); // how bright it is behind the pill, if that is known without looking
+        double? Ground => strip?.Bright(Whole); // how bright it is behind the pill, if that is known without looking
 
         bool WantDark()
         {
             if (S.Theme != GlassTheme.Adaptive) return S.Theme == GlassTheme.Dark;
-            if (shade < 0) shade = Ground ?? Brightness(PillOnScreen);
+            if (shade < 0) shade = Ground ?? Brightness(Whole);
             // A little stickiness, so mid-tones don't flip back and forth.
             return Look.Dark ? shade < .56 : shade < .48;
         }
@@ -149,7 +150,7 @@ namespace PillDock.Overlays
         {
             if (S.Theme != GlassTheme.Adaptive || Display == null || PanelOpen) return; // next to an open panel it would only see the panel
             int mine = ++looks; double now;
-            if (Ground is double known) now = known; else { var where = Window.Visible ? Next(PillOnScreen) : PillOnScreen; now = await Task.Run(() => Brightness(where)); if (disposed || mine != looks || PanelOpen) return; }
+            if (Ground is double known) now = known; else { var where = Window.Visible ? Next(Whole) : Whole; now = await Task.Run(() => Brightness(where)); if (disposed || mine != looks || PanelOpen) return; }
             shade = now; if (WantDark() == Look.Dark) return;
             // Over a film light and dark take turns all the time. The glass doesn't join in: it stays as it is for a moment, and then looks again.
             if (Hide.Shown && Window.Visible && flipped != 0 && Stopwatch.GetElapsedTime(flipped) is var since && since < Steady) { again ??= Once(Steady - since); return; }
@@ -190,7 +191,7 @@ namespace PillDock.Overlays
         void Feel(bool anew = false)
         {
             if (!blind || disposed) return; Log.At = "feeler"; feeler ??= new Feeler(p => PointerMoved(p)); var t = TriggerArea(); var b = Display.Bounds;
-            feeler.Place(Hide.Shown ? Window.Handle : IntPtr.Zero, Native.FullScreenOn(Display) ? default : Hide.Shown ? PillOnScreen : new RECT(Math.Max(t.Left, b.Left), Math.Max(t.Top, b.Top), Math.Min(t.Right, b.Right), Math.Min(t.Bottom, b.Bottom)), anew); feeler.Asking = Hide.Shown && Hide.Automatic;
+            feeler.Place(Hide.Shown ? Window.Handle : IntPtr.Zero, Native.FullScreenOn(Display) ? default : Hide.Shown ? Whole : new RECT(Math.Max(t.Left, b.Left), Math.Max(t.Top, b.Top), Math.Min(t.Right, b.Right), Math.Min(t.Bottom, b.Bottom)), anew); feeler.Asking = Hide.Shown && Hide.Automatic;
         }
         protected virtual void Passing(POINT p) { } // every movement in the places below
         // Where every movement of the pointer counts: near the pill while it is there, at the edge while it isn't. Leaving a place is told once.
@@ -220,10 +221,11 @@ namespace PillDock.Overlays
 
         internal GlassPanel Panel { get; private set; }
         protected bool PanelOpen => Panel?.IsOpen == true;
-        protected void TogglePanel(string name, Func<System.Windows.FrameworkElement> content, double width, float gap)
+        // It opens over the middle of the pill, or over the place on the screen "at" tells.
+        protected void TogglePanel(string name, Func<System.Windows.FrameworkElement> content, double width, float gap, int? at = null)
         {
             if (PanelOpen && Panel.Showing == name) { Panel.Close(true); return; }
-            MakePanel(); Log.At = "panel " + name; var (x, y, behind) = PanelSpot(width, gap);
+            MakePanel(); Log.At = "panel " + name; var (x, y, behind) = PanelSpot(width, gap, at);
             // More body than the pill, so small text stays easy to read whatever is behind it.
             var look = new GlassLook { Transparency = S.Transparency * .72, Blur = Math.Max(S.Blur, 40), Shadow = S.Shadow, Border = S.Border };
             look.Dark = PanelOpen ? Panel.Dark : S.Theme == GlassTheme.Adaptive ? Behind(behind) < .5 : S.Theme == GlassTheme.Dark;
@@ -234,9 +236,9 @@ namespace PillDock.Overlays
             if (Panel != null) return; Log.At = "making a panel"; Panel = new GlassPanel();
             Panel.Closed += () => { if (disposed) return; PanelClosed?.Invoke(); Hide.Hold(HeldBySettings); Hide.Reconsider(); PanelChanged(); };
         }
-        (int x, int y, RECT behind) PanelSpot(double width, float gap)
+        (int x, int y, RECT behind) PanelSpot(double width, float gap, int? at = null)
         {
-            var p = PillOnScreen; bool up = Edge > 0; int x = PanelsCentred ? (p.Left + p.Right) / 2 : p.Right, y = up ? p.Top - (int)gap : p.Bottom + (int)gap, w = (int)Px(width), h = (int)Px(400), l = PanelsCentred ? x - w / 2 : x - w;
+            var p = PillOnScreen; bool up = Edge > 0; int x = at ?? (PanelsCentred ? (p.Left + p.Right) / 2 : p.Right), y = up ? p.Top - (int)gap : p.Bottom + (int)gap, w = (int)Px(width), h = (int)Px(400), l = PanelsCentred ? x - w / 2 : x - w;
             return (x, y, up ? new RECT(l, y - h, l + w, y) : new RECT(l, y, l + w, y + h));
         }
 

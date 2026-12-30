@@ -125,7 +125,7 @@ if ($Part -eq 'a') {
 }
 elseif ($Part -eq 'd') {
   foreach ($k in '', '\NonPackaged') { $r = "HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userNotificationListener$k"; New-Item -Force $r | Out-Null; Set-ItemProperty $r Value Allow } # lets PillDock read this machine's notifications
-  foreach ($s in 'slope', 'ceiling', 'popup') { Suite $s 200 }; Say "free after the tests: $([Screen9]::Free())"; Strip
+  foreach ($s in 'slope', 'ceiling', 'popup', 'row') { Suite $s 200 }; Say "free after the tests: $([Screen9]::Free())"; Strip
 }
 elseif ($Part -eq 'f') { # one test again and again, with the version before and with this one, to tell a rare fault from a bad moment of the machine
   $now = $Exe; $last = "$work\before.exe"; Invoke-WebRequest 'https://github.com/Modi-Krish/PillDock/releases/download/v1.10.0/PillDock.exe' -OutFile $last -UseBasicParsing
