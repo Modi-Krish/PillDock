@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -12,7 +12,7 @@ namespace PillDock.Dev
     // How quickly and how reliably the pills come and go: the rules on their own, then the dock itself, then with a real mouse where nobody else uses one.
     static partial class SelfTest
     {
-        [StructLayout(LayoutKind.Sequential)] struct HAND { public int Type; public int X, Y, Data; public uint Flags, Time; public IntPtr Extra; }
+        [StructLayout(LayoutKind.Sequential)] struct HAND { public int Type, Pad; public int X, Y, Data; public uint Flags, Time; public IntPtr Extra; }
         [DllImport("user32.dll")] static extern uint SendInput(uint n, [In] HAND[] all, int size);
         static void Slide(int x, int y) => SendInput(1, new[] { new HAND { X = x, Y = y, Flags = 1 } }, Marshal.SizeOf<HAND>());
 

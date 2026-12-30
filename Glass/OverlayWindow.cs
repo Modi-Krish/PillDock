@@ -24,6 +24,7 @@ namespace PillDock.Glass
         [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
         [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte alpha, uint flags);
         [DllImport("user32.dll")] static extern IntPtr LoadCursor(IntPtr inst, IntPtr name);
+        [DllImport("user32.dll")] static extern IntPtr SetCursor(IntPtr cursor);
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
 
         const int WS_POPUP = unchecked((int)0x80000000), GWL_EXSTYLE = -20;
@@ -32,7 +33,7 @@ namespace PillDock.Glass
 
         static readonly Dictionary<IntPtr, OverlayWindow> windows = new Dictionary<IntPtr, OverlayWindow>();
         static readonly WndProc proc = Route;
-        static bool registered;
+        static bool registered; static readonly IntPtr arrow = LoadCursor(IntPtr.Zero, (IntPtr)32512);
 
         readonly DesktopWindowTarget target;
         public IntPtr Handle { get; }
@@ -50,7 +51,7 @@ namespace PillDock.Glass
         {
             if (!registered)
             {
-                var c = new WNDCLASS { Proc = proc, Name = ClassName, Instance = GetModuleHandle(null), Cursor = LoadCursor(IntPtr.Zero, (IntPtr)32512) };
+                var c = new WNDCLASS { Proc = proc, Name = ClassName, Instance = GetModuleHandle(null), Cursor = arrow };
                 RegisterClass(ref c); registered = true;
             }
             Handle = CreateWindowEx((topmost ? EX_TOPMOST : 0) | EX_TRANSPARENT | EX_TOOLWINDOW | EX_LAYERED | EX_NOREDIRECT | EX_NOACTIVATE,
@@ -97,6 +98,9 @@ namespace PillDock.Glass
 
         static IntPtr Route(IntPtr h, uint msg, IntPtr w, IntPtr l)
         {
+            // These come with every movement over a pill, so they are answered without asking Windows for its usual ways.
+            if (msg == 0x84) return (IntPtr)1; // WM_NCHITTEST: all of it is the window itself
+            if (msg == 0x20) { SetCursor(arrow); return (IntPtr)1; } // WM_SETCURSOR
             if (msg == 0x21) return (IntPtr)3; // WM_MOUSEACTIVATE: take the click, never the focus
             if (windows.TryGetValue(h, out var o) && o.Message != null && o.Message(msg, w, l)) return IntPtr.Zero;
             return DefWindowProc(h, msg, w, l);

@@ -52,7 +52,7 @@ namespace PillDock
             {
                 // Pressing a button means the user is aiming at something else, such as a close button.
                 bool near = trigger().Contains(p); if (!near) away = false;
-                if (!near || away || ButtonDown()) { dwell.Stop(); since = 0; return; }
+                if (!near || away || ButtonDown()) { dwell.Stop(); since = 0; pressed = 0; return; }
                 long now = Stopwatch.GetTimestamp(); if (since == 0) since = now;
                 if (last == 0 || Ms(now - last) > 200) pressed = 0; if (push > 0) { pressed += push; last = now; } // little by little doesn't add up
                 if (rest <= 0 || hard > 0 && pressed >= hard || Ms(now - since) >= rest) { dwell.Stop(); if (!blocked()) Set(true); }

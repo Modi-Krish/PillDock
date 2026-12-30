@@ -104,7 +104,7 @@ namespace PillDock.Overlays
             // Never clipped mid-way: the window is already big enough for the whole movement.
             Window.Show(); Glass.Refresh();
             Stage.CenterPoint = new Vector3((Pill.Left + Pill.Right) / 2f, Edge > 0 ? Pill.Bottom : Pill.Top, 0);
-            Motion.Move(Stage, Vector3.Zero, 400); Motion.Fade(Stage, 1, 110); Motion.Zoom(Stage, 1, 400);
+            Motion.Move(Stage, Vector3.Zero, 360); Motion.Fade(Stage, 1, 90, Ease.Out); Motion.Zoom(Stage, 1, 360);
             if (Log.Tracing) Log.Trace($"{GetType().Name} set off after {Stopwatch.GetElapsedTime(from).TotalMilliseconds:0.0} ms"); if (fresh) BeforeReveal();
         }
 
