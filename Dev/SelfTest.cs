@@ -135,7 +135,7 @@ namespace PillDock.Dev
         static async Task Rows(App app, Display d, Action<int, int> to)
         {
             var s = app.Settings; s.DockAutoHide = false; s.DockRoom = false; s.DockRow = true; await Task.Delay(1500); Check("the pill at the top goes when the row says the same", app.Statuses.Count == 0); await RowTest.Row(app.Docks[0], s, app.Info, d, p => to(p.X, p.Y), p => ClickAt(app.Docks[0], p, 0x201, 0x202), Check);
-            if (Store.Beside) await RowTest.Day(app.Info, app.Clips, s, d, new GlassLook { Dark = true }, Check); await RowTest.Window(s, d, true, Check); PcTest.Values(Check); PcTest.Key(Check); await PcTest.Pages(s, app.Info, d, true, Check); s.DockRow = false; await Task.Delay(400); Check("and comes back with the single pill", app.Statuses.Count == 1);
+            if (Store.Beside) await RowTest.Day(app.Info, app.Clips, s, d, new GlassLook { Dark = true }, Check); await RowTest.Window(s, d, true, Check); PcTest.Values(Check); PcTest.Key(Check); await PcTest.Pages(s, app.Info, d, true, Check); await PcTest.Backgrounds(s, app.Info, d, Check); s.DockRow = false; await Task.Delay(400); Check("and comes back with the single pill", app.Statuses.Count == 1);
         }
 
         // How much fine detail shows through the upper rim. Blurred glass gives nearly none.

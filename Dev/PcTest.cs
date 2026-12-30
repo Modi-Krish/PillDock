@@ -43,6 +43,27 @@ namespace PillDock.Dev
             foreach (var (uri, page) in new[] { ("ms-settings:", "home"), ("ms-settings:display", "display"), ("ms-settings:NETWORK-WIFI", "network"), ("ms-settings:network-vpn", null), ("shell:x", null), (null, null) }) check($"{uri ?? "nothing"} belongs to {page ?? "Windows"}", PcSettings.Takes(uri) == page); check("every page of Windows that is replaced exists here", Catalog.Settings.Select(e => PcSettings.Takes(e.Id)).Where(x => x != null).All(PcSettings.Keys.Contains));
         }
 
+        // Light or dark as the background is. The backgrounds are made up.
+        public static async Task Backgrounds(Settings s, SystemInfo info, Display on, Action<string, bool> check)
+        {
+            var eye = Ground.Eye; var was = s.OwnTheme; double clear = s.Transparency; double shade = .1; Ground.Eye = r => shade; var screens = Ground.Screens; Ground.Screens = () => new List<Display> { on };
+            try
+            {
+                var old = new Settings { Tuned = 1, OwnTheme = GlassTheme.Light, FilesSeen = true }; old.Introduce(); bool moved = old.OwnTheme == GlassTheme.Adaptive; old.OwnTheme = GlassTheme.Light; old.Introduce(); check("settings from before go with the background once, and what is chosen after that stays", moved && old.OwnTheme == GlassTheme.Light);
+                s.OwnTheme = GlassTheme.Adaptive; var room = new RECT(on.Bounds.Left + 300, on.Bounds.Top + 200, on.Bounds.Left + 1000, on.Bounds.Top + 700); check("over something dark it opens dark", new Ground(s, room).Dark); shade = .9; check("over something light it opens light", !new Ground(s, room).Dark);
+                var strips = Ground.Beside(room, on.Bounds, on.Scale); check($"it looks at {strips.Count} strips around itself, all on the screen and none under it", strips.Count == 4 && strips.All(r => r.Left >= on.Bounds.Left && r.Top >= on.Bounds.Top && r.Right <= on.Bounds.Right && r.Bottom <= on.Bounds.Bottom && (r.Right <= room.Left || r.Left >= room.Right || r.Bottom <= room.Top || r.Top >= room.Bottom))); check("with the whole screen to itself there is nothing to look at", Ground.Beside(on.Bounds, on.Bounds, on.Scale).Count == 0);
+
+                // How well text stands out, for every background from black to white, with the glass that is chosen for it. 4.5 is what is asked of ordinary text.
+                double worst = 99; string where = ""; static double Light(double v) => v <= .04045 ? v / 12.92 : Math.Pow((v + .055) / 1.055, 2.4); foreach (double t in new[] { 60.0, 85, 100 }) foreach (bool from in new[] { false, true }) for (double b = 0; b <= 1.0001; b += .05) { s.Transparency = t; shade = from ? 0 : 1; var g = new Ground(s, room); shade = b; typeof(Ground).GetField("shade", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(g, b); typeof(Ground).GetMethod("Settle", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(g, null); double solid = 1 - g.Glass.Transparency / 100, a = g.Dark ? .20 + .72 * solid : .08 + .84 * solid, behind = Light(b * (1 - a) + (g.Dark ? 18 : 250) / 255.0 * a), ink = Light((g.Dark ? 250 : 20) / 255.0), k = (Math.Max(behind, ink) + .05) / (Math.Min(behind, ink) + .05); if (k < worst) { worst = k; where = $"background {b:0.00}, {(g.Dark ? "dark" : "light")}"; } }
+                s.Transparency = clear; check($"text stands out over every background (at worst {worst:0.0}, {where})", worst >= 4.5);
+
+                shade = .1; var w = new PcSettings(s, info); w.Window.Place(room.Left, room.Top, 800, 560); w.Go("power"); w.Window.Show(false); await Task.Delay(200); var page = w.Page; check("the window is dark there", w.Dark); async Task Move(double to) { shade = to; w.Ground.Look(); await Task.Delay(250); }
+                await Move(.52); check("something in between leaves it as it is", w.Dark); await Move(.9); check("moved over something light it turns light, and the page stays", !w.Dark && ReferenceEquals(page, w.Page)); await Move(.52); check("and in between it stays light", !w.Dark); await Move(.1); bool waits = !w.Dark; await Task.Delay(3200); check($"it doesn't flicker with a film ({(waits ? "waited" : "turned at once")}), but follows in the end", waits && w.Dark);
+                s.OwnTheme = GlassTheme.Light; await Task.Delay(60); check("always light, if one likes", !w.Dark); s.OwnTheme = GlassTheme.Adaptive; await Task.Delay(1900); check("and back to the background", w.Dark); w.Window.Close(); await Task.Delay(50); check("a closed window looks no more", ((System.Collections.ICollection)typeof(Ground).GetField("all", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null)).Count == 0);
+            }
+            finally { Ground.Eye = eye; Ground.Screens = screens; s.OwnTheme = was; s.Transparency = clear; }
+        }
+
         // Win+I, without anybody's keyboard.
         public static void Key(Action<string, bool> check)
         {

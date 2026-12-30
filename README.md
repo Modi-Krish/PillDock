@@ -114,7 +114,7 @@ Right-click the dock and choose **PC care**, or open it from quick settings.
   <img src="docs/images/windows-settings.png" width="820" alt="Settings window in glass on the page Personalisation, with two wallpapers and switches for dark mode, transparency and animations">
 </p>
 
-**Win+I** opens a lighter version of the Windows settings.
+**Win+I** opens a lighter version of the Windows settings, in glass that turns light or dark with what is behind it.
 
 - **Changed right there:** brightness, resolution and refresh rate, Wi-Fi, Bluetooth, sound, dark mode, wallpaper, power mode and sleep, mouse, keyboard, the clock, and uninstalling programs.
 - **Safe to try.** A new resolution goes back by itself after 15 seconds unless you keep it.
@@ -316,7 +316,7 @@ If you take the first file on an ARM laptop, it still works, and PillDock change
 
 Changes show live while you make them.
 
-- **Glass:** light, dark or adaptive, with transparency, blur, shadow and border
+- **Glass:** light, dark or adaptive for the bars and for the settings windows, with transparency, blur, shadow and border
 - **Dock and pill:** one pill, a hill or a row of pills; shape, height, icon size, width and distance from the edge; the pill can also sit in the top-right corner
 - **Behaviour:** auto-hide for each pill, delays and animation speed
 - **Displays:** the main display or all of them

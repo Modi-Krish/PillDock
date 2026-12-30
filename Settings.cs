@@ -103,7 +103,7 @@ namespace PillDock
         public double Blur { get => Get(30.0); set => Set(Math.Clamp(value, 0, 100)); }
         public double Shadow { get => Get(60.0); set => Set(Math.Clamp(value, 0, 100)); }
         public bool Border { get => Get(true); set => Set(value); }
-        public GlassTheme OwnTheme { get => Get(GlassTheme.Light); set => Set(value); } // both settings windows; adaptive follows Windows, as Files does
+        public GlassTheme OwnTheme { get => Get(GlassTheme.Adaptive); set => Set(value); } // both settings windows: adaptive goes with what is behind them
 
         // Behaviour
         public double HideDelay { get => Get(700.0); set => Set(Math.Clamp(value, 100, 5000)); }
@@ -150,7 +150,7 @@ namespace PillDock
         }
 
         // PillDock Files opens from the folder icon. Whoever has none gets it once, at the front; taken off again it stays off.
-        public void Introduce() { if (Tuned < 1) { if (RevealDelay == 150) RevealDelay = 80; Tuned = 1; } if (FilesSeen) return; FilesSeen = true; if (Pins.Any(p => string.Equals(Path.GetFileName(p.Path), "explorer.exe", StringComparison.OrdinalIgnoreCase))) return; Pins.Insert(0, new Pin { Name = "Files", Path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe") }); PinsEdited(); }
+        public void Introduce() { if (Tuned < 1) { if (RevealDelay == 150) RevealDelay = 80; Tuned = 1; } if (Tuned < 2) { OwnTheme = GlassTheme.Adaptive; Tuned = 2; } if (FilesSeen) return; FilesSeen = true; if (Pins.Any(p => string.Equals(Path.GetFileName(p.Path), "explorer.exe", StringComparison.OrdinalIgnoreCase))) return; Pins.Insert(0, new Pin { Name = "Files", Path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe") }); PinsEdited(); }
 
         public static bool Exists => File.Exists(FilePath);
         public static Settings Load()

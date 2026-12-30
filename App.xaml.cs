@@ -94,7 +94,7 @@ namespace PillDock
             GlassEngine.DeviceReset += () => Again(displays);
             displays.Tick += (s, a) => Rebuild();
             explorer.Tick += (s, a) => { ApplyTaskbar(); foreach (var o in Pills) o.Strip?.Hold(true); };
-            adapt.Tick += (s, a) => { Feel(); if (Backdrop.Recheck(Info.EnergySaver)) foreach (var o in Pills) o.ProveAgain(); foreach (var o in Pills) if (o.Hide.Shown) o.Adapt(); };
+            adapt.Tick += (s, a) => { Feel(); if (Backdrop.Recheck(Info.EnergySaver)) foreach (var o in Pills) o.ProveAgain(); foreach (var o in Pills) if (o.Hide.Shown) o.Adapt(); Ground.Stirred(); };
             Backdrop.Changed += () => { foreach (var o in Pills) { o.Panel?.Redraw(); o.Redraw(); } if (glass.On) Again(explorer); }; bool saving = false; Info.Changed += () => { if (saving != Info.EnergySaver) { saving = Info.EnergySaver; Again(adapt); } };
             idle.Tick += (s, a) => Rested(); still.Tick += (s, a) => Settle(); Again(still);
             save.Tick += (s, a) => Settings.Save(false);

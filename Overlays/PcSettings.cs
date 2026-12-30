@@ -33,13 +33,13 @@ namespace PillDock.Overlays
             ("privacy", "\uE72E", "Privacy & security", "camera microphone location defender"), ("update", "\uE895", "Windows Update", "updates restart version"),
         };
 
-        readonly Settings settings; readonly SystemInfo info; readonly GlassWindow window; readonly Border root; readonly TextBlock title = Parts.Text("", 22, true); readonly ScrollViewer scroll; readonly TextBox search = new TextBox(); readonly Dictionary<string, Button> nav = new Dictionary<string, Button>(); bool dark, shut; string at;
+        readonly Settings settings; readonly SystemInfo info; readonly GlassWindow window; readonly Border root; readonly TextBlock title = Parts.Text("", 22, true); readonly ScrollViewer scroll; readonly TextBox search = new TextBox(); readonly Dictionary<string, Button> nav = new Dictionary<string, Button>(); readonly Ground ground; bool shut; bool dark => ground.Dark; string at; internal Ground Ground => ground;
         // For the self-test.
         public GlassWindow Window => window; public FrameworkElement Root => root; public string At => at; public string Title => title.Text; public Panel Page => scroll.Content as Panel; public ScrollViewer Scroll => scroll; public TextBox Search => search; public List<(string name, Button row)> Found { get; } = new List<(string, Button)>(); public static IEnumerable<string> Keys => list.Select(l => l.key); public bool Dark => dark;
 
         internal PcSettings(Settings settings, SystemInfo info)
         {
-            this.settings = settings; this.info = info; dark = SettingsWindow.WantsDark(settings); root = new Border { Background = Barely(), CornerRadius = new CornerRadius(22), UseLayoutRounding = true }; FilesWindow.Dress(root, dark); Lighter(); window = new GlassWindow("Settings", root, SettingsWindow.Glazed(settings, dark)) { Smallest = new Size(760, 480) };
+            this.settings = settings; this.info = info; var place = Ground.Middle(1000, 720); ground = new Ground(settings, place); root = new Border { Background = Barely(), CornerRadius = new CornerRadius(22), UseLayoutRounding = true }; FilesWindow.Dress(root, dark); Lighter(); window = new GlassWindow("Settings", root, ground.Glass) { Smallest = new Size(760, 480) };
             Button Round(string glyph, string name, Action click) { var b = Parts.Button("Round", glyph, name, click); b.FontSize = 13; b.ToolTip = name; b.Focusable = false; b.Margin = new Thickness(1, 0, 1, 0); return b; }
             var full = Round("\uE922", "Maximise", () => window.ToggleFull()); window.StateChanged += () => { full.Content = window.Full ? "\uE923" : "\uE922"; full.ToolTip = window.Full ? "Restore" : "Maximise"; };
             var other = Round("\uE8A7", "Open the settings of Windows", () => Parts.Open("ms-settings:")); other.Margin = new Thickness(0, 0, 10, 0); var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) }; foreach (var b in new[] { other, Round("\uE921", "Minimise", () => window.Minimise()), full, Round("\uE8BB", "Close", () => window.Close()) }) buttons.Children.Add(b);
@@ -54,8 +54,7 @@ namespace PillDock.Overlays
             side.Children.Add(new ScrollViewer { Content = rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
 
             scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Margin = new Thickness(4, 0, 8, 10), Padding = new Thickness(0, 0, 8, 6) }; var right = new DockPanel(); DockPanel.SetDock(bar, Dock.Top); right.Children.Add(bar); right.Children.Add(scroll); var all = new DockPanel(); DockPanel.SetDock(side, Dock.Left); all.Children.Add(side); all.Children.Add(right); root.Child = all;
-            root.PreviewKeyDown += Pressed; settings.PropertyChanged += Restyle; window.Closed += Dispose;
-            var d = Display.All().First(x => x.Primary); int w = (int)Math.Min(1000 * window.Scale, d.Bounds.Width * .92), h = (int)Math.Min(720 * window.Scale, d.Bounds.Height * .82); window.Place(d.Bounds.Left + (d.Bounds.Width - w) / 2, d.Bounds.Top + (d.Bounds.Height - h) / 2 - (int)(10 * window.Scale), w, h);
+            root.PreviewKeyDown += Pressed; ground.Under(window); ground.Turned += () => { if (!shut) Lighter(); }; window.Closed += Dispose; window.Place(place.Left, place.Top, place.Width, place.Height);
         }
         static Brush Barely() => new SolidColorBrush(Color.FromArgb(1, 128, 128, 128)); internal static string Named; static string Machine => Named ?? Environment.MachineName; // in pictures another one
 
@@ -65,11 +64,8 @@ namespace PillDock.Overlays
             return new Border { Width = side, Height = side, CornerRadius = new CornerRadius(side / 2), Child = Parts.Symbol("\uE77B", side * .45) }.Colour(Border.BackgroundProperty, "Track");
         }
 
-        // ---- its glass, which is the one of PillDock's own settings
-
+        // On light glass its cards are a little brighter.
         void Lighter() { Parts.Colours(root.Resources, dark); if (!dark) root.Resources["Tile"] = new SolidColorBrush(Color.FromArgb(128, 255, 255, 255)); }
-        void Restyle(object s, System.ComponentModel.PropertyChangedEventArgs e) { if (e.PropertyName is nameof(Settings.OwnTheme) or nameof(Settings.Transparency) or nameof(Settings.Blur) or nameof(Settings.Shadow) or nameof(Settings.Border)) Restyle(); }
-        void Restyle() { if (shut) return; bool now = SettingsWindow.WantsDark(settings); if (now != dark) { dark = now; Lighter(); } window.Restyle(SettingsWindow.Glazed(settings, dark)); }
 
         // ---- going from page to page
 
@@ -102,7 +98,7 @@ namespace PillDock.Overlays
             void Add(string name, string glyph, string mark, Action go) { var b = Way(name, null, glyph, mark, go); Found.Add((name, b)); }
         }
 
-        public void Dispose() { if (shut) return; shut = true; if (open == this) open = null; settings.PropertyChanged -= Restyle; if (undo?.IsEnabled == true) { undo.Stop(); ((Action)undo.Tag)(); } scroll.Content = null; window.Dispose(); } // closing without an answer means no
+        public void Dispose() { if (shut) return; shut = true; if (open == this) open = null; ground.Dispose(); if (undo?.IsEnabled == true) { undo.Stop(); ((Action)undo.Tag)(); } scroll.Content = null; window.Dispose(); } // closing without an answer means no
 
         // ---- building blocks
 
@@ -136,7 +132,7 @@ namespace PillDock.Overlays
         // A few choices side by side.
         List<Button> Pick(string name, string about, string[] names, Func<int> get, Action<int> set)
         {
-            var all = new List<Button>(); var bar = new StackPanel { Orientation = Orientation.Horizontal }; void Show() { int n = get(); for (int i = 0; i < all.Count; i++) { if (i == n) all[i].SetResourceReference(Control.BackgroundProperty, dark ? "TileOver" : "Tile"); else all[i].Background = Brushes.Transparent; all[i].FontWeight = i == n ? FontWeights.SemiBold : FontWeights.Normal; } }
+            var all = new List<Button>(); var bar = new StackPanel { Orientation = Orientation.Horizontal }; void Show() { int n = get(); for (int i = 0; i < all.Count; i++) { if (i == n) all[i].SetResourceReference(Control.BackgroundProperty, "TileOver"); else all[i].Background = Brushes.Transparent; all[i].FontWeight = i == n ? FontWeights.SemiBold : FontWeights.Normal; } }
             for (int i = 0; i < names.Length; i++) { int me = i; var b = Parts.Button("Text", names[i], name + ": " + names[i], async () => { set(me); await System.Threading.Tasks.Task.Delay(80); Show(); }); b.Padding = new Thickness(13, 5, 13, 6); Shape.SetCorner(b, new CornerRadius(14)); all.Add(b); bar.Children.Add(b); }
             Show(); Row(name, about, new Border { CornerRadius = new CornerRadius(17), Padding = new Thickness(3), Child = bar }.Colour(Border.BackgroundProperty, "Track")); return all;
         }

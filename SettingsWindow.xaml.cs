@@ -16,7 +16,7 @@ namespace PillDock
     // What can be set, on glass like that of PillDock Files, but lighter.
     public partial class SettingsWindow : Border
     {
-        readonly Settings settings; readonly GlassWindow window; bool dark, shut; internal GlassWindow Window => window; public event Action Closed;
+        readonly Settings settings; readonly GlassWindow window; readonly Ground ground; bool shut; bool dark => ground.Dark; internal Ground Ground => ground; internal GlassWindow Window => window; public event Action Closed;
         StackPanel card;
         internal const int UpdatesPage = 7;
         public bool Preview => PreviewSwitch.IsChecked == true;
@@ -24,28 +24,16 @@ namespace PillDock
 
         public SettingsWindow(Settings s)
         {
-            settings = s; DataContext = s; dark = WantsDark(s); InitializeComponent(); Colours(Resources, dark); GlassWindow.Drags(Top);
-            window = new GlassWindow("PillDock settings", this, Glazed(s, dark)) { Smallest = new Size(700, 460) };
+            var place = Ground.Middle(860, 690); settings = s; DataContext = s; ground = new Ground(s, place); InitializeComponent(); Colours(Resources, dark); GlassWindow.Drags(Top);
+            window = new GlassWindow("PillDock settings", this, ground.Glass) { Smallest = new Size(700, 460) };
             Button Round(string glyph, string name, Action click) { var b = new Button { Content = glyph, ToolTip = name, Focusable = false }; b.SetResourceReference(StyleProperty, "Round"); AutomationProperties.SetName(b, name); b.Click += (a, e) => click(); Frame.Children.Add(b); return b; }
             Round("\uE921", "Minimise", window.Minimise); var full = Round("\uE922", "Maximise", window.ToggleFull); Round("\uE8BB", "Close", Close); window.StateChanged += () => { full.Content = window.Full ? "\uE923" : "\uE922"; full.ToolTip = window.Full ? "Restore" : "Maximise"; };
             PreviewKeyDown += (a, e) => { if (e.Key == System.Windows.Input.Key.Escape && !e.Handled) { e.Handled = true; Close(); } };
-            s.PropertyChanged += Restyle; window.Closed += () => { shut = true; s.PropertyChanged -= Restyle; Closed?.Invoke(); }; Nav.SelectedIndex = 0;
-            var d = Display.All().First(x => x.Primary); int w = (int)Math.Min(860 * window.Scale, d.Bounds.Width * .9), h = (int)Math.Min(690 * window.Scale, d.Bounds.Height * .8); window.Place(d.Bounds.Left + (d.Bounds.Width - w) / 2, d.Bounds.Top + (d.Bounds.Height - h) / 2 - (int)(10 * window.Scale), w, h);
+            ground.Under(window); ground.Turned += () => { if (shut) return; Colours(Resources, dark); Dispatcher.BeginInvoke(new Action(() => { if (!shut) Nav_Changed(null, null); })); }; window.Closed += () => { shut = true; Closed?.Invoke(); }; Nav.SelectedIndex = 0; window.Place(place.Left, place.Top, place.Width, place.Height);
         }
         public IntPtr Handle => window.Handle;
         public void Show() => window.Show(); public void Close() { if (!shut) window.Close(); }
         public void Activate() { if (Native.IsIconic(Handle)) Native.ShowWindowAsync(Handle, 9); Native.SetForegroundWindow(Handle); }
-
-        // ---- its glass
-
-        internal static bool WantsDark(Settings s) => s.OwnTheme == GlassTheme.Adaptive ? !FilesWindow.LightApps() : s.OwnTheme == GlassTheme.Dark;
-        // Lighter than that of Files: more of what is behind it comes through, and less shadow lies around it. It never gets so clear that the text suffers.
-        internal static GlassLook Glazed(Settings s, bool dark) => new GlassLook { Transparency = Math.Min(s.Transparency * .75, dark ? 62 : 46), Blur = Math.Max(s.Blur, 70), Shadow = s.Shadow * .7, Border = s.Border, Dark = dark };
-        void Restyle(object sender, System.ComponentModel.PropertyChangedEventArgs e)
-        {
-            if (shut || e.PropertyName is not (nameof(Settings.OwnTheme) or nameof(Settings.Transparency) or nameof(Settings.Blur) or nameof(Settings.Shadow) or nameof(Settings.Border))) return;
-            bool now = WantsDark(settings); if (now != dark) { dark = now; Colours(Resources, dark); Dispatcher.BeginInvoke(new Action(() => { if (!shut) Nav_Changed(null, null); })); } window.Restyle(Glazed(settings, dark));
-        }
 
         // The names the styles use, for glass instead of for a solid window.
         static void Colours(ResourceDictionary to, bool dark)
@@ -112,7 +100,7 @@ namespace PillDock
                     Card("Instead of Windows"); Toggle("Start with the Windows key", "Off gives the key back to the Windows Start menu.", nameof(Settings.WindowsKey)); Toggle("Alt+Tab", "All open windows as live pictures in glass.", nameof(Settings.SwitchWindows)); Toggle("Emoji with Win and .", null, nameof(Settings.EmojiKey)); Toggle("What you copied with Win+V", null, nameof(Settings.ClipKey)); Toggle("Windows settings in glass", "Win+I and the gears open PillDock's light version. Off opens the one of Windows.", nameof(Settings.GlassSettings));
                     Card("Privacy"); Toggle("Remember what I copy", "The last 25 things, in memory only. What password managers mark as private is never kept.", nameof(Settings.ClipHistory)); Note("While a program with administrator rights is in front, Windows answers these keys itself."); break;
                 case 4:
-                    Card("Theme"); Choice("Glass", "Adaptive picks light or dark from what is behind each pill.", settings.Theme, v => settings.Theme = v); Choice("Settings windows", "This one and the settings of Windows. Their glass is lighter than that of Files.", settings.OwnTheme, v => settings.OwnTheme = v, v => v == GlassTheme.Adaptive ? "Like Windows" : v.ToString(), "Own");
+                    Card("Theme"); Choice("Glass", "Adaptive picks light or dark from what is behind each pill.", settings.Theme, v => settings.Theme = v); Choice("Settings windows", "This one and the settings of Windows. Background picks light or dark from what is behind them.", settings.OwnTheme, v => settings.OwnTheme = v, v => v == GlassTheme.Adaptive ? "Background" : v.ToString(), "Own");
                     Card("Material"); Slide("Transparency", nameof(Settings.Transparency), 0, 100, "{0:0}%"); Slide("Extra blur", nameof(Settings.Blur), 0, 100, "{0:0}%", "Added to the blur Windows always applies.");
                     Slide("Shadow", nameof(Settings.Shadow), 0, 100, "{0:0}%"); Toggle("Glass border", null, nameof(Settings.Border)); break;
                 case 5:
@@ -152,7 +140,7 @@ namespace PillDock
         void ShowTerms()
         {
             var root = new Border { Background = new SolidColorBrush(Color.FromArgb(1, 128, 128, 128)), CornerRadius = new CornerRadius(22), UseLayoutRounding = true }; root.Resources.MergedDictionaries.Add(Look()); Colours(root.Resources, dark); System.Windows.Documents.TextElement.SetFontFamily(root, new FontFamily("Segoe UI Variable Text, Segoe UI")); System.Windows.Documents.TextElement.SetFontSize(root, 14); root.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Ink");
-            var terms = new GlassWindow("PillDock terms", root, Glazed(settings, dark), Handle) { Smallest = new Size(420, 320) }; var close = new Button { Content = "\uE8BB", Focusable = false, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center }; close.SetResourceReference(StyleProperty, "Round"); AutomationProperties.SetName(close, "Close"); close.Click += (s, e) => terms.Close();
+            var terms = new GlassWindow("PillDock terms", root, ground.Glass, Handle) { Smallest = new Size(420, 320) }; var close = new Button { Content = "\uE8BB", Focusable = false, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center }; close.SetResourceReference(StyleProperty, "Round"); AutomationProperties.SetName(close, "Close"); close.Click += (s, e) => terms.Close();
             var top = GlassWindow.Drags(new DockPanel { Height = 54, Background = new SolidColorBrush(Color.FromArgb(1, 128, 128, 128)) }); DockPanel.SetDock(close, Dock.Right); top.Children.Add(close); top.Children.Add(new TextBlock { Text = "Terms", FontSize = 16, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(26, 0, 0, 0) });
             var all = new DockPanel(); DockPanel.SetDock(top, Dock.Top); all.Children.Add(top); all.Children.Add(new ScrollViewer { Padding = new Thickness(26, 2, 20, 20), Margin = new Thickness(0, 0, 6, 10), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = WelcomeWindow.Write(Terms.Text) }); root.Child = all; root.PreviewKeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Escape) { e.Handled = true; terms.Close(); } };
             var a = window.Area; int w = (int)(620 * window.Scale), h = (int)(640 * window.Scale); terms.Place(a.Left + (a.Width - w) / 2, a.Top + (a.Height - h) / 2, w, h); terms.Show();
