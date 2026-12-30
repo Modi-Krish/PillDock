@@ -11,7 +11,6 @@ namespace PillDock.Overlays
     {
         [StructLayout(LayoutKind.Sequential)] struct TRACK { public int Size, Flags; public IntPtr Window; public int Hover; }
         [DllImport("user32.dll")] static extern bool TrackMouseEvent(ref TRACK t);
-        [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte alpha, uint flags);
         const uint MOVE = 0x200, LEAVE = 0x2A3; readonly OverlayWindow window = new OverlayWindow("PillDock feeler"); readonly Action<POINT> felt; RECT at;
 
         public Feeler(Action<POINT> felt)
@@ -27,7 +26,13 @@ namespace PillDock.Overlays
         }
         bool said; void Tell() { if (Log.Tracing && !said) { said = true; Log.Trace("the feeler feels the pointer"); } if (Native.GetCursorPos(out var p)) felt(p); }
 
-        public void Place(IntPtr behind, RECT r) { if (window.Visible && r.Equals(at)) return; at = r; Log.Trace($"feeler at {r.Left},{r.Top} {r.Width}x{r.Height}"); if (r.Width <= 0) window.Hide(); else window.Behind(behind, r.Left, r.Top, r.Width, r.Height); }
+        // Right behind the pill while that is there, and else in front of everything: Windows and other programs move their own windows to the top now and then,
+        // so "anew" does it again.
+        public void Place(IntPtr pill, RECT r, bool anew)
+        {
+            if (window.Visible && r.Equals(at) && !anew) return; if (!r.Equals(at)) Log.Trace($"feeler at {r.Left},{r.Top} {r.Width}x{r.Height}"); at = r;
+            if (r.Width <= 0) window.Hide(); else if (pill != IntPtr.Zero) window.Behind(pill, r.Left, r.Top, r.Width, r.Height); else { window.SetBounds(r.Left, r.Top, r.Width, r.Height); window.Show(); }
+        }
         public void Dispose() { gone.Stop(); window.Dispose(); }
     }
 }

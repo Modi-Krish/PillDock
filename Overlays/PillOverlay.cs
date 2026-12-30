@@ -186,11 +186,11 @@ namespace PillDock.Overlays
         }
         // Set while Windows keeps the mouse to itself. See Feeler.
         bool blind; Feeler feeler;
-        public bool Blind { set { if (blind == value) return; blind = value; if (!blind) { feeler?.Dispose(); feeler = null; } Feel(); } }
-        void Feel()
+        public bool Blind { set { blind = value; if (blind) Feel(true); else { feeler?.Dispose(); feeler = null; } } }
+        void Feel(bool anew = false)
         {
             if (!blind || disposed) return; Log.At = "feeler"; feeler ??= new Feeler(p => PointerMoved(p)); var t = TriggerArea(); var b = Display.Bounds;
-            feeler.Place(Window.Handle, Native.FullScreenOn(Display) ? default : Hide.Shown ? PillOnScreen : new RECT(Math.Max(t.Left, b.Left), Math.Max(t.Top, b.Top), Math.Min(t.Right, b.Right), Math.Min(t.Bottom, b.Bottom))); feeler.Asking = Hide.Shown && Hide.Automatic;
+            feeler.Place(Hide.Shown ? Window.Handle : IntPtr.Zero, Native.FullScreenOn(Display) ? default : Hide.Shown ? PillOnScreen : new RECT(Math.Max(t.Left, b.Left), Math.Max(t.Top, b.Top), Math.Min(t.Right, b.Right), Math.Min(t.Bottom, b.Bottom)), anew); feeler.Asking = Hide.Shown && Hide.Automatic;
         }
         protected virtual void Passing(POINT p) { } // every movement in the places below
         // Where every movement of the pointer counts: near the pill while it is there, at the edge while it isn't. Leaving a place is told once.

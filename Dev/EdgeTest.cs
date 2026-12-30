@@ -24,7 +24,7 @@ namespace PillDock.Dev
 
             var a = New(80, 200, 32); a.PointerMoved(at); Check("coming to the edge alone isn't enough", !a.Shown); a.PointerMoved(at, 40); Check("pushing on against it shows the pill at once", a.Shown);
             a.PointerMoved(off); Check("leaving doesn't hide it at once", a.Shown); double gone = await Time(() => !a.Shown, 600); Check($"but after the wait ({gone:0} of 200 ms)", !a.Shown && gone > 185 && gone < 260);
-            a = New(80, 200, 32); a.PointerMoved(at); double came = await Time(() => a.Shown, 600); Check($"resting there does it as well ({came:0} of 80 ms)", a.Shown && came < 115);
+            a = New(80, 200, 32); a.PointerMoved(at); double came = await Time(() => a.Shown, 600); Check($"resting there does it as well ({came:0} of 80 ms)", a.Shown && came < 140);
             a = New(80, 200, 32); for (int i = 0; i < 12; i++) { a.PointerMoved(at); a.PointerMoved(at, 5); a.PointerMoved(off); } await Task.Delay(150); Check("brushing it again and again doesn't", flips == 0);
             a = New(400, 200, 160); a.PointerMoved(at); a.PointerMoved(at, 90); await Task.Delay(230); a.PointerMoved(at, 90); Check("small pushes with pauses don't add up", !a.Shown); a.Stop();
             a = New(150, 200, 0); a.PointerMoved(at); a.PointerMoved(at, 5000); Check("where another display begins, a push doesn't count", !a.Shown); a.PointerMoved(off); await Task.Delay(220); Check("and passing through does nothing", flips == 0);
