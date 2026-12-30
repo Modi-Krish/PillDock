@@ -106,9 +106,9 @@ public static class Lower {
     $d = Fresh "above-$which-$rights" '{"AutoUpdate":false,"FilesSeen":true,"TermsAccepted":3,"Magnify":true}'; if ($which -eq 'before') { Copy-Item $last "$d\PillDock.exe" -Force }; New-Item "$d\trace.on" -ItemType File -Force | Out-Null; icacls $d /grant 'Everyone:(OI)(CI)F' /t | Out-Null
     [Screen9]::Point(960, 400); $id = [Lower]::Start("`"$d\PillDock.exe`" --quiet", $d); Start-Sleep 10
     $n = if ($rights -eq 'administrator') { (Start-Process powershell -ArgumentList $front.Substring(15) -PassThru).Id } else { [Lower]::Start($front, $d) }; Start-Sleep 5; [Lower]::Bring(); Start-Sleep 1
-    $a = "$Out\above-$which-$rights-1.png"; $b = "$Out\above-$which-$rights-2.png"; [Screen9]::Shot($a); [Lower]::Throw(); Start-Sleep -Milliseconds 900; [Screen9]::Shot($b); $came = Differ $a $b; [Screen9]::Point(960, 400); Start-Sleep 3; $c = "$Out\above-$which-$rights-3.png"; [Screen9]::Shot($c); $left = Differ $a $c
+    $a = "$Out\above-$which-$rights-1.png"; $b = "$Out\above-$which-$rights-2.png"; [Screen9]::Shot($a); [Lower]::Throw(); Start-Sleep -Milliseconds 900; [Screen9]::Shot($b); $came = Differ $a $b; [Screen9]::Point(960, 400); Start-Sleep 7; $c = "$Out\above-$which-$rights-3.png"; [Screen9]::Shot($c); $left = Differ $a $c
     Say "== above, ${which}, $rights program in front ($([Lower]::Front())): $(if ($came -gt 200) { 'the dock comes' } else { 'NO DOCK' }) ($came), $(if ($left -lt 200) { 'and goes' } else { 'AND STAYS' }) ($left)"
-    if (Test-Path "$d\trace.log") { Get-Content "$d\trace.log" | Select-Object -Last 8 | ForEach-Object { Say "   trace: $_" } }; if (Test-Path "$d\error.log") { Get-Content "$d\error.log" | Select-Object -First 6 | ForEach-Object { Say "   log: $_" } }
+    if (Test-Path "$d\trace.log") { Get-Content "$d\trace.log" | Select-Object -Last 16 | ForEach-Object { Say "   trace: $_" } }; if (Test-Path "$d\error.log") { Get-Content "$d\error.log" | Select-Object -First 6 | ForEach-Object { Say "   log: $_" } }
     $e = [Threading.EventWaitHandle]::new($false, 'ManualReset', 'PillDock.Exit'); $e.Set() | Out-Null; Start-Sleep 5; $e.Dispose(); Get-Process PillDock -ErrorAction SilentlyContinue | Stop-Process -Force; Stop-Process -Id $n -Force -ErrorAction SilentlyContinue; Start-Sleep 2
   } }
 }

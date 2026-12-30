@@ -25,9 +25,9 @@ namespace PillDock.Overlays
         {
             if (message == MOVE) { var t = new TRACK { Size = Marshal.SizeOf<TRACK>(), Flags = 2, Window = window }; TrackMouseEvent(ref t); return true; } return message == LEAVE;
         }
-        void Tell() { if (Native.GetCursorPos(out var p)) felt(p); }
+        bool said; void Tell() { if (Log.Tracing && !said) { said = true; Log.Trace("the feeler feels the pointer"); } if (Native.GetCursorPos(out var p)) felt(p); }
 
-        public void Place(IntPtr behind, RECT r) { if (window.Visible && r.Equals(at)) return; at = r; if (r.Width <= 0) window.Hide(); else window.Behind(behind, r.Left, r.Top, r.Width, r.Height); }
+        public void Place(IntPtr behind, RECT r) { if (window.Visible && r.Equals(at)) return; at = r; Log.Trace($"feeler at {r.Left},{r.Top} {r.Width}x{r.Height}"); if (r.Width <= 0) window.Hide(); else window.Behind(behind, r.Left, r.Top, r.Width, r.Height); }
         public void Dispose() { gone.Stop(); window.Dispose(); }
     }
 }

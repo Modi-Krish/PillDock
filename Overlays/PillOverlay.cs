@@ -102,7 +102,7 @@ namespace PillDock.Overlays
         {
             flipped = 0; // coming back it may look different at once
             // It sets off at once. What lies behind it is looked at meanwhile, because a look at the screen takes a whole frame.
-            long from = Stopwatch.GetTimestamp(); bool fresh = !Window.Visible; if (fresh && Backdrop.Unknown) { var where = Straight; Prove(Task.Run(() => Backdrop.Strip(where))); } if (fresh) Adapt();
+            Log.At = "coming"; long from = Stopwatch.GetTimestamp(); bool fresh = !Window.Visible; if (fresh && Backdrop.Unknown) { var where = Straight; Prove(Task.Run(() => Backdrop.Strip(where))); } if (fresh) Adapt();
             // Never clipped mid-way: the window is already big enough for the whole movement.
             Window.Show(); Glass.Refresh();
             Stage.CenterPoint = new Vector3((Pill.Left + Pill.Right) / 2f, Edge > 0 ? Pill.Bottom : Pill.Top, 0);
@@ -119,11 +119,11 @@ namespace PillDock.Overlays
         }
         public void ProveAgain() { if (Hide.Shown) Prove(Window.Behind(() => disposed ? null : Backdrop.Strip(Straight))); }
         RECT Straight { get { var p = PillOnScreen; int end = p.Height / 2; return new RECT(p.Left + end, p.Top, p.Right - end, p.Bottom); } } // the pill without its round ends
-        public void Redraw() { if (!disposed) Repaint(); }
+        public void Redraw() { Log.At = "redrawing"; if (!disposed) Repaint(); }
 
         void Conceal()
         {
-            Hover(null); Window.ClickThrough = true;
+            Log.At = "going"; Hover(null); Window.ClickThrough = true;
             Motion.WhenDone(() =>
             {
                 Motion.Move(Stage, Away, 280, Ease.In); Motion.Fade(Stage, 0, 260, Ease.In); Motion.Zoom(Stage, .94f, 280, Ease.In);
@@ -178,7 +178,7 @@ namespace PillDock.Overlays
         bool over;
         public void PointerMoved(POINT p, int push = 0)
         {
-            Hide.PointerMoved(p, push * Edge);
+            Log.At = "pointer"; Hide.PointerMoved(p, push * Edge);
             bool now = Hide.Shown && Hit(p);
             if (now != over) { over = now; Window.ClickThrough = !now; if (now) Prepare(); else { Press(false); Hover(null); } }
             if (now) Hover(new POINT { X = p.X - Window.X, Y = p.Y - Window.Y });
@@ -189,7 +189,7 @@ namespace PillDock.Overlays
         public bool Blind { set { if (blind == value) return; blind = value; if (!blind) { feeler?.Dispose(); feeler = null; } Feel(); } }
         void Feel()
         {
-            if (!blind || disposed) return; feeler ??= new Feeler(p => PointerMoved(p)); var t = TriggerArea(); var b = Display.Bounds;
+            if (!blind || disposed) return; Log.At = "feeler"; feeler ??= new Feeler(p => PointerMoved(p)); var t = TriggerArea(); var b = Display.Bounds;
             feeler.Place(Window.Handle, Native.FullScreenOn(Display) ? default : Hide.Shown ? PillOnScreen : new RECT(Math.Max(t.Left, b.Left), Math.Max(t.Top, b.Top), Math.Min(t.Right, b.Right), Math.Min(t.Bottom, b.Bottom))); feeler.Asking = Hide.Shown && Hide.Automatic;
         }
         protected virtual void Passing(POINT p) { } // every movement in the places below
@@ -223,7 +223,7 @@ namespace PillDock.Overlays
         protected void TogglePanel(string name, Func<System.Windows.FrameworkElement> content, double width, float gap)
         {
             if (PanelOpen && Panel.Showing == name) { Panel.Close(true); return; }
-            MakePanel(); var (x, y, behind) = PanelSpot(width, gap);
+            MakePanel(); Log.At = "panel " + name; var (x, y, behind) = PanelSpot(width, gap);
             // More body than the pill, so small text stays easy to read whatever is behind it.
             var look = new GlassLook { Transparency = S.Transparency * .72, Blur = Math.Max(S.Blur, 40), Shadow = S.Shadow, Border = S.Border };
             look.Dark = PanelOpen ? Panel.Dark : S.Theme == GlassTheme.Adaptive ? Behind(behind) < .5 : S.Theme == GlassTheme.Dark;
@@ -231,7 +231,7 @@ namespace PillDock.Overlays
         }
         void MakePanel()
         {
-            if (Panel != null) return; Panel = new GlassPanel();
+            if (Panel != null) return; Log.At = "making a panel"; Panel = new GlassPanel();
             Panel.Closed += () => { if (disposed) return; PanelClosed?.Invoke(); Hide.Hold(HeldBySettings); Hide.Reconsider(); PanelChanged(); };
         }
         (int x, int y, RECT behind) PanelSpot(double width, float gap)

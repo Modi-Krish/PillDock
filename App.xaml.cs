@@ -107,14 +107,18 @@ namespace PillDock
         }
 
         // In the middle of a change no window is in front at all; it is asked again a moment later.
-        void Feel() { var f = Native.GetForegroundWindow(); if (testing || f == IntPtr.Zero) return; bool blind = Native.Above(f); foreach (var o in Pills) o.Blind = blind; }
+        bool blind;
+        void Feel()
+        {
+            Log.At = "who is in front"; var f = Native.GetForegroundWindow(); if (testing || f == IntPtr.Zero) return; bool now = Native.Above(f); if (now != blind) Log.Trace($"in front: a program {(now ? "with more rights" : "like us")}"); blind = now; foreach (var o in Pills) o.Blind = now;
+        }
 
         // The first panel after a start is by far the slowest, because everything that draws it is used for the first time. So one opens where nobody sees it.
         async void Rehearse()
         {
             if (ending || Pills.Any(o => o.Panel != null)) return;
             var nowhere = new Display { Bounds = new RECT(-9000, -9000, -7000, -7500), Scale = Display.All().Select(d => d.Scale).FirstOrDefault(1) };
-            var p = new GlassPanel(true) { Dark = true }; await Dispatcher.Yield(DispatcherPriority.Background); if (ending) return;
+            Log.At = "rehearsal"; var p = new GlassPanel(true) { Dark = true }; await Dispatcher.Yield(DispatcherPriority.Background); if (ending) return;
             p.Show("rehearsal", new NoticePanel(Info, null, 700, true), new GlassLook { Dark = true }, nowhere, -8000, -8900, false, true, GlassPanel.Narrow);
             await System.Threading.Tasks.Task.Delay(300); if (ending) return; p.Close(false); await System.Threading.Tasks.Task.Delay(500); p.Dispose(); Used();
         }
