@@ -31,7 +31,7 @@ One file. Nothing else to install. For laptops with an ARM processor (Snapdragon
 
 It takes the place of the Windows taskbar and gives it back when you exit. If you would rather keep the Windows taskbar, PillDock can give that one the same glass: see [below](#the-windows-taskbar-in-glass).
 
-- **Out of the way until you need it.** Rest the pointer on the bottom edge and the dock slides up. Brushing past the edge doesn't trigger it, and it stays hidden in full-screen apps.
+- **Out of the way until you need it.** Push the mouse against the bottom edge and the dock is there at once; a short rest there does it too. Brushing past the edge doesn't trigger it, and it stays hidden in full-screen apps.
 - **Or always there.** Turn off auto-hide and it keeps your windows above it, so it never covers their buttons. The strip beside it takes the colour of the app above. If you prefer, it floats over your windows instead.
 - **Magnification** that follows the pointer exactly, if you like that. It's off by default.
 - **Live pictures of open windows.** Rest on an app to see each of its windows. Click one to go there, or close it right from the picture. Marks under the icon show how many are open.
@@ -223,11 +223,13 @@ Windows' own compositor draws the glass, and PillDock hands its memory back when
 
 Measured on one Windows 11 laptop, as Task Manager counts it. While you use PillDock it takes up to about 95 MB. Windows keeps its own parts loaded, so PillDock's memory comes on top of theirs.
 
+It is quick as well. On a laptop with a 144 Hz screen, the dock can be seen 57 milliseconds after the mouse pushes against the edge, and it slides in at all 144 pictures a second. A click on Start shows its panel after 61 milliseconds.
+
 ## Install
 
 1. [Download **PillDock.exe**](https://github.com/Modi-Krish/PillDock/releases/latest/download/PillDock.exe) and open it.
 2. Read the [terms](TERMS.md) and choose **Accept and install**. PillDock goes into your own user folder and needs no administrator rights.
-3. Rest the pointer on the bottom edge of the screen.
+3. Push the mouse against the bottom edge of the screen.
 
 From then on it keeps itself up to date: a new version is checked, installed while you're away, and undone if it doesn't start properly. You can switch that off under **Updates**. To remove PillDock, use **Installed apps** in Windows.
 
@@ -248,7 +250,7 @@ If you take the first file on an ARM laptop, it still works, and PillDock change
 
 | To do this | Do that |
 | --- | --- |
-| Show the dock | Rest the pointer on the bottom edge |
+| Show the dock | Push the mouse against the bottom edge, or rest it there |
 | Open or close Start | The Windows key |
 | Write a note for a day | Click the date in the pill, then the day |
 | Show the status pill | Rest the pointer on the very top edge, in the middle |
@@ -329,7 +331,7 @@ In `%LOCALAPPDATA%\PillDock`. To remove PillDock completely, turn off **Start wi
 
 - Airplane mode and energy saver can't be switched by apps like this one, so those tiles open Windows Settings.
 - PillDock Files can't open archives that are locked with a password yet, and it doesn't replace the Open and Save windows of other programs.
-- While a program with administrator rights is in front, Windows answers the Windows key and Alt+Tab itself.
+- While a program with administrator rights is in front, Windows answers the Windows key and Alt+Tab itself. The dock and the pill still answer the mouse.
 - Tray icons of background apps are out of sight while the dock replaces the taskbar.
 - Clicking a notification in the list opens the app, not the exact message. While it is still on screen as a popup, it opens the message.
 - Several displays are supported, but this hasn't been tested on real hardware yet.
