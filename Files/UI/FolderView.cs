@@ -39,7 +39,7 @@ namespace PillDock.Files
             list.PreviewMouseLeftButtonDown += Pressed; list.PreviewMouseMove += Moved;
             // A list box holds on to the mouse after a click and then chooses whatever row the pointer passes. Dragging would take along the wrong file.
             list.AddHandler(MouseLeftButtonDownEvent, new MouseButtonEventHandler((s, e) => { if (!framing && list.IsMouseCaptured) list.ReleaseMouseCapture(); }), true);
-            list.PreviewMouseLeftButtonUp += Released; list.PreviewMouseRightButtonDown += (s, e) => { var x = At(e.OriginalSource); if (x == null) list.UnselectAll(); else if (!list.SelectedItems.Contains(x)) list.SelectedItem = x; list.Focus(); e.Handled = true; }; list.PreviewMouseRightButtonUp += (s, e) => { Menu(); e.Handled = true; };
+            list.PreviewMouseLeftButtonUp += Released; list.PreviewMouseRightButtonDown += (s, e) => { Choose(e.OriginalSource, e.GetPosition); list.Focus(); e.Handled = true; }; list.PreviewMouseRightButtonUp += (s, e) => { Menu(); e.Handled = true; };
             list.PreviewMouseDown += (s, e) => { if (e.ChangedButton == MouseButton.Middle && At(e.OriginalSource) is FileItem { IsFolder: true } x) { host.NewTab(x.Path, false); e.Handled = true; } };
             list.DragOver += (s, e) => { Over(e); e.Handled = true; }; list.DragLeave += (s, e) => Aim(null); list.Drop += (s, e) => { var x = target; Aim(null); if (CanChange) host.Dropped(e, x?.Path ?? Place); e.Handled = true; };
             list.Loaded += (s, e) => { if (FilesWindow.Find<ScrollViewer>(list) is ScrollViewer v) Glide.Attach(v); }; list.GotKeyboardFocus += (s, e) => host.Front(this); PreviewMouseDown += (s, e) => host.Front(this);
@@ -234,11 +234,28 @@ namespace PillDock.Files
             foreach (var x in list.SelectedItems.Cast<object>().Where(x => !hit.Contains(x)).ToList()) list.SelectedItems.Remove(x); foreach (var x in hit) if (!list.SelectedItems.Contains(x)) list.SelectedItems.Add(x);
         }
         void Aim(FileItem x) { if (target == x) return; if (target != null) target.IsTarget = false; target = x; if (x != null) x.IsTarget = true; }
-        void Over(DragEventArgs e) { var x = At(e.OriginalSource); if (x is { IsFolder: false } || !CanChange) x = null; host.Hint(e, CanChange ? x?.Path ?? Place : null); Aim(e.Effects == DragDropEffects.None ? null : x); }
+        // A row reaches across the whole window, so in a full list the pointer is always on some folder. Only its picture and its name stand for that folder; the
+        // empty rest of the row belongs to the folder one is in, for the menu, for pasting and for dropping.
+        internal bool OnName(object source, Func<IInputElement, Point> at)
+        {
+            if (View != Shape.List || ItemsControl.ContainerFromElement(list, source as DependencyObject) is not ListBoxItem row) return true; var name = FilesWindow.Find<TextBlock>(row); return name == null || at(row).X <= name.TranslatePoint(new Point(name.DesiredSize.Width, 0), row).X;
+        }
+        // What the menu is about: the row, or with nothing chosen the folder itself. A row that was chosen before stays chosen wherever it is clicked.
+        internal void Choose(object source, Func<IInputElement, Point> at)
+        {
+            var x = At(source); if (x != null && list.SelectedItems.Contains(x)) return; if (x == null || !OnName(source, at)) list.UnselectAll(); else list.SelectedItem = x;
+        }
+        void Over(DragEventArgs e)
+        {
+            var x = At(e.OriginalSource); if (x is { IsFolder: false } || !CanChange) x = null;
+            if (x != null && !OnName(e.OriginalSource, e.GetPosition)) { host.Hint(e, Place); if (e.Effects != DragDropEffects.None) { Aim(null); return; } } // what is in this folder already can't be moved here, so then the row does mean its folder
+            host.Hint(e, CanChange ? x?.Path ?? Place : null); Aim(e.Effects == DragDropEffects.None ? null : x);
+        }
 
         // ---- doing things
 
-        void Menu()
+        void Menu() => host.Open(MakeMenu());
+        internal ContextMenu MakeMenu()
         {
             var chosen = Selected; var m = new ContextMenu(); void Add(string text, string glyph, Action run, bool can = true) { var i = MenuHost.Item(text, run, glyph); i.IsEnabled = can; m.Items.Add(i); } void Line() => m.Items.Add(new Separator()); var first = chosen.FirstOrDefault(); bool single = chosen.Count == 1; Native.GetCursorPos(out var at);
             void More() => ShellMenu.Show(host.Window.Handle, Place, chosen.Where(c => Names.Same(c.Folder, first?.Folder)).Select(c => c.Path).ToList(), at.X, at.Y, () => Dispatcher.BeginInvoke(new Action(() => Refresh())));
@@ -252,12 +269,12 @@ namespace PillDock.Files
             else
             {
                 if (single) { Add("Open", first.IsFolder ? "\uE838" : "\uE8E5", () => Open(first)); if (first.IsFolder) Add("Open in a new tab", "\uE8A7", () => host.NewTab(first.Path, true)); else { Add("Open with…", "\uE7AC", () => ShellHelp.OpenWith(first.Path)); Add("Look (Space)", "\uE7B3", () => host.Look(this)); } if (Query != null) Add("Show in its folder", "\uE838", () => Go(first.Folder, first.Path)); Line(); }
-                Add("Cut", "\uE8C6", () => Copy(true)); Add("Copy", "\uE8C8", () => Copy(false)); if (single && first.IsFolder && CanPaste) Add("Paste into it", "\uE77F", () => host.Paste(first.Path)); if (host.Other(this) is FolderView o && o.CanChange) { Add("Copy to the other side", "\uE8C8", () => host.Take(Paths, o.Place, false)); Add("Move to the other side", "\uE8AB", () => host.Take(Paths, o.Place, true)); }
+                Add("Cut", "\uE8C6", () => Copy(true)); Add("Copy", "\uE8C8", () => Copy(false)); bool paste = CanPaste; if (paste && CanChange) Add("Paste here", "\uE77F", Paste); if (paste && single && first.IsFolder) Add($"Paste into \u201C{(first.Name.Length > 26 ? first.Name[..25] + "\u2026" : first.Name)}\u201D", "\uE77F", () => host.Paste(first.Path)); if (host.Other(this) is FolderView o && o.CanChange) { Add("Copy to the other side", "\uE8C8", () => host.Take(Paths, o.Place, false)); Add("Move to the other side", "\uE8AB", () => host.Take(Paths, o.Place, true)); }
                 Add(single ? "Rename" : $"Rename {chosen.Count} together…", "\uE8AC", Rename); Add("Delete", "\uE74D", () => Delete(false)); Line();
                 if (single && Archives.Is(first.Name)) Add("Take everything out", "\uE8B7", () => host.Unpack(first.Path, "", null, Path.GetDirectoryName(first.Path))); else Add("Pack into a ZIP file", "\uE8B7", Pack); if (chosen.Any(c => c.IsFolder)) Add("How large?", "\uE9D9", () => Weigh(chosen)); if (single && first.IsFolder) Add(host.IsPinned(first.Path) ? "Take off the sidebar" : "Pin to the sidebar", "\uE718", () => host.Pin(first.Path));
                 Add("Share", "\uE72D", Share); Add("Copy the path", "\uE8C8", () => SetText(string.Join("\r\n", chosen.Select(c => c.Path)))); if (single) Add("Properties", "\uE946", () => ShellHelp.Properties(host.Window.Handle, first.Path)); Add("More from Windows", "\uE712", More);
             }
-            host.Open(m);
+            return m;
         }
         static void SetText(string s) { try { Clipboard.SetText(s); } catch (System.Runtime.InteropServices.COMException ex) { Log.Error("clipboard", ex); } }
         void Share() => ShellHelp.Share(host.Window.Handle, Paths);
@@ -269,7 +286,7 @@ namespace PillDock.Files
             var files = new StringCollection(); files.AddRange(paths.ToArray()); var data = new DataObject(); data.SetFileDropList(files); data.SetData("Preferred DropEffect", new MemoryStream(BitConverter.GetBytes(cut ? 2 : 5)));
             try { Clipboard.SetDataObject(data, true); } catch (System.Runtime.InteropServices.COMException ex) { Log.Error("clipboard", ex); return; } foreach (var e in entries) e.Cut = false; if (cut) foreach (var c in chosen) c.Cut = true;
         }
-        static bool CanPaste { get { try { return Clipboard.ContainsFileDropList() || Clipboard.ContainsImage() || Clipboard.ContainsText(); } catch (System.Runtime.InteropServices.COMException) { return false; } } }
+        static bool CanPaste { get { if (FilesWindow.Sample != null) return true; try { return Clipboard.ContainsFileDropList() || Clipboard.ContainsImage() || Clipboard.ContainsText(); } catch (System.Runtime.InteropServices.COMException) { return false; } } }
         public void Paste() { if (CanChange) host.Paste(Place); }
         public void Delete(bool forGood) { var chosen = Selected; if (chosen.Count == 0 || InArchive) return; int at = list.Items.IndexOf(chosen[0]); var next = list.Items.Cast<FileItem>().Skip(at).Concat(list.Items.Cast<FileItem>().Take(at).Reverse()).FirstOrDefault(x => !chosen.Contains(x)); if (InBin) host.Destroy(chosen.Select(c => c.Thrown).ToList()); else host.Delete(chosen.Select(c => c.Path).ToList(), forGood, this, next?.Path); }
         void Restore() => host.Restore(Selected.Select(c => c.Thrown).ToList());

@@ -44,13 +44,17 @@ namespace PillDock
             if (code == 0 && k.Extra != Native.Ours)
             {
                 bool press = (int)w is 0x100 or 0x104;
+                // Letting go of a key isn't always heard here: not on the lock screen, nor while a program with administrator rights is in front. So before anything
+                // is made of it, Windows is asked whether the key is really still held. Without this a plain V would be taken for Win+V from then on.
+                if (down && k.Vk is not (LWIN or RWIN) && !Held(LWIN) && !Held(RWIN)) down = alone = used = false;
+                if (switching && k.Vk is not (LALT or RALT or ALT) && !Held(ALT)) { switching = false; pressed("cancel"); }
                 if (!press && eaten != 0 && k.Vk == eaten) { eaten = 0; return (IntPtr)1; } // the other half of a key that was taken
                 if (k.Vk is LWIN or RWIN)
                 {
                     if (press)
                     {
                         // After Win+L the release goes to the lock screen and never arrives here, so a key that wasn't held counts as a new press.
-                        if (!down || Native.GetAsyncKeyState((int)k.Vk) >= 0) { down = true; used = false; alone = !Held(SHIFT) && !Held(CTRL) && !Held(ALT); if (Start && alone) PostThreadMessage(id, Mask, IntPtr.Zero, IntPtr.Zero); }
+                        if (!down || !Held(k.Vk)) { down = true; used = false; alone = !Held(SHIFT) && !Held(CTRL) && !Held(ALT); if (Start && alone) PostThreadMessage(id, Mask, IntPtr.Zero, IntPtr.Zero); }
                     }
                     else if (down)
                     {
@@ -75,8 +79,9 @@ namespace PillDock
                 }
             }
             return CallNextHookEx(hook, code, w, ref k);
-            static bool Held(uint vk) => Native.GetAsyncKeyState((int)vk) < 0;
+            static bool Held(uint vk) => Holds(vk);
         }
+        internal static Func<uint, bool> Holds = vk => Native.GetAsyncKeyState((int)vk) < 0; // the tests put their own in place, so nobody's keyboard is needed
 
         public void Dispose() { PostThreadMessage(id, 0x12, IntPtr.Zero, IntPtr.Zero); thread.Join(1000); }
     }

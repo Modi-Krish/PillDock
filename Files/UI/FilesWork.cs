@@ -70,12 +70,13 @@ namespace PillDock.Files
             bool denied = windows != null && all.All(t => t.why == "Windows doesn't allow it") && all.All(t => Names.Exists(t.path)); int a = await Ask(all.Count == 1 ? $"One thing wasn't {what}" : $"{all.Count:N0} things weren't {what}", "Everything else is done." , more, denied ? new[] { "Try as administrator", "Leave it" } : new[] { "OK" }); if (denied && a == 0) await windows(all.Select(t => t.path).ToList());
         }
 
+        internal static IDataObject Sample; // for the tests: pasted instead of what is in the clipboard, which belongs to whoever uses this PC
         public async void Paste(string to)
         {
             try
             {
-                var data = Clipboard.GetDataObject(); if (data == null) return;
-                if (data.GetDataPresent(DataFormats.FileDrop) && data.GetData(DataFormats.FileDrop) is string[] files) { bool cut = data.GetData("Preferred DropEffect") is MemoryStream m && m.ReadByte() is int b && (b & 2) != 0 && (b & 1) == 0; await TakeNow(files, to, cut); if (cut) try { Clipboard.Clear(); } catch (System.Runtime.InteropServices.COMException) { } return; }
+                var data = Sample ?? Clipboard.GetDataObject(); if (data == null) return;
+                if (data.GetDataPresent(DataFormats.FileDrop) && data.GetData(DataFormats.FileDrop) is string[] files) { bool cut = data.GetData("Preferred DropEffect") is MemoryStream m && m.ReadByte() is int b && (b & 2) != 0 && (b & 1) == 0; await TakeNow(files, to, cut); if (cut && Sample == null) try { Clipboard.Clear(); } catch (System.Runtime.InteropServices.COMException) { } return; }
                 string made = null;
                 if (Clipboard.ContainsImage() && Clipboard.GetImage() is BitmapSource pic) { var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(pic)); made = Names.Free(Path.Combine(to, "Picture.png")); using var f = File.Create(made); e.Save(f); }
                 else if (Clipboard.ContainsText()) { made = Names.Free(Path.Combine(to, "Text.txt")); var text = Clipboard.GetText(); await Task.Run(() => File.WriteAllText(made, text)); }
