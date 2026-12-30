@@ -102,7 +102,7 @@ namespace PillDock.Overlays
         {
             flipped = 0; // coming back it may look different at once
             // It sets off at once. What lies behind it is looked at meanwhile, because a look at the screen takes a whole frame.
-            long from = Stopwatch.GetTimestamp(); bool fresh = !Window.Visible; if (fresh && Backdrop.Unknown) Prove(Backdrop.Strip(Straight)); if (fresh) Adapt();
+            long from = Stopwatch.GetTimestamp(); bool fresh = !Window.Visible; if (fresh && Backdrop.Unknown) { var where = Straight; Prove(Task.Run(() => Backdrop.Strip(where))); } if (fresh) Adapt();
             // Never clipped mid-way: the window is already big enough for the whole movement.
             Window.Show(); Glass.Refresh();
             Stage.CenterPoint = new Vector3((Pill.Left + Pill.Right) / 2f, Edge > 0 ? Pill.Bottom : Pill.Top, 0);
@@ -111,12 +111,13 @@ namespace PillDock.Overlays
         }
 
         // Looks at a row of the glass just below its icons, once it has settled, to see whether Windows shows anything through it.
-        async void Prove(double[] before)
+        async void Prove(Task<double[]> look)
         {
-            await System.Threading.Tasks.Task.Delay(550); if (disposed || !Hide.Shown) return;
-            var s = Straight; int y = s.Bottom - (int)Px(9); Backdrop.Judge(before, PanelOpen ? null : Backdrop.Strip(Next(s)), Backdrop.Strip(new RECT(s.Left, y, s.Right, y + 1)), Glass.Own, Glass.Clear);
+            var before = await look; await Task.Delay(550); if (disposed || !Hide.Shown || !Backdrop.Unknown) return;
+            var s = Straight; int y = s.Bottom - (int)Px(9); bool open = PanelOpen; RECT next = Next(s), low = new RECT(s.Left, y, s.Right, y + 1); double own = Glass.Own, clear = Glass.Clear;
+            var (beside, now) = await Task.Run(() => (open ? null : Backdrop.Strip(next), Backdrop.Strip(low))); if (!disposed && Hide.Shown) Backdrop.Judge(before, beside, now, own, clear);
         }
-        public async void ProveAgain() { if (Hide.Shown) Prove(await Window.Behind(() => disposed ? null : Backdrop.Strip(Straight))); }
+        public void ProveAgain() { if (Hide.Shown) Prove(Window.Behind(() => disposed ? null : Backdrop.Strip(Straight))); }
         RECT Straight { get { var p = PillOnScreen; int end = p.Height / 2; return new RECT(p.Left + end, p.Top, p.Right - end, p.Bottom); } } // the pill without its round ends
         public void Redraw() { if (!disposed) Repaint(); }
 

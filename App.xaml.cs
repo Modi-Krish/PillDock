@@ -92,7 +92,7 @@ namespace PillDock
             GlassEngine.DeviceReset += () => Again(displays);
             displays.Tick += (s, a) => Rebuild();
             explorer.Tick += (s, a) => { ApplyTaskbar(); foreach (var o in Pills) o.Strip?.Hold(true); };
-            adapt.Tick += (s, a) => { if (Backdrop.Recheck(Info.EnergySaver)) foreach (var o in Pills) o.ProveAgain(); foreach (var o in Pills) if (o.Hide.Shown) o.Adapt(); };
+            adapt.Tick += (s, a) => { Feel(); if (Backdrop.Recheck(Info.EnergySaver)) foreach (var o in Pills) o.ProveAgain(); foreach (var o in Pills) if (o.Hide.Shown) o.Adapt(); };
             Backdrop.Changed += () => { foreach (var o in Pills) { o.Panel?.Redraw(); o.Redraw(); } if (glass.On) Again(explorer); }; bool saving = false; Info.Changed += () => { if (saving != Info.EnergySaver) { saving = Info.EnergySaver; Again(adapt); } };
             idle.Tick += (s, a) => Rested(); still.Tick += (s, a) => Settle(); Again(still);
             save.Tick += (s, a) => Settings.Save(false);
@@ -106,7 +106,8 @@ namespace PillDock
             Dev.SelfTest.RunIfAsked(this);
         }
 
-        void Feel() { bool blind = !testing && Native.GetForegroundWindow() is var f && f != IntPtr.Zero && Native.Above(f); foreach (var o in Pills) o.Blind = blind; }
+        // In the middle of a change no window is in front at all; it is asked again a moment later.
+        void Feel() { var f = Native.GetForegroundWindow(); if (testing || f == IntPtr.Zero) return; bool blind = Native.Above(f); foreach (var o in Pills) o.Blind = blind; }
 
         // The first panel after a start is by far the slowest, because everything that draws it is used for the first time. So one opens where nobody sees it.
         async void Rehearse()
