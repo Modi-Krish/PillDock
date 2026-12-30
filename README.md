@@ -87,6 +87,14 @@ The folder icon in the dock opens PillDock Files, a file manager in the same gla
 
 Copying shows as a ring in the status pill, where you can pause or stop it. If you like it better than File Explorer, let it open all folders under **Settings › Files**. One switch brings Explorer back.
 
+## PC care
+
+Right-click the dock and choose **PC care**, or open it from quick settings.
+
+- **How is the PC doing?** One number from 0 to 100, with the reason for every point that is missing. Processor, memory, graphics, network and drives are shown live.
+- **Clean up.** Choose what goes. Caches are deleted at once; everything else is kept for 30 days, and one click puts it back.
+- **What starts with Windows.** Switch off what you don't need. Nothing is removed, and you can switch it on again.
+
 ## Keys that do more
 
 <p align="center">
@@ -162,6 +170,10 @@ Wi-Fi and Bluetooth open right in the panel: see what is nearby, type a password
 - **New notifications in glass,** with the same buttons Windows gives them. A click opens the exact message. One you can type into stays with Windows, so nothing is lost.
 - **Do not disturb with an end.** It is the switch of Windows itself, so calls and alarms you allow still come through. PillDock adds the timer.
 - **Always a sound.** Some apps send notifications silently; a soft chime fills in for those. Three sounds to choose from, or none.
+
+- **Codes in one click.** When a message brings a code, its notification has a button that copies it.
+- **A timer and focus.** Click the date and choose 5 or 15 minutes, or 25 minutes without interruptions. The pill counts down.
+- **Camera or microphone in use?** A sign in the pill shows it.
 
 Pick a day in the calendar to write notes for it. Days with notes have a dot, and today's notes are open when you look.
 
@@ -255,6 +267,8 @@ If you take the first file on an ARM laptop, it still works, and PillDock change
 | Write a note for a day | Click the date in the pill, then the day |
 | Show the status pill | Rest the pointer on the very top edge, in the middle |
 | Change the shape of a bar | **Settings › Dock** or **Status pill**, under Shape |
+| Start a timer | Click the date in the pill |
+| See how the PC is doing, or clean up | Right-click the dock, then **PC care** |
 | An hour without interruptions | Click the bell in the pill, then the moon |
 | Pin, unpin, move or close an app | Right-click its icon in the dock |
 | Pin an app to Start or the dock | Right-click it in Start or Search |

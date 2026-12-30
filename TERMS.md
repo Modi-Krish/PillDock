@@ -1,6 +1,6 @@
 # PillDock terms
 
-Last changed: 27 December 2026
+Last changed: 30 December 2026
 
 Please read this before you install PillDock. By choosing **Accept**, you agree to it. If you don't agree, choose **Decline**: nothing on your PC is changed.
 
@@ -10,6 +10,7 @@ Please read this before you install PillDock. By choosing **Accept**, you agree 
 - If you choose **Windows in glass** in the settings, you keep the Windows taskbar and PillDock changes how it looks. Windows Explorer draws that taskbar, so PillDock then loads a small library of its own into Explorer. Microsoft offers no official way to do this: a Windows update may break it, and a security program may object to it. The look goes when you exit PillDock or choose something else, and the library itself is gone the next time Explorer starts. Unless you choose this, nothing is loaded into Explorer.
 - It answers a few keys instead of Windows: the Windows key (Start), Alt+Tab, Win+. (emoji) and Win+V (what you copied). You can switch each of them off.
 - **PillDock Files works with your real files.** It copies, moves, renames, packs and deletes what you tell it to. Deleting goes to the Recycle Bin; deleting for good is asked about first. Keep a backup of anything you can't lose, as with any program that handles files.
+- **PC care can delete files.** It only cleans what you choose. Caches are deleted at once, because programs make them again, and so is what lies in the Recycle Bin. Everything else is kept for 30 days, and until then you can put it back. It can also switch off programs that start with Windows, as the Task Manager does.
 - Folders only open in PillDock Files everywhere in Windows if you switch that on in its settings. Switching it off, or removing PillDock, brings File Explorer back.
 - When you install it, it copies itself into your user folder and adds itself to the Start menu and to Installed apps. It starts with Windows only if you allow that.
 - It works with parts of Windows that Microsoft may change at any time. After a Windows update, something may stop working until PillDock is updated.
@@ -17,8 +18,9 @@ Please read this before you install PillDock. By choosing **Accept**, you agree 
 ## Your information
 
 - PillDock has no accounts, no advertising and no tracking. Nobody receives information about you or how you use it.
-- To do its job it reads things on your PC, such as your open windows, installed apps, recent files, notifications, the song that is playing, nearby Wi-Fi networks and Bluetooth devices, and the phone you linked through Phone Link. All of this stays on your PC.
+- To do its job it reads things on your PC, such as your open windows, installed apps, recent files, notifications, the song that is playing, nearby Wi-Fi networks and Bluetooth devices, how busy the PC is, which program uses the camera or the microphone, and the phone you linked through Phone Link. All of this stays on your PC.
 - What you copy is only remembered if you switch that on. It is kept in memory, never on the disk, and is gone when PillDock ends. What password managers mark as private is left out.
+- When a message holds a code, PillDock offers to copy it. The code is never saved.
 - PillDock Files remembers which folders were open and pinned. Settings and calendar notes are saved in a folder on your PC. Wi-Fi passwords go straight to Windows and are not kept.
 - To answer those keys, PillDock notices which keys are pressed together with them. It never records what you type.
 

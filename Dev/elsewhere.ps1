@@ -43,7 +43,7 @@ Say "symbols missing in MDL2 $($font.Version): $(($missing.Keys | Sort-Object | 
 function Fresh($name, $settings) { $d = "$work\$name"; New-Item -ItemType Directory -Force $d | Out-Null; Copy-Item $Exe "$d\PillDock.exe" -Force; Set-Content "$d\settings.json" $settings; $d }
 function Suite($name, $max) {
   [void][Screen9]::Quiet(); Get-Process PillDock, wsl, wslhost -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue # left open by the suite before
-  $d = Fresh $name '{"AutoUpdate":false,"FilesSeen":true,"TermsAccepted":3}'; $o = "$Out\$name"; New-Item -ItemType Directory -Force $o | Out-Null
+  $d = Fresh $name '{"AutoUpdate":false,"FilesSeen":true,"TermsAccepted":99}'; $o = "$Out\$name"; New-Item -ItemType Directory -Force $o | Out-Null
   $env:PILLDOCK_SELFTEST = $o; $env:PILLDOCK_TEST_MODE = $name; $env:PILLDOCK_TEST_SCALE = '1'; $env:PILLDOCK_TEST_TONE = '0'; $t = Get-Date
   $p = Start-Process "$d\PillDock.exe" -ArgumentList '--quiet' -PassThru; $done = $p.WaitForExit($max * 1000); if (-not $done) { [Screen9]::Shot("$o\stuck.png"); Stop-Process -Id $p.Id -Force }
   Get-ChildItem Env:PILLDOCK_* | Where-Object Name -ne PILLDOCK_TEST_BARE | Remove-Item; Copy-Item "$d\error.log" $o -ErrorAction SilentlyContinue
@@ -70,7 +70,7 @@ function Changeover {
   $json = @{ tag_name = 'v' + $v.ToString(3); body = 'Test'; assets = @($kinds | ForEach-Object { $x = (Resolve-Path "built\$_").Path; @{ name = $_; size = (Get-Item $x).Length; digest = 'sha256:' + (Get-FileHash $x).Hash.ToLower(); browser_download_url = "http://127.0.0.1:41874/$_" } }) } | ConvertTo-Json -Depth 5
   $job = Start-Job -ArgumentList $json, (Resolve-Path built).Path { param($json, $built) $l = New-Object Net.HttpListener; $l.Prefixes.Add('http://127.0.0.1:41874/'); $l.Start(); while ($true) { $c = $l.GetContext(); $n = $c.Request.Url.AbsolutePath.Trim('/'); $b = if ($n -eq 'latest') { [Text.Encoding]::UTF8.GetBytes($json) } else { [IO.File]::ReadAllBytes("$built\$n") }; $c.Response.ContentLength64 = $b.Length; $c.Response.OutputStream.Write($b, 0, $b.Length); $c.Response.Close(); $n } }
   function Kind($f) { $s = [IO.File]::OpenRead($f); $b = New-Object byte[] 1024; [void]$s.Read($b, 0, 1024); $s.Close(); '{0:X4}' -f [BitConverter]::ToUInt16($b, [BitConverter]::ToInt32($b, 60) + 4) }
-  Start-Sleep 3; $d = Fresh 'switch' '{"TermsAccepted":3,"FilesSeen":true,"DockAutoHide":false,"StatusAutoHide":false,"DockHeight":66}'; $e = "$d\PillDock.exe"; Say "`n== switch: before $(Kind $e)"; $env:PILLDOCK_TEST_FEED = 'http://127.0.0.1:41874/latest'; $t = Get-Date; Start-Process $e -ArgumentList '--quiet'
+  Start-Sleep 3; $d = Fresh 'switch' '{"TermsAccepted":99,"FilesSeen":true,"DockAutoHide":false,"StatusAutoHide":false,"DockHeight":66}'; $e = "$d\PillDock.exe"; Say "`n== switch: before $(Kind $e)"; $env:PILLDOCK_TEST_FEED = 'http://127.0.0.1:41874/latest'; $t = Get-Date; Start-Process $e -ArgumentList '--quiet'
   while (((Get-Date) - $t).TotalSeconds -lt 100) { Start-Sleep 1; try { if ((Kind $e) -eq 'AA64') { break } } catch {} }; $came = ((Get-Date) - $t).TotalSeconds; Start-Sleep 25; $env:PILLDOCK_TEST_FEED = $null; [Screen9]::Shot("$Out\switched.png")
   Say ("   after {0:0} s: {1}, running {2}, settings kept {3}, left over: {4}" -f $came, (Kind $e), @(Get-Process PillDock -ErrorAction SilentlyContinue).Count, ((Get-Content "$d\settings.json" -Raw) -match '66'), ((Get-ChildItem $d -Filter 'PillDock.*' | ForEach-Object Name) -join ', ')); Say "   $(Get-Content "$d\update.json" -Raw)"; if (Test-Path "$d\error.log") { Get-Content "$d\error.log" | Select-Object -First 12 | ForEach-Object { Say "   log: $_" } }
   Get-Process PillDock -ErrorAction SilentlyContinue | Stop-Process -Force; Stop-Job $job; Receive-Job $job | ForEach-Object { Say "   asked for $_" }
@@ -105,7 +105,7 @@ public static class Lower {
   Set-Content "$work\front.ps1" 'Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.Text = "Front test"; $f.WindowState = "Maximized"; [Windows.Forms.Application]::Run($f)'; $front = "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$work\front.ps1`""; icacls "$work\front.ps1" /grant 'Everyone:F' | Out-Null
   $last = "$work\before.exe"; Invoke-WebRequest 'https://github.com/Modi-Krish/PillDock/releases/download/v1.10.0/PillDock.exe' -OutFile $last -UseBasicParsing
   foreach ($which in 'before', 'now') { foreach ($rights in 'ordinary', 'administrator') {
-    $d = Fresh "above-$which-$rights" '{"AutoUpdate":false,"FilesSeen":true,"TermsAccepted":3,"Magnify":true}'; if ($which -eq 'before') { Copy-Item $last "$d\PillDock.exe" -Force }; New-Item "$d\trace.on" -ItemType File -Force | Out-Null; icacls $d /grant 'Everyone:(OI)(CI)F' /t | Out-Null
+    $d = Fresh "above-$which-$rights" '{"AutoUpdate":false,"FilesSeen":true,"TermsAccepted":99,"Magnify":true}'; if ($which -eq 'before') { Copy-Item $last "$d\PillDock.exe" -Force }; New-Item "$d\trace.on" -ItemType File -Force | Out-Null; icacls $d /grant 'Everyone:(OI)(CI)F' /t | Out-Null
     [Screen9]::Point(960, 400); $id = [Lower]::Start("`"$d\PillDock.exe`" --quiet", $d); Start-Sleep 10
     $n = if ($rights -eq 'administrator') { (Start-Process powershell -ArgumentList $front.Substring(15) -PassThru).Id } else { [Lower]::Start($front, $d) }; Start-Sleep 5; [Lower]::Bring(); Start-Sleep 1
     $a = "$Out\above-$which-$rights-1.png"; $b = "$Out\above-$which-$rights-2.png"; [Screen9]::Shot($a); [Lower]::Throw(); $under = [Lower]::Under(); Start-Sleep -Milliseconds 900; [Screen9]::Shot($b); $came = Differ $a $b; [Screen9]::Point(960, 400); Start-Sleep 7; $c = "$Out\above-$which-$rights-3.png"; [Screen9]::Shot($c); $left = Differ $a $c
@@ -114,7 +114,7 @@ public static class Lower {
     $e = [Threading.EventWaitHandle]::new($false, 'ManualReset', 'PillDock.Exit'); $e.Set() | Out-Null; Start-Sleep 5; $e.Dispose(); Get-Process PillDock -ErrorAction SilentlyContinue | Stop-Process -Force; Stop-Process -Id $n -Force -ErrorAction SilentlyContinue; Start-Sleep 2
   } }
 }
-$stay = '"AutoUpdate":false,"FilesSeen":true,"TermsAccepted":3,"DockAutoHide":false,"StatusAutoHide":false'
+$stay = '"AutoUpdate":false,"FilesSeen":true,"TermsAccepted":99,"DockAutoHide":false,"StatusAutoHide":false'
 if ($oobe) { Start-Sleep 20 }; Get-Process wsl, SystemPropertiesAdvanced, SystemPropertiesPerformance -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue # what this machine starts with Explorer
 # The ARM machine keeps asking to install WSL, in front of everything.
 if ((Get-CimInstance Win32_OperatingSystem).OSArchitecture -like '*ARM*') { $null = Start-Job { while ($true) { Get-Process wsl, WindowsTerminal -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 250 } } }
