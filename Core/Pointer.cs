@@ -52,7 +52,7 @@ namespace PillDock
             if (!RegisterRawInputDevices(new[] { new RAWINPUTDEVICE { Page = 1, Usage = 2, Flags = INPUTSINK, Target = window } }, 1, (uint)Marshal.SizeOf<RAWINPUTDEVICE>())) Log.Error("pointer", new System.ComponentModel.Win32Exception());
             // The finer timer came with a later Windows 10; without it a pause may last up to 16 ms.
             var timer = CreateWaitableTimerEx(IntPtr.Zero, null, 2, 0x1F0003); if (timer == IntPtr.Zero) timer = CreateWaitableTimerEx(IntPtr.Zero, null, 0, 0x1F0003); void Pause(int ms) { long due = -10000L * ms; if (SetWaitableTimer(timer, ref due, 0, IntPtr.Zero, IntPtr.Zero, false)) WaitForSingleObject(timer, 100); else Thread.Sleep(ms); }
-            ready.Set(); var last = new POINT { X = int.MinValue }; bool inside = false, news = false, due = false; long sign = 0; Action tell = Tell, used = () => stirred(true), alive = () => stirred(false);
+            ready.Set(); var last = new POINT { X = int.MinValue }; bool inside = false, news = false, due = false; long sign = 0, pressed = 0; Action tell = Tell, used = () => stirred(true), alive = () => stirred(false);
             while (true)
             {
                 bool heard = false, turned = false; int down = 0;
@@ -67,7 +67,7 @@ namespace PillDock
                 {
                     bool went = p.X != last.X || p.Y != last.Y; int held = p.Y == last.Y ? down : 0; last = p; if (due && !went) { due = false; continue; } due = false;
                     bool here = Holds(zones, p); if ((here || inside) && (went || held != 0)) { if (held != 0) Interlocked.Add(ref pushed, held); news = true; } inside = here;
-                    if (now >= sign || turned && now >= sign - Calm / 2) { sign = now + Calm; ui.BeginInvoke(DispatcherPriority.Normal, turned ? used : alive); }
+                    if (turned ? now - pressed >= 60 : now >= sign) { sign = now + Calm; if (turned) pressed = now; ui.BeginInvoke(DispatcherPriority.Normal, turned ? used : alive); }
                 }
                 if (news && !underway) { news = false; underway = true; ui.BeginInvoke(DispatcherPriority.Normal, tell); }
                 // A program can put the pointer elsewhere without any movement of the mouse. So while it is in a place that matters, one look a second makes sure.

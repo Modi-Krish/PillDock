@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using PillDock.Glass;
 using Windows.UI.Composition;
 using ContainerVisual = Windows.UI.Composition.ContainerVisual;
@@ -99,6 +100,7 @@ namespace PillDock.Overlays
 
         void Reveal()
         {
+            flipped = 0; // coming back it may look different at once
             // It sets off at once. What lies behind it is looked at meanwhile, because a look at the screen takes a whole frame.
             long from = Stopwatch.GetTimestamp(); bool fresh = !Window.Visible; if (fresh && Backdrop.Unknown) Prove(Backdrop.Strip(Straight)); if (fresh) Adapt();
             // Never clipped mid-way: the window is already big enough for the whole movement.
@@ -148,8 +150,12 @@ namespace PillDock.Overlays
             int mine = ++looks; double now;
             if (Ground is double known) now = known; else { var where = Window.Visible ? Next(PillOnScreen) : PillOnScreen; now = await Task.Run(() => Brightness(where)); if (disposed || mine != looks || PanelOpen) return; }
             shade = now; if (WantDark() == Look.Dark) return;
-            Look.Dark = !Look.Dark; Repaint();
+            // Over a film light and dark take turns all the time. The glass doesn't join in: it stays as it is for a moment, and then looks again.
+            if (Hide.Shown && Window.Visible && flipped != 0 && Stopwatch.GetElapsedTime(flipped) is var since && since < Steady) { again ??= Once(Steady - since); return; }
+            flipped = Stopwatch.GetTimestamp(); Look.Dark = !Look.Dark; Repaint();
         }
+        static readonly TimeSpan Steady = TimeSpan.FromSeconds(1.5); long flipped; DispatcherTimer again;
+        DispatcherTimer Once(TimeSpan wait) { var t = new DispatcherTimer { Interval = wait }; t.Tick += (s, e) => { t.Stop(); again = null; if (!disposed && Hide.Shown) Adapt(); }; t.Start(); return t; }
 
         RECT Next(RECT r) { int h = (int)Px(10), gap = (int)Px(14); return Edge > 0 ? new RECT(r.Left, r.Top - gap - h, r.Right, r.Top - gap) : new RECT(r.Left, r.Bottom + gap, r.Right, r.Bottom + gap + h); }
 
@@ -253,7 +259,7 @@ namespace PillDock.Overlays
 
         protected bool Gone => disposed; // late callbacks must not touch a removed pill
         bool disposed;
-        public virtual void Dispose() { disposed = true; feeler?.Dispose(); strip?.Dispose(); Hide.Stop(); Panel?.Dispose(); Window.Dispose(); }
+        public virtual void Dispose() { disposed = true; again?.Stop(); feeler?.Dispose(); strip?.Dispose(); Hide.Stop(); Panel?.Dispose(); Window.Dispose(); }
 
         // Gives a part a new picture and lets go of the one before.
         protected static void Change(SpriteVisual v, CompositionBrush to) { var old = v.Brush; v.Brush = to; GlassEngine.Free(old); }

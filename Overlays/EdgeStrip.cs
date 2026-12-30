@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Numerics;
 using System.Runtime.InteropServices;
@@ -78,24 +79,25 @@ namespace PillDock.Overlays
         // Windows tells about its windows, but not about what is drawn in them. So after everything that may change it a few looks follow, each a little later
         // than the last, because windows glide to their new place and pages take a moment to draw. With nothing happening the looks become rarer and rarer.
         static readonly int[] Steps = { 40, 90, 160, 300 }; const double Awake = 400, Drowsy = 2000, Asleep = 12000;
-        bool Looking => !gone && blend && owner.Hide.Shown;
+        long looked; bool Looking => !gone && blend && owner.Hide.Shown;
         void Next(double ms) { look.Stop(); look.Interval = TimeSpan.FromMilliseconds(ms); look.Start(); }
         public void Soon() { if (!Looking) return; step = 0; calm = Awake; Next(Steps[0]); }
         // The mouse is used. After the wheel or a click the page may well look different; a movement only matters when nobody had touched the PC for a while.
         void Stirred(bool turned)
         {
-            if (!Looking || step < Steps.Length - 1) return; double wait = look.Interval.TotalMilliseconds;
-            if (turned && wait > 150) { calm = Awake; Next(150); } else if (!turned && wait > Drowsy) { calm = Awake; Next(40); }
+            if (!Looking) return; bool resting = step >= Steps.Length - 1;
+            if (turned) { if (resting || step > 1) { step = 1; Next(Math.Max(50, 150 - Stopwatch.GetElapsedTime(looked).TotalMilliseconds)); } } // while somebody goes on scrolling, some six looks a second
+            else if (resting && look.Interval.TotalMilliseconds > Drowsy) { calm = Awake; Next(40); }
         }
         void Pace(bool news)
         {
-            if (step < Steps.Length - 1) { Next(Steps[++step]); return; }
+            if (step < Steps.Length - 1) { calm = Awake; Next(Steps[++step]); return; }
             calm = news ? 250 : Math.Min(calm * 1.6, PlayerScreen.Idle < TimeSpan.FromSeconds(4) ? Drowsy : Asleep); Next(calm);
         }
 
         async void Look()
         {
-            look.Stop(); if (gone || busy) return; busy = true; bool news = false; var a = area; double scale = display.Scale; var cover = owner.Covering().ToList(); int before = parts.Count == 0 ? -1 : parts.OrderByDescending(p => p.To - p.From).First().Colour;
+            look.Stop(); if (gone || busy) return; busy = true; looked = Stopwatch.GetTimestamp(); bool news = false; var a = area; double scale = display.Scale; var cover = owner.Covering().ToList(); int before = parts.Count == 0 ? -1 : parts.OrderByDescending(p => p.To - p.From).First().Colour;
             try { var now = await Task.Run(() => Read(a, top, scale, cover, before)); if (gone || !blend || !owner.Hide.Shown || !a.Equals(area)) return; if (now != null) news = Show(now, 170); }
             catch (Exception ex) { Log.Error("floor", ex); }
             finally { busy = false; if (Looking && !look.IsEnabled) Pace(news); } // unless something happened meanwhile, which has set the time already
