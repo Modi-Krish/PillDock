@@ -80,7 +80,7 @@ namespace PillDock.Dev
             if (Icons.DisplayName(@"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App") == null) report.AppendLine("skip clicks on Calculator: this PC doesn't have it");
             else if (!alreadyOpen)
             {
-                ClickAt(dock, calc, L, 0x202); await Task.Delay(2500); Check("click launches a pinned app", Calc() != null); Check("its indicator turns active", Calc()?.Active == true);
+                var clicked = System.Diagnostics.Stopwatch.StartNew(); ClickAt(dock, calc, L, 0x202); double given = clicked.Elapsed.TotalMilliseconds; bool there = await Until(() => Calc()?.Active == true, 12000); report.AppendLine($"info: the click took {given:0} ms, Calculator was there after {clicked.ElapsedMilliseconds} ms"); await Task.Delay(800); Check("click launches a pinned app", there); Check("its indicator turns active", Calc()?.Active == true);
                 to(calc.X, calc.Y); ClickAt(dock, calc, L, 0x202); await Task.Delay(700); Check("click again minimizes it", Calc() != null && Native.IsIconic(Calc().Windows[0]));
                 ClickAt(dock, calc, L, 0x202); await Task.Delay(700); Check("click again restores it", Calc()?.Active == true && !Native.IsIconic(Calc().Windows[0]));
                 ClickAt(dock, calc, R, 0x205); await Task.Delay(500); Shot("menu", new RECT(low.Left + 400, low.Top - 200, low.Right - 400, low.Bottom)); Check("right-click opens the menu", MenuHost.Current?.IsOpen == true);

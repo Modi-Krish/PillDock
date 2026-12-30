@@ -26,7 +26,7 @@ jobs:
       fail-fast: false
       matrix:
         pc: [ten, eleven, arm, wrong]
-        part: ${{ fromJSON(startsWith(github.ref_name, 'try/edge') && '["e"]' || '["a","b","c","d","e"]') }}
+        part: ${{ fromJSON(startsWith(github.ref_name, 'try/edge') && '["e"]' || startsWith(github.ref_name, 'try/click') && '["b"]' || '["a","b","c","d","e"]') }}
         include:
           - { pc: ten, on: windows-2022, exe: PillDock.exe }
           - { pc: eleven, on: windows-2025, exe: PillDock.exe }
