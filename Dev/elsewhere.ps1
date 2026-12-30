@@ -127,6 +127,10 @@ elseif ($Part -eq 'd') {
   foreach ($k in '', '\NonPackaged') { $r = "HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userNotificationListener$k"; New-Item -Force $r | Out-Null; Set-ItemProperty $r Value Allow } # lets PillDock read this machine's notifications
   foreach ($s in 'slope', 'ceiling', 'popup') { Suite $s 200 }; Say "free after the tests: $([Screen9]::Free())"; Strip
 }
+elseif ($Part -eq 'f') { # one test again and again, with the version before and with this one, to tell a rare fault from a bad moment of the machine
+  $now = $Exe; $last = "$work\before.exe"; Invoke-WebRequest 'https://github.com/Modi-Krish/PillDock/releases/download/v1.10.0/PillDock.exe' -OutFile $last -UseBasicParsing
+  for ($i = 1; $i -le 10; $i++) { foreach ($w in 'before', 'now') { $script:Exe = if ($w -eq 'before') { $last } else { $now }; Say "-- round $i, $w"; Suite 'real' 60; Get-Content "$Out\real\report.txt" | Where-Object { $_ -like 'round*' } | ForEach-Object { Say "   $_" } } }
+}
 elseif ($Part -eq 'e') { $env:PILLDOCK_TEST_MOUSE = '1'; Suite 'edges' 200; Suite 'basic' 150; try { Above } catch { Say "above: $_" } }
 elseif ($Part -eq 'b') { foreach ($s in 'looks', 'clicks', 'stress', 'extras', 'panels', 'launcher', 'real') { Suite $s 150 } }
 else { foreach ($s in 'taskbar', 'taskbar', 'taskbar', 'place', 'media', 'connect', 'keys', 'notes', 'peek', 'pages', 'news', 'typing') { Suite $s 150 } }
