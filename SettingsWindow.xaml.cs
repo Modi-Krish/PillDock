@@ -62,6 +62,7 @@ namespace PillDock
                         Toggle("Keep windows below it", "Maximised windows begin below it, so it never covers their tabs and buttons. Off lets it float over them.", nameof(Settings.StatusRoom));
                         When(nameof(Settings.StatusRoom), true, () => Toggle("Carry on the app's colour", "The strip beside it takes the colour at the top of the window below. Off shows your wallpaper there.", nameof(Settings.StatusBlend)));
                     });
+                    Toggle("Camera and microphone", "A sign in the pill while a program uses one of them.", nameof(Settings.ShowSenses));
                     Toggle("Show what just changed", "The volume, the charger, a USB drive or a finished download, for a moment.", nameof(Settings.ShowMoments));
                     Toggle("Show what is playing", "The song in the pill, and its card above your notifications.", nameof(Settings.ShowMedia));
                     Choice("Full-screen player", "Appears by itself when you leave the PC alone while music plays. Esc or a click beside it closes it.", settings.PlayerAfter, v => settings.PlayerAfter = v, v => v switch { PlayerWait.Never => "Never", PlayerWait.TwoMinutes => "2 min", _ => "5 min" });

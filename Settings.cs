@@ -60,6 +60,7 @@ namespace PillDock
         public bool EmojiKey { get => Get(true); set => Set(value); }       // Win+.
         public bool ClipKey { get => Get(true); set => Set(value); }        // Win+V
         public bool ClipHistory { get => Get(false); set => Set(value); }   // only once somebody has said yes
+        public bool ShowSenses { get => Get(true); set => Set(value); }     // a sign in the pill while a program uses the camera or the microphone
         public bool ShowMoments { get => Get(true); set => Set(value); }    // volume, charger, USB drives, downloads
 
         // Status pill

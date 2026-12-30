@@ -27,7 +27,11 @@ namespace PillDock.Overlays
         readonly DispatcherTimer minute = new DispatcherTimer();
         (double from, double to, Action click)[] parts = Array.Empty<(double, double, Action)>();
         // The first three are always there. The others exist only while they have something to show.
-        const int Bell = 0, Quick = 1, Date = 2, Wifi = 3, Bluetooth = 4, Media = 5, Work = 6;
+        const int Bell = 0, Quick = 1, Date = 2, Wifi = 3, Bluetooth = 4, Media = 5, Work = 6, Timer = 7, Sense = 8;
+        // While a timer runs the pill counts the seconds, in step with it.
+        readonly DispatcherTimer second = new DispatcherTimer(DispatcherPriority.Normal);
+        void Count() { second.Stop(); if (!Countdown.On || Countdown.Paused || !Hide.Shown) return; second.Interval = TimeSpan.FromMilliseconds(Countdown.Left.TotalMilliseconds % 1000 + 12); second.Start(); }
+        void TimerChanged() { Count(); InfoChanged(); }
         int hot = -1, seenNotifications; bool wasCharging; string drawn;
         float height;
 
@@ -43,11 +47,12 @@ namespace PillDock.Overlays
             foreach (var v in new[] { wash, face, charge, badge }) Content.Children.InsertAtTop(v);
             tall = C.CreatePropertySet(); tall.InsertVector4("Bars", heights = new Vector4(.22f)); // the heights of all four move together, in one go
             for (int i = 0; i < bars.Length; i++) { bars[i] = C.CreateSpriteVisual(); bars[i].Opacity = 0; Content.Children.InsertAtTop(bars[i]); var e = C.CreateExpressionAnimation($"Vector3(1, t.Bars.{"XYZW"[i]}, 1)"); e.SetReferenceParameter("t", tall); bars[i].StartAnimation("Scale", e); }
+            Countdown.Changed += TimerChanged; Senses.Changed += InfoChanged; second.Tick += (a, b) => { Draw(320); Count(); }; Hide.Changed += on => Count();
             info.Changed += InfoChanged; Quiet.Changed += InfoChanged; info.Media.Changed += InfoChanged; Works.Changed += InfoChanged; minute.Tick += (a, b) => Tick(); beat.Tick += (a, b) => Beat();
             Hide.Changed += on => { info.Listen(on); if (on) { info.Refresh(); Tick(); Charge(true); if (parts[Media].click != null) beat.Start(); } else { minute.Stop(); beat.Stop(); } };
             Apply();
         }
-        public override void Dispose() { info.Changed -= InfoChanged; Quiet.Changed -= InfoChanged; info.Media.Changed -= InfoChanged; Works.Changed -= InfoChanged; if (Hide.Shown) info.Listen(false); minute.Stop(); beat.Stop(); base.Dispose(); }
+        public override void Dispose() { Countdown.Changed -= TimerChanged; Senses.Changed -= InfoChanged; second.Stop(); info.Changed -= InfoChanged; Quiet.Changed -= InfoChanged; info.Media.Changed -= InfoChanged; Works.Changed -= InfoChanged; if (Hide.Shown) info.Listen(false); minute.Stop(); beat.Stop(); base.Dispose(); }
 
         protected override (double, float)? PanelsWill => (GlassPanel.Narrow, Px(10));
         void Toggle(string name) => TogglePanel(name, () => name switch
@@ -93,12 +98,12 @@ namespace PillDock.Overlays
             double h = S.StatusHeight, k = h / 38, mid = h / 2, icon = 15.5 * k, size = 13 * k, gap = 11 * k, end = 16 * k;
             var now = DateTime.Now; string date = now.ToString("ddd d MMM", CultureInfo.CurrentCulture), time = now.ToShortTimeString();
             var song = S.ShowMedia && info.Media.Playing ? info.Media.Current : null; var other = S.ShowMedia && song == null ? info.Sounding.FirstOrDefault(a => !a.Muted) : null;
-            int work = Works.Now.Count == 0 ? -1 : (int)(Works.Part * 100); string key = $"{work}|{song?.Title}{song?.Art?.GetHashCode()}{song?.Tint}{other?.Name}|{info.Notifications > 0}{Quiet.On}|{info.HasBluetooth}{info.BluetoothOn}|{info.Network}{info.WifiBars}|{info.Volume}{info.Muted}|{info.HasBattery}{info.BatteryPercent}{info.Charging}|{date}|{time}|{Dark}|{h}|{Scale}";
+            int work = Works.Now.Count == 0 ? -1 : (int)(Works.Part * 100); string clock = Countdown.On ? Countdown.Words : null; bool cam = S.ShowSenses && Senses.Camera.Count > 0, mic = S.ShowSenses && Senses.Microphone.Count > 0; string key = $"{work}|{clock}{Countdown.Paused}{Countdown.Focus}|{cam}{mic}|{song?.Title}{song?.Art?.GetHashCode()}{song?.Tint}{other?.Name}|{info.Notifications > 0}{Quiet.On}|{info.HasBluetooth}{info.BluetoothOn}|{info.Network}{info.WifiBars}|{info.Volume}{info.Muted}|{info.HasBattery}{info.BatteryPercent}{info.Charging}|{date}|{time}|{Dark}|{h}|{Scale}";
             if (key == drawn) return;
             drawn = key;
 
             var ink = Ink(Dark, .95); var faint = Ink(Dark, .32); double x = end, badgeAt = 0, fillFrom = 0;
-            var group = new DrawingGroup(); var found = new List<(double, double, Action)>(new (double, double, Action)[Work + 1]); double barsAt = -1;
+            var group = new DrawingGroup(); var found = new List<(double, double, Action)>(new (double, double, Action)[Sense + 1]); double barsAt = -1;
             using (var dc = group.Open())
             {
                 // Symbols share one em box, so centring that box keeps them all on the same line.
@@ -128,6 +133,18 @@ namespace PillDock.Overlays
                     // A ring that fills while PillDock Files is copying.
                     double rad = 7.6 * k, cx = x + rad; dc.DrawEllipse(null, new Pen(Ink(Dark, .25), 2.4 * k), new Point(cx, mid), rad, rad); double turn = Math.Min(.9999, work / 100.0) * 2 * Math.PI; if (work > 0) { var arc = new StreamGeometry(); using (var g = arc.Open()) { g.BeginFigure(new Point(cx, mid - rad), false, false); g.ArcTo(new Point(cx + rad * Math.Sin(turn), mid - rad * Math.Cos(turn)), new Size(rad, rad), 0, turn > Math.PI, SweepDirection.Clockwise, true, false); } dc.DrawGeometry(null, new Pen(new SolidColorBrush(Color.FromRgb(10, 132, 255)), 2.4 * k) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, arc); }
                     x += 2 * rad + 6 * k; Word(work + "%", FontWeights.Medium, ink); found[Work] = (left, x + gap / 2, () => Toggle("work")); left = x + gap / 2; x += gap;
+                }
+                if (clock != null)
+                {
+                    // A ring that empties, and the time that is left.
+                    double rad = 7.6 * k, cx = x + rad, rest = 1 - Countdown.Part, turn = Math.Min(.9999, rest) * 2 * Math.PI; var tone = new SolidColorBrush(Countdown.Focus ? Color.FromRgb(191, 120, 255) : Color.FromRgb(255, 159, 10)); if (Countdown.Paused) tone.Opacity = .45; dc.DrawEllipse(null, new Pen(Ink(Dark, .25), 2.4 * k), new Point(cx, mid), rad, rad);
+                    if (rest > 0) { var arc = new StreamGeometry(); using (var g = arc.Open()) { g.BeginFigure(new Point(cx, mid - rad), false, false); g.ArcTo(new Point(cx - rad * Math.Sin(turn), mid - rad * Math.Cos(turn)), new Size(rad, rad), 0, turn > Math.PI, SweepDirection.Counterclockwise, true, false); } dc.DrawGeometry(null, new Pen(tone, 2.4 * k) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, arc); }
+                    x += 2 * rad + 6 * k; Word(clock, FontWeights.SemiBold, Countdown.Paused ? Ink(Dark, .6) : ink); found[Timer] = (left, x + gap / 2, () => Toggle("date")); left = x + gap / 2; x += gap;
+                }
+                if (cam || mic)
+                {
+                    if (cam) { Symbol("\uE722", new SolidColorBrush(Dark ? Color.FromRgb(76, 217, 100) : Color.FromRgb(24, 140, 50))); if (mic) x += 5 * k; } if (mic) Symbol("\uE720", new SolidColorBrush(Dark ? Color.FromRgb(255, 176, 74) : Color.FromRgb(190, 96, 0)));
+                    found[Sense] = (left, x + gap / 2, () => Parts.Open(cam ? "ms-settings:privacy-webcam" : "ms-settings:privacy-microphone")); left = x + gap / 2; x += gap;
                 }
                 badgeAt = x + icon * .80; Symbol(Quiet.On ? "\uE708" : "\uEA8F", ink); found[Bell] = (left, x + gap / 2, () => Toggle("notices"));
                 x += gap; double from = x - gap / 2;
@@ -234,6 +251,7 @@ namespace PillDock.Overlays
             m.Items.Add(MenuHost.Item(Pc.Eleven ? "Windows quick settings" : "Windows action centre", () => Native.WinKey(0x41), "\uE9E9")); // in Windows 10 both are one
             if (Pc.Eleven) m.Items.Add(MenuHost.Item("Windows notifications", () => Native.WinKey(0x4E), "\uEA8F"));
             m.Items.Add(new Separator());
+            m.Items.Add(MenuHost.Item("PC care", () => App.Care(), "\uE9D9"));
             m.Items.Add(MenuHost.Item("PillDock settings", openSettings, "\uE713"));
             m.Items.Add(MenuHost.Item("Exit PillDock", () => Application.Current.Shutdown(), "\uE7E8"));
             return m;

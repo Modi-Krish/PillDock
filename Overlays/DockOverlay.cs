@@ -438,6 +438,7 @@ namespace PillDock.Overlays
             }
             else if (t?.Kind == Kind.Start) { m.Items.Add(MenuHost.Item("Windows Start menu", () => Native.WinKey(), "\uE71D")); m.Items.Add(new Separator()); }
             else if (t?.Kind == Kind.Search) { m.Items.Add(MenuHost.Item("Windows search", () => { Native.WinKey(0x53); Hide.Dismiss(); }, "\uE721")); m.Items.Add(new Separator()); }
+            m.Items.Add(MenuHost.Item("PC care", () => App.Care(), "\uE9D9"));
             m.Items.Add(MenuHost.Item("PillDock settings", openSettings, "\uE713"));
             m.Items.Add(MenuHost.Item("Exit PillDock", () => Application.Current.Shutdown(), "\uE7E8"));
             return m;

@@ -14,12 +14,13 @@ namespace PillDock.Overlays
         readonly SystemInfo info; readonly StackPanel list = new StackPanel(); readonly Button clear; readonly Border calendar = new Border { CornerRadius = new CornerRadius(22), Margin = new Thickness(4, 10, 4, 2), Padding = new Thickness(12, 8, 12, 10) };
         DateTime month = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1); string shown;
         public int Count { get; private set; } public Button Clear => clear;
-        public Button FirstDismiss { get; private set; } public MediaStack Media { get; }
+        public Button FirstDismiss { get; private set; } public MediaStack Media { get; } public TimerCard Timer { get; } public Button FirstCode { get; private set; }
 
         public NoticePanel(SystemInfo info, Action expand, double room, bool dates = false)
         {
             this.info = info; Margin = new Thickness(14);
             if (expand != null) { Media = new MediaStack(info, expand, false) { Margin = new Thickness(0, 0, 0, 10) }; Children.Add(new Border { Child = Media }); }
+            if (dates || Countdown.On) Children.Add(Timer = new TimerCard());
             var head = new DockPanel { Margin = new Thickness(10, 2, 4, 8), Height = 32 }; clear = Parts.Button("Text", "Clear all", "Clear all notifications", async () => { try { await info.DismissAll(); } catch (Exception ex) { Log.Error("notifications", ex); } Read(); }); clear.VerticalAlignment = VerticalAlignment.Center;
             DockPanel.SetDock(clear, Dock.Right); head.Children.Add(clear); head.Children.Add(Parts.Text("Notifications", 15, true)); Children.Add(head);
             // A moon beside them: do not disturb, and for how long.
@@ -31,7 +32,7 @@ namespace PillDock.Overlays
             void Share()
             {
                 var holder = (Border)Media?.Parent; if (Media?.ActualHeight > 0) card = Media.ActualHeight + 10; if (Media?.Visibility != Visibility.Visible) card = 0;
-                double left = room - 28 - 24 - 42, month = 312 + (day.Visibility == Visibility.Visible ? day.ActualHeight : 0); bool both = left - card - month >= 90, keep = dates || picked != null;
+                double left = room - 28 - 24 - 42 - (Timer != null ? TimerCard.Tall : 0), month = 312 + (day.Visibility == Visibility.Visible ? day.ActualHeight : 0); bool both = left - card - month >= 90, keep = dates || picked != null;
                 if (holder != null) holder.Visibility = both || !keep ? Visibility.Visible : Visibility.Collapsed; calendar.Visibility = both || keep ? Visibility.Visible : Visibility.Collapsed;
                 scroll.MaxHeight = Math.Clamp(left - (both || !keep ? card : 0) - (both || keep ? month : 0), 70, 300);
             }
@@ -73,6 +74,7 @@ namespace PillDock.Overlays
             var top = new DockPanel(); var when = Parts.Text(Ago(n.Time), 11.5, false, "Quiet"); when.Margin = new Thickness(6, 0, 26, 0); DockPanel.SetDock(when, Dock.Right); top.Children.Add(when); top.Children.Add(Parts.Text(n.App ?? "App", 11.5, false, "Quiet")); text.Children.Add(top);
             var title = Parts.Text(n.Title ?? "New notification", 13, true); title.Margin = new Thickness(0, 1, 0, 0); text.Children.Add(title);
             if (!string.IsNullOrEmpty(n.Body)) { var body = Parts.Text(n.Body, 12.5); body.TextWrapping = TextWrapping.Wrap; body.MaxHeight = 52; text.Children.Add(body); }
+            if (Codes.In(n.Title, n.Body) is string code) { var copy = Parts.Button("Text", "Copy " + Codes.Nice(code), "Copy the code", null); copy.Click += (s, e) => { e.Handled = true; Codes.Copy(code); copy.Content = "Copied"; }; copy.Padding = new Thickness(11, 5, 11, 6); copy.Margin = new Thickness(0, 6, 0, 0); copy.HorizontalAlignment = HorizontalAlignment.Left; FirstCode ??= copy; text.Children.Add(copy); }
             FrameworkElement logo = n.Logo != null ? new Image { Source = n.Logo, Width = 30, Height = 30 } : new Border { Width = 30, Height = 30, CornerRadius = new CornerRadius(9), Child = Parts.Text((n.App ?? "?").Substring(0, 1).ToUpper(), 14, true) }.Colour(Border.BackgroundProperty, "Track");
             if (logo is Border b) ((TextBlock)b.Child).HorizontalAlignment = HorizontalAlignment.Center;
             logo.VerticalAlignment = VerticalAlignment.Top; logo.Margin = new Thickness(0, 2, 0, 0);

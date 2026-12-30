@@ -83,10 +83,12 @@ namespace PillDock
             Hub.Places = () => Pills.Select(o => o.Watched).Append(Moment.IsOpen ? Moment.Area : default).ToArray();
             Works.Start(); Clips = new Clips(Hub.Handle) { On = Settings.ClipHistory }; Hub.ClipboardChanged += () => Clips.Heard(); Switcher = new Switcher(Settings);
             Popup = new NoticePopup(Settings, Info, d => { var o = Statuses.FirstOrDefault(x => x.Display.Handle == d.Handle); bool open = o?.Panel?.IsOpen == true; return (o?.Hide.Shown == true ? o.PillArea : null, open ? o.Panel.Area : null, open && o.Panel.Showing is "notices" or "date"); }); Popup.Changed += Used;
-            Quiet.Start(Settings); Quiet.Ended += () => Moment.Show("quiet", "\uEA8F", "Do not disturb has ended", null, null, null, false, 3200);
+            Quiet.Start(Settings); Senses senses = testing ? null : new Senses(); Exit += (s, a) => senses?.Dispose(); Senses.Began += (camera, who) => { if (Settings.ShowSenses) Moment.Show("sense", camera ? "\uE722" : "\uE720", camera ? "Camera in use" : "Microphone in use", who, null, null, false, 3200); };
+            Countdown.Ended += focus => { Moment.Show("timer", "\uE916", focus ? "Time for a break" : "Time is up", focus ? "You have concentrated long enough" : null, null, null, true, 7000, true); Chime.Play(Settings.NoticeSound == NoticeSound.Off ? NoticeSound.Chime : Settings.NoticeSound); };
+            Quiet.Ended += () => Moment.Show("quiet", "\uEA8F", "Do not disturb has ended", null, null, null, false, 3200);
             Moment = new Moment(Settings, d => { var pill = Statuses.FirstOrDefault(x => x.Display.Handle == d.Handle); return (Popup.On?.Handle == d.Handle ? Popup.Area : pill?.Hide.Shown == true ? pill.PillArea : null, pill?.IsDark ?? true); }); Moment.Opened += Hub.Watch;
             Moments = new Moments(Info, Hub, Moment, () => Pills.Any(o => o.Panel?.IsOpen == true) || Player != null, () => Statuses.FirstOrDefault()?.OpenWork());
-            Hub.DisplaysChanged += () => Again(displays); Hub.WokeUp += () => { Again(displays); Info.Refresh(); Quiet.Woke(); };
+            Hub.DisplaysChanged += () => Again(displays); Hub.WokeUp += () => { Again(displays); Info.Refresh(); Quiet.Woke(); Countdown.Woke(); };
             Hub.WallpaperOrThemeChanged += () => { Again(adapt); NativeTaskbar.Disturbed(); if (glass.On) Again(explorer); }; Hub.ExplorerRestarted += () => Again(explorer); Hub.SessionEnding += RestoreTaskbar;
             Apps.ForegroundChanged += () => { Feel(); foreach (var o in Pills) o.Hide.Reconsider(); foreach (var o in Pills) o.Panel?.FrontChanged(); Again(adapt); };
             GlassEngine.DeviceReset += () => Again(displays);
@@ -174,7 +176,7 @@ namespace PillDock
         readonly DispatcherTimer still = Once(20000); bool rested;
         // Starts the wait again whenever something of PillDock is used.
         void Used() { rested = false; Again(still); }
-        void Settle() { if (rested || Player != null || Popup.IsOpen || settingsWindow != null || Docks.Any(d => d.Peek?.IsOpen == true) || Pills.Any(o => o.Panel?.IsOpen == true || o.Hide.Shown && o.Hide.Automatic)) { if (!rested) Again(still); return; } rested = true; foreach (var o in Pills) o.Tidy(); Popup.Tidy(); Chime.Tidy(); _ = Thrift.Rest(); }
+        void Settle() { if (rested || Player != null || Popup.IsOpen || settingsWindow != null || CareWindow.Open != null || Docks.Any(d => d.Peek?.IsOpen == true) || Pills.Any(o => o.Panel?.IsOpen == true || o.Hide.Shown && o.Hide.Automatic)) { if (!rested) Again(still); return; } rested = true; foreach (var o in Pills) o.Tidy(); Popup.Tidy(); Chime.Tidy(); _ = Thrift.Rest(); }
 
         // ---- updates
 
@@ -183,7 +185,7 @@ namespace PillDock
         {
             var here = Once(3000); here.Tick += (s, a) => Updater.Arrived(updated); here.Start();
             bool hurry = Environment.GetEnvironmentVariable("PILLDOCK_TEST_FEED") != null; // the update test doesn't wait for a quiet evening
-            var look = new DispatcherTimer { Interval = hurry ? TimeSpan.FromSeconds(6) : TimeSpan.FromMinutes(1) }; look.Tick += (s, a) => { look.Interval = TimeSpan.FromHours(6); if (Settings.AutoUpdate) _ = Updater.Check(true); }; look.Start();
+            var look = new DispatcherTimer { Interval = hurry ? TimeSpan.FromSeconds(6) : TimeSpan.FromMinutes(1) }; look.Tick += (s, a) => { look.Interval = TimeSpan.FromHours(6); System.Threading.Tasks.Task.Run(Cleaner.Expire); if (Settings.AutoUpdate) _ = Updater.Check(true); }; look.Start();
             var quiet = new DispatcherTimer { Interval = TimeSpan.FromSeconds(hurry ? 2 : 30) }; quiet.Tick += (s, a) => { if (Settings.AutoUpdate && Updater.Ready && (hurry || Unused())) UpdateNow(); }; quiet.Start();
         }
         bool Unused() => PlayerScreen.Idle > TimeSpan.FromMinutes(3) && Player == null && settingsWindow == null && !Pills.Any(o => o.Panel?.IsOpen == true) && !Display.All().Any(Native.FullScreenOn);
@@ -234,6 +236,7 @@ namespace PillDock
             else if (Settings.DockEnabled && tray != null) { tray.Dispose(); tray = null; }
         }
 
+        internal static void Care(string page = "home") { if (Current is App { ending: false } a) { foreach (var o in a.Pills) o.Panel?.Close(false); CareWindow.Show(a.Settings, page); } }
         internal void ShowSettings() => ShowSettings(-1);
         internal void ShowSettings(int page)
         {
@@ -258,7 +261,7 @@ namespace PillDock
             // Settings is null in a second instance, which must not touch the first one's taskbar.
             if (Settings != null)
             {
-                Settings.Save(); Key?.Dispose(); Moments?.Dispose(); Switcher?.Dispose(); Clips?.Dispose(); idle.Stop(); Player?.Close(); toasts?.Dispose(); toasts = null; Popup?.Dispose(); foreach (var o in Pills.ToList()) o.Dispose();
+                CareWindow.Open?.Dispose(); Settings.Save(); Key?.Dispose(); Moments?.Dispose(); Switcher?.Dispose(); Clips?.Dispose(); idle.Stop(); Player?.Close(); toasts?.Dispose(); toasts = null; Popup?.Dispose(); foreach (var o in Pills.ToList()) o.Dispose();
                 // A new version takes over at once, so the Windows taskbar doesn't come back in between.
                 if (HandingOver) { glass?.Finish(); NativeTaskbar.FreeAll(true); Watchdog.Dismiss(); } else RestoreTaskbar(); tray?.Dispose(); Hub.Dispose();
             }

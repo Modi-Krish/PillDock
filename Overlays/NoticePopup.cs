@@ -62,10 +62,12 @@ namespace PillDock.Overlays
             var row = new DockPanel(); DockPanel.SetDock(c.Logo, Dock.Left); row.Children.Add(c.Logo); row.Children.Add(text);
             var open = Parts.Button("Row", row, $"{t.App}: {t.Title}", () => { Do(c, t.Open, true); }); open.Padding = new Thickness(10, 9, 10, 10); Shape.SetCorner(open, new CornerRadius(18));
             var all = new StackPanel(); all.Children.Add(open);
-            if (t.Buttons.Count > 0)
+            // The code out of a message comes first: one click, and it is ready to be pasted.
+            var presses = t.Buttons.ToList(); if (Codes.In(t.Title, t.Body) is string code) presses.Insert(0, ("Copy " + Codes.Nice(code), () => Codes.Copy(code)));
+            if (presses.Count > 0)
             {
-                var bar = new System.Windows.Controls.Primitives.UniformGrid { Rows = t.Buttons.Count > 3 ? 0 : 1, Columns = t.Buttons.Count > 3 ? 2 : 0, Margin = new Thickness(6, 2, 6, 6) }; c.Buttons = bar;
-                foreach (var (name, press) in t.Buttons) { var b = Parts.Button("Text", Parts.Text(name, 12.5), name, () => Do(c, press, false)); b.Margin = new Thickness(3); b.Padding = new Thickness(10, 7, 10, 8); bar.Children.Add(b); }
+                var bar = new System.Windows.Controls.Primitives.UniformGrid { Rows = presses.Count > 3 ? 0 : 1, Columns = presses.Count > 3 ? 2 : 0, Margin = new Thickness(6, 2, 6, 6) }; c.Buttons = bar;
+                foreach (var (name, press) in presses) { var b = Parts.Button("Text", Parts.Text(name, 12.5), name, () => Do(c, press, false)); b.Margin = new Thickness(3); b.Padding = new Thickness(10, 7, 10, 8); bar.Children.Add(b); }
                 all.Children.Add(bar);
             }
             var x = Parts.Button("Round", "\uE711", "Close", () => { t.Away?.Invoke(); Drop(c, true); }); x.Width = x.Height = 24; x.FontSize = 10; x.HorizontalAlignment = HorizontalAlignment.Right; x.VerticalAlignment = VerticalAlignment.Top; x.Margin = new Thickness(0, 6, 5, 0);

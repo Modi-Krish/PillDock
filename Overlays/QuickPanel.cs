@@ -9,7 +9,7 @@ namespace PillDock.Overlays
     sealed class QuickPanel : StackPanel // a stack may grow past the window, which is how the panel learns its new height
     {
         readonly StackPanel home = new StackPanel(); public PanelPage Page { get; private set; } public PanelTile Wifi => wifi; public Button Speakers { get; private set; } public Button News { get; private set; }
-        readonly SystemInfo info; readonly PanelTile wifi, bluetooth, airplane, saver, captions, access, quiet; public PanelTile Hush => quiet;
+        readonly SystemInfo info; readonly PanelTile wifi, bluetooth, airplane, saver, captions, access, quiet; public PanelTile Hush => quiet; public PanelTile Care { get; }
         readonly PanelSlider brightness = new PanelSlider("Brightness"), volume = new PanelSlider("Volume");
         readonly Button mute; readonly TextBlock battery; readonly Latest dim = new Latest(v => Brightness.Write(v));
         readonly System.Windows.Threading.DispatcherTimer settle = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
@@ -40,7 +40,7 @@ namespace PillDock.Overlays
             var tiles = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
             var night = new PanelTile("\uE706", "Night light", () => Parts.Open("ms-settings:nightlight"), null, false); night.Show(false, "Open settings"); // Windows 10 has no live captions
             foreach (var t in new[] { wifi, bluetooth, airplane, saver, Pc.Eleven ? captions : night, access }) tiles.Children.Add(t);
-            home.Children.Add(tiles); quiet = new PanelTile("\uE708", "Do not disturb", () => _ = Quiet.On ? Quiet.Stop() : Quiet.Begin(null), () => Go("quiet")); home.Children.Add(quiet);
+            home.Children.Add(tiles); quiet = new PanelTile("\uE708", "Do not disturb", () => _ = Quiet.On ? Quiet.Stop() : Quiet.Begin(null), () => Go("quiet")); var last = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 }; Care = new PanelTile("\uE9D9", "PC care", () => App.Care(), null, false); Care.Show(false, CareWindow.Score is int score ? $"Score {score}" : "How it's doing"); last.Children.Add(quiet); last.Children.Add(Care); home.Children.Add(last);
 
             var sliders = new Border { CornerRadius = new CornerRadius(22), Margin = new Thickness(4, 8, 4, 4), Padding = new Thickness(6) }.Colour(Border.BackgroundProperty, "Tile"); var rows = new StackPanel(); sliders.Child = rows;
             mute = Parts.Button("Round", "\uE767", "Mute", () => info.SetMuted(!info.Muted));

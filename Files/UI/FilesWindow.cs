@@ -85,7 +85,7 @@ namespace PillDock.Files
             e.Resources["Pick"] = Of((byte)(dark ? 74 : 56), accent); e.Resources["PickEdge"] = Of((byte)(dark ? 120 : 110), accent); e.Resources["Plate"] = dark ? Of(70, Colors.Black) : Of(120, Colors.White); e.Resources["Card"] = dark ? Of(250, Color.FromRgb(36, 38, 46)) : Of(252, Color.FromRgb(249, 250, 253));
             TextElement.SetFontFamily(e, new FontFamily("Segoe UI Variable Text, Segoe UI")); TextElement.SetFontSize(e, 13); e.SetResourceReference(TextElement.ForegroundProperty, "Ink");
         }
-        static bool LightApps() { using var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"); return k?.GetValue("AppsUseLightTheme") is not int n || n != 0; }
+        internal static bool LightApps() { using var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"); return k?.GetValue("AppsUseLightTheme") is not int n || n != 0; }
         public static T Find<T>(DependencyObject o) where T : DependencyObject { if (o is T t) return t; for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++) if (Find<T>(VisualTreeHelper.GetChild(o, i)) is T f) return f; return null; }
         public static T Within<T>(object o) where T : DependencyObject { for (var e = o as DependencyObject; e != null; e = e is Visual ? VisualTreeHelper.GetParent(e) : LogicalTreeHelper.GetParent(e)) if (e is T t) return t; return null; }
         public static string TitleOf(string p) => p == Bin.Place ? "Recycle Bin" : Names.Same(p, Places.Home) ? "Home" : Path.GetFileName(p) is { Length: > 0 } n ? n : p.TrimEnd('\\');
