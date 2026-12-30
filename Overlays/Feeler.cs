@@ -33,6 +33,7 @@ namespace PillDock.Overlays
             if (window.Visible && r.Equals(at) && !anew) return; if (!r.Equals(at)) Log.Trace($"feeler at {r.Left},{r.Top} {r.Width}x{r.Height}"); at = r;
             if (r.Width <= 0) window.Hide(); else if (pill != IntPtr.Zero) window.Behind(pill, r.Left, r.Top, r.Width, r.Height); else { window.SetBounds(r.Left, r.Top, r.Width, r.Height); window.Show(); }
         }
+        public void Rest() { gone.Stop(); window.Hide(); } // kept for the next time
         public void Dispose() { gone.Stop(); window.Dispose(); }
     }
 }

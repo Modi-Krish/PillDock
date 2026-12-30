@@ -186,7 +186,7 @@ namespace PillDock.Overlays
         }
         // Set while Windows keeps the mouse to itself. See Feeler.
         bool blind; Feeler feeler;
-        public bool Blind { set { blind = value; if (blind) Feel(true); else { feeler?.Dispose(); feeler = null; } } }
+        public bool Blind { set { blind = value; if (blind) Feel(true); else feeler?.Rest(); } }
         void Feel(bool anew = false)
         {
             if (!blind || disposed) return; Log.At = "feeler"; feeler ??= new Feeler(p => PointerMoved(p)); var t = TriggerArea(); var b = Display.Bounds;
