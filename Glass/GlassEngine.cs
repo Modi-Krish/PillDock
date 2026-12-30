@@ -1,5 +1,8 @@
 using System;
+using System.Buffers;
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -59,6 +62,7 @@ namespace PillDock.Glass
             });
         }
 
+        public static int Turn { get; private set; } // which device it is: a new one begins without any pictures
         static void CreateDevice() { MakeDevice(); UseDevice(); }
         static void MakeDevice()
         {
@@ -70,6 +74,7 @@ namespace PillDock.Glass
         }
         static void UseDevice()
         {
+            Turn++;
             var interop = Query(Compositor, IID_CompositorInterop);
             try
             {
@@ -124,14 +129,50 @@ namespace PillDock.Glass
             return Upload(visual, width, height, scale);
         }
 
-        public static CompositionSurfaceBrush Upload(System.Windows.Media.Visual visual, int width, int height, double scale)
+        public static CompositionSurfaceBrush Upload(System.Windows.Media.Visual visual, int width, int height, double scale) => Put(Render(visual, width, height, scale), width, height);
+
+        // Large pictures with soft edges take up to a few hundredths of a second, so they are drawn on a thread of their own. "make" runs there, "done" here,
+        // and when "wanted" says no, the work is skipped.
+        static readonly BlockingCollection<Action> drawings = new BlockingCollection<Action>(); static Thread hand;
+        public static void Upload(Func<System.Windows.Media.Visual>[] make, int width, int height, double scale, Func<bool> wanted, Action<CompositionSurfaceBrush[]> done)
+        {
+            if (hand == null) { hand = new Thread(() => { foreach (var d in drawings.GetConsumingEnumerable()) d(); }) { IsBackground = true, Name = "Drawing" }; hand.SetApartmentState(ApartmentState.STA); hand.Start(); }
+            var ui = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+            drawings.Add(() =>
+            {
+                if (!wanted()) return;
+                try
+                {
+                    var all = Array.ConvertAll(make, m => Render(m(), width, height, scale));
+                    ui.BeginInvoke(new Action(() => { if (wanted()) done(Array.ConvertAll(all, p => Put(p, width, height))); else Array.ForEach(all, p => ArrayPool<byte>.Shared.Return(p)); }));
+                }
+                catch (Exception ex) { Log.Error("drawing", ex); }
+            });
+        }
+
+        // Pictures lie outside .NET's own memory. One that is replaced is let go at once, instead of whenever .NET gets round to it.
+        public static void Free(CompositionBrush b)
+        {
+            if (b is CompositionNineGridBrush grid) { b = grid.Source; grid.Dispose(); }
+            if (b is CompositionSurfaceBrush picture) { var pixels = picture.Surface as IDisposable; picture.Dispose(); pixels?.Dispose(); } else b?.Dispose();
+        }
+
+        static byte[] Render(System.Windows.Media.Visual visual, int width, int height, double scale)
         {
             width = Math.Max(1, width); height = Math.Max(1, height);
             var bitmap = new RenderTargetBitmap(width, height, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
-            bitmap.Render(visual);
-            var pixels = new byte[width * height * 4];
-            bitmap.CopyPixels(pixels, width * 4, 0);
+            bitmap.Render(visual); var pixels = ArrayPool<byte>.Shared.Rent(width * height * 4);
+            bitmap.CopyPixels(new Int32Rect(0, 0, width, height), pixels, width * 4, 0); return pixels;
+        }
 
+        // Takes the pixels back as well.
+        static CompositionSurfaceBrush Put(byte[] pixels, int width, int height)
+        {
+            width = Math.Max(1, width); height = Math.Max(1, height);
+            try { return Store(pixels, width, height); } finally { ArrayPool<byte>.Shared.Return(pixels); }
+        }
+        static CompositionSurfaceBrush Store(byte[] pixels, int width, int height)
+        {
             for (int attempt = 0; ; attempt++)
             {
                 try

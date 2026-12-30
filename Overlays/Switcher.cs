@@ -69,10 +69,10 @@ namespace PillDock.Overlays
                 {
                     if (icon != null) dc.DrawImage(icon, new Rect(3, 6, 18, 18)); var t = new FormattedText(c.Title, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(new FontFamily("Segoe UI Variable Text, Segoe UI"), FontStyles.Normal, FontWeights.Medium, FontStretches.Normal), 12.5, ink, 1) { MaxTextWidth = Math.Max(10, w - 30), MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis }; dc.DrawText(t, new Point(27, 15 - t.Height / 2));
                     if (small) { dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(28, v, v, v)), null, new Rect(0, Head, w, h - Head), 9, 9); if (icon != null) dc.DrawImage(icon, new Rect(w / 2 - 24, Head + (h - Head) / 2 - 24, 48, 48)); }
-                }); old?.Dispose(); c.Face.Size = new Vector2(c.Box.Width, c.Box.Height); c.Face.Offset = new Vector3(c.Box.Left - window.X, c.Box.Top - window.Y, 0);
+                }); GlassEngine.Free(old); c.Face.Size = new Vector2(c.Box.Width, c.Box.Height); c.Face.Offset = new Vector3(c.Box.Left - window.X, c.Box.Top - window.Y, 0);
             }, 64);
         }
-        void Drop() { foreach (var c in cards) { c.Picture?.Dispose(); if (c.Face != null) { content.Children.Remove(c.Face); c.Face.Brush?.Dispose(); c.Face.Dispose(); } } cards.Clear(); }
+        void Drop() { foreach (var c in cards) { c.Picture?.Dispose(); if (c.Face != null) { content.Children.Remove(c.Face); GlassEngine.Free(c.Face.Brush); c.Face.Dispose(); } } cards.Clear(); }
         void Close() { if (!IsOpen) { Drop(); return; } IsOpen = false; fade.Stop(); window.ClickThrough = true; foreach (var c in cards) { c.Picture?.Dispose(); c.Picture = null; } Motion.WhenDone(() => Motion.Fade(stage, 0, 90, Ease.In), () => { if (gone || IsOpen || on) return; Drop(); window.Hide(); }); }
         public void Dispose() { if (gone) return; gone = true; wait.Stop(); fade.Stop(); Drop(); window.Dispose(); }
     }

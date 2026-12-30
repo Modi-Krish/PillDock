@@ -21,7 +21,7 @@ namespace PillDock.Overlays
         // Upside down it hangs from the top edge itself, and its sides reach out beyond what is in it.
         bool Hilly => S.StatusHill; double Above => Hilly ? 0 : S.StatusTop; float Foot => Hilly ? Math.Max(0, (float)Math.Round(S.StatusSlope / 100 * Px(S.StatusHeight)) - Px(9 * S.StatusHeight / 38)) : 0;
         float Beside => Math.Max(Px(S.StatusRight), Foot); // in the corner there has to be room for its side
-        readonly SpriteVisual face, badge, charge, wash; readonly SpriteVisual[] bars = new SpriteVisual[4]; readonly DispatcherTimer beat = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(90) }; readonly Random any = new Random(); float loud;
+        readonly SpriteVisual face, badge, charge, wash; readonly SpriteVisual[] bars = new SpriteVisual[4]; readonly DispatcherTimer beat = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(90) }; readonly Random any = new Random(); float loud; readonly CompositionPropertySet tall; Vector4 heights;
         readonly Action fullScreen;
         readonly CompositionRoundedRectangleGeometry washShape;
         readonly DispatcherTimer minute = new DispatcherTimer();
@@ -41,13 +41,15 @@ namespace PillDock.Overlays
             wash = C.CreateSpriteVisual(); wash.Opacity = 0; washShape = C.CreateRoundedRectangleGeometry(); wash.Clip = C.CreateGeometricClip(washShape);
             face = C.CreateSpriteVisual(); badge = C.CreateSpriteVisual(); badge.Scale = Vector3.Zero; charge = C.CreateSpriteVisual(); charge.Opacity = 0;
             foreach (var v in new[] { wash, face, charge, badge }) Content.Children.InsertAtTop(v);
-            for (int i = 0; i < bars.Length; i++) { bars[i] = C.CreateSpriteVisual(); bars[i].Opacity = 0; Content.Children.InsertAtTop(bars[i]); }
+            tall = C.CreatePropertySet(); tall.InsertVector4("Bars", heights = new Vector4(.22f)); // the heights of all four move together, in one go
+            for (int i = 0; i < bars.Length; i++) { bars[i] = C.CreateSpriteVisual(); bars[i].Opacity = 0; Content.Children.InsertAtTop(bars[i]); var e = C.CreateExpressionAnimation($"Vector3(1, t.Bars.{"XYZW"[i]}, 1)"); e.SetReferenceParameter("t", tall); bars[i].StartAnimation("Scale", e); }
             info.Changed += InfoChanged; Quiet.Changed += InfoChanged; info.Media.Changed += InfoChanged; Works.Changed += InfoChanged; minute.Tick += (a, b) => Tick(); beat.Tick += (a, b) => Beat();
             Hide.Changed += on => { info.Listen(on); if (on) { info.Refresh(); Tick(); Charge(true); if (parts[Media].click != null) beat.Start(); } else { minute.Stop(); beat.Stop(); } };
             Apply();
         }
         public override void Dispose() { info.Changed -= InfoChanged; Quiet.Changed -= InfoChanged; info.Media.Changed -= InfoChanged; Works.Changed -= InfoChanged; if (Hide.Shown) info.Listen(false); minute.Stop(); beat.Stop(); base.Dispose(); }
 
+        protected override (double, float)? PanelsWill => (GlassPanel.Narrow, Px(10));
         void Toggle(string name) => TogglePanel(name, () => name switch
         {
             "quick" or "wifi" or "bluetooth" => new QuickPanel(info, name),
@@ -71,12 +73,17 @@ namespace PillDock.Overlays
 
         protected override void Repaint()
         {
-            Glass.Hangs = true; Glass.Slope = Hilly ? S.StatusSlope / 100 : 0; Glass.Apply(height, Scale, Look); drawn = null;
-            byte v = (byte)(Dark ? 255 : 0); wash.Brush = C.CreateColorBrush(global::Windows.UI.Color.FromArgb((byte)(Dark ? 34 : 22), v, v, v));
-            badge.Brush = GlassEngine.Draw((int)Px(12), (int)Px(12), Scale, dc => dc.DrawEllipse(new SolidColorBrush(Color.FromRgb(255, 69, 58)), new Pen(new SolidColorBrush(Color.FromArgb(120, 255, 255, 255)), .8), new Point(6, 6), 3.4, 3.4));
+            Glass.Hangs = true; Glass.Slope = Hilly ? S.StatusSlope / 100 : 0; Glass.Apply(height, Scale, Look); drawn = barred = null;
+            byte v = (byte)(Dark ? 255 : 0); Change(wash, C.CreateColorBrush(global::Windows.UI.Color.FromArgb((byte)(Dark ? 34 : 22), v, v, v))); double k = S.StatusHeight / 38;
+            Change(charge, GlassEngine.Draw((int)Px((ChargeWide + 2 * Halo) * k), (int)Px((ChargeTall + 2 * Halo) * k), Scale, dc =>
+            {
+                for (int i = 5; i >= 1; i--) dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(22, 48, 209, 88)), null, new Rect((Halo - i * 1.4) * k, (Halo - i * 1.4) * k, (ChargeWide + 2.8 * i) * k, (ChargeTall + 2.8 * i) * k), (4 + i * 1.4) * k, (4 + i * 1.4) * k);
+            }));
+            Change(badge, GlassEngine.Draw((int)Px(12), (int)Px(12), Scale, dc => dc.DrawEllipse(new SolidColorBrush(Color.FromRgb(255, 69, 58)), new Pen(new SolidColorBrush(Color.FromArgb(120, 255, 255, 255)), .8), new Point(6, 6), 3.4, 3.4)));
             badge.Size = new Vector2(Px(12)); badge.CenterPoint = new Vector3(Px(6), Px(6), 0);
             Draw(0);
         }
+        const double ChargeWide = 24, ChargeTall = 12, Halo = 8; // the glow around the battery
 
         FormattedText Type(string s, FontFamily f, double size, Brush ink, FontWeight weight) =>
             new FormattedText(s, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(f, FontStyles.Normal, weight, FontStretches.Normal), size, ink, 1);
@@ -155,7 +162,7 @@ namespace PillDock.Overlays
 
             int width = (int)Px(x + end); bool resized = Pill.Right - Pill.Left != width;
             Pill.Left = Centred ? (Window.Width - width) / 2 : Window.Width - (int)Beside - width; Pill.Right = Pill.Left + width;
-            var old = face.Brush; face.Brush = GlassEngine.Draw(width, (int)height, Scale, dc => dc.DrawDrawing(group)); old?.Dispose();
+            Change(face, GlassEngine.Draw(width, (int)height, Scale, dc => dc.DrawDrawing(group)));
             face.Size = new Vector2(width, height); face.Offset = new Vector3(Pill.Left, Pill.Top, 0);
             var pos = new Vector3(Pill.Left - Foot, Pill.Top, 0); var box = new Vector2(width + 2 * Foot, height);
             if (ms > 0 && resized) { Motion.Move(Glass.Visual, pos, ms); Motion.Stretch(Glass.Visual, box, ms); }
@@ -167,34 +174,29 @@ namespace PillDock.Overlays
             if (info.Notifications > 0 != seenNotifications > 0) Motion.Zoom(badge, info.Notifications > 0 ? 1 : 0, 360);
             seenNotifications = info.Notifications;
 
-            double cw = 24 * k, ch = 12 * k, halo = 8 * k;
-            charge.Brush = GlassEngine.Draw((int)Px(cw + 2 * halo), (int)Px(ch + 2 * halo), Scale, dc =>
-            {
-                for (int i = 5; i >= 1; i--) dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(22, 48, 209, 88)), null, new Rect(halo - i * 1.4 * k, halo - i * 1.4 * k, cw + 2.8 * i * k, ch + 2.8 * i * k), (4 + i * 1.4) * k, (4 + i * 1.4) * k);
-            });
-            charge.Size = new Vector2(Px(cw + 2 * halo), Px(ch + 2 * halo)); charge.Offset = new Vector3(Pill.Left + Px(fillFrom - halo), Pill.Top + Px(mid - ch / 2 - halo), 0);
+            charge.Size = new Vector2(Px((ChargeWide + 2 * Halo) * k), Px((ChargeTall + 2 * Halo) * k)); charge.Offset = new Vector3(Pill.Left + Px(fillFrom - Halo * k), Pill.Top + Px(mid - (ChargeTall / 2 + Halo) * k), 0);
             Charge(false);
         }
 
         // Four small bars after the title. They stand still when nothing plays and cost nothing while the pill is away.
+        string barred;
         void Bars(double at, double mid, double k, Color tint)
         {
             bool on = at >= 0; if (on && Hide.Shown) { if (!beat.IsEnabled) beat.Start(); } else beat.Stop();
-            var c = Dark ? tint : Color.FromRgb((byte)(tint.R * .62), (byte)(tint.G * .62), (byte)(tint.B * .62)); float w = Px(2.6 * k), h = Px(14 * k);
+            var c = Dark ? tint : Color.FromRgb((byte)(tint.R * .62), (byte)(tint.G * .62), (byte)(tint.B * .62)); float w = Px(2.6 * k), h = Px(14 * k); string look = $"{c} {w} {h}"; bool anew = on && look != barred; if (anew) barred = look;
             for (int i = 0; i < bars.Length; i++)
             {
                 var v = bars[i]; v.Opacity = on ? 1 : 0; if (!on) continue;
-                var old = v.Brush; v.Brush = GlassEngine.Draw((int)w, (int)h, 1, dc => dc.DrawRoundedRectangle(new SolidColorBrush(c), null, new Rect(0, 0, w, h), w / 2, w / 2)); old?.Dispose();
-                v.Size = new Vector2(w, h); v.CenterPoint = new Vector3(w / 2, h / 2, 0); v.Offset = new Vector3(Pill.Left + Px(at + i * 4.4 * k), Pill.Top + Px(mid) - h / 2, 0); if (v.Scale.Y == 1) v.Scale = new Vector3(1, .22f, 1);
+                if (anew) Change(v, GlassEngine.Draw((int)w, (int)h, 1, dc => dc.DrawRoundedRectangle(new SolidColorBrush(c), null, new Rect(0, 0, w, h), w / 2, w / 2)));
+                v.Size = new Vector2(w, h); v.CenterPoint = new Vector3(w / 2, h / 2, 0); v.Offset = new Vector3(Pill.Left + Px(at + i * 4.4 * k), Pill.Top + Px(mid) - h / 2, 0);
             }
         }
         void Beat()
         {
             float now = (float)Math.Min(1, Math.Pow(info.Audio.Level, .6) * 1.2); loud += (now - loud) * (now > loud ? .8f : .45f);
-            for (int i = 0; i < bars.Length; i++)
-            {
-                float to = Math.Clamp(.2f + loud * (.45f + .55f * (float)any.NextDouble()) * (i is 1 or 2 ? 1 : .78f), .2f, 1); var a = C.CreateVector3KeyFrameAnimation(); a.InsertKeyFrame(1, new Vector3(1, to, 1)); a.Duration = TimeSpan.FromMilliseconds(110); bars[i].StartAnimation("Scale", a);
-            }
+            float To(float most) => Math.Clamp(.2f + loud * (.45f + .55f * (float)any.NextDouble()) * most, .2f, 1); var to = new Vector4(To(.78f), To(1), To(1), To(.78f));
+            if (Vector4.Distance(to, heights) < .015f) return; heights = to; // nothing to be heard: nothing to draw
+            var a = C.CreateVector4KeyFrameAnimation(); a.InsertKeyFrame(1, to); a.Duration = TimeSpan.FromMilliseconds(110); tall.StartAnimation("Bars", a);
         }
 
         // A few slow breaths of green when power is connected or the pill appears; not endless, to spare the GPU.
@@ -242,11 +244,11 @@ namespace PillDock.Overlays
         // In the middle only the very first row of pixels counts: browser tabs and title bars start right below it.
         protected override RECT TriggerArea() { var b = Display.Bounds; var p = PillOnScreen; return Centred ? new RECT(p.Left, b.Top - 1, p.Right, b.Top + 1) : new RECT(Math.Max(b.Left, p.Left), b.Top - 1, b.Right + 1, b.Top + 2); }
         protected override RECT KeepArea() => PillOnScreen.Grow((int)Px(24), (int)Px(Above) + 2, (int)Px(Centred ? 24 : S.StatusRight) + 2, (int)Px(22));
-        // And it takes a slightly longer rest there, so reaching for a tab doesn't bring the pill up.
+        // And it takes a slightly longer rest there, and no push counts, so throwing the pointer at a tab doesn't bring the pill up.
         protected override void ConfigureHide()
         {
             KeepRoom(apps, S.StatusRoom && !S.StatusAutoHide, (int)Px(Above) + (int)Px(S.StatusHeight) + (int)Px(Math.Max(4, Above)), S.StatusBlend);
-            Hide.Configure(S.StatusAutoHide, S.RevealDelay + (Centred ? 150 : 0), S.HideDelay);
+            Hide.Configure(S.StatusAutoHide, Math.Max(Inner ? 200 : 0, S.RevealDelay + (Centred ? 100 : 0)), S.HideDelay);
         }
     }
 }

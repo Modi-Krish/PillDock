@@ -7,7 +7,6 @@ using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Media;
-using Windows.UI.Composition;
 using Windows.UI.Composition.Desktop;
 using ContainerVisual = Windows.UI.Composition.ContainerVisual;
 using Visual = System.Windows.Media.Visual;

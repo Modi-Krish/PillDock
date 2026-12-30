@@ -7,18 +7,18 @@ namespace PillDock
     // One hidden window that turns Windows broadcasts into events, so nothing here has to poll.
     sealed class MessageHub : IDisposable
     {
-        [StructLayout(LayoutKind.Sequential)] struct RAWINPUTDEVICE { public ushort Page, Usage; public uint Flags; public IntPtr Target; }
-        [DllImport("user32.dll")] static extern bool RegisterRawInputDevices(RAWINPUTDEVICE[] d, uint count, uint size);
         [DllImport("user32.dll")] static extern bool RegisterShellHookWindow(IntPtr h);
         [DllImport("user32.dll")] static extern bool DeregisterShellHookWindow(IntPtr h);
 
-        readonly HwndSource window;
+        readonly HwndSource window; readonly Pointer pointer;
         readonly uint shellHook = Native.RegisterWindowMessage("SHELLHOOK"), taskbarCreated = Native.RegisterWindowMessage("TaskbarCreated"), startAsked = Native.RegisterWindowMessage("PillDock.Start"), iconAsked = Native.RegisterWindowMessage("PillDock.Icon");
-        POINT last;
-        public bool SimulatedOnly; // the self-test ignores the real mouse
+        public bool SimulatedOnly { set => pointer.Deaf = value; } // the self-test ignores the real mouse
 
         public IntPtr Handle => window.Handle;
-        public event Action<POINT> PointerMoved;
+        public event Action<POINT, int> PointerMoved; // and how far it was pushed on, up or down, against the edge of the screen
+        public event Action<bool> Stirred;            // now and then while the mouse is used; true for a button or the wheel
+        // Which places want to know of every movement. Asked again whenever something may have changed that.
+        public Func<RECT[]> Places; public void Watch() { if (Places != null) pointer.Watch(Places()); }
         public event Action<int, IntPtr> ShellEvent;
         public event Action<string> DriveCame, DriveWent; public event Action ClipboardChanged;
         public event Action<ushort, int> IconAsked; public event Action StartAsked, ExplorerRestarted, DisplaysChanged, WallpaperOrThemeChanged, WokeUp, SessionEnding;
@@ -27,19 +27,15 @@ namespace PillDock
         {
             window = new HwndSource(new HwndSourceParameters("PillDock hub") { WindowStyle = unchecked((int)0x80000000), ExtendedWindowStyle = 0x80, Width = 0, Height = 0 });
             window.AddHook(OnMessage);
-            // Mouse movement is delivered here without sitting in the input path, so it can't slow the pointer.
-            const uint INPUTSINK = 0x100;
-            RegisterRawInputDevices(new[] { new RAWINPUTDEVICE { Page = 1, Usage = 2, Flags = INPUTSINK, Target = window.Handle } }, 1, (uint)Marshal.SizeOf<RAWINPUTDEVICE>());
             RegisterShellHookWindow(window.Handle);
+            pointer = new Pointer((p, push) => { PointerMoved?.Invoke(p, push); Watch(); }, turned => { Watch(); Stirred?.Invoke(turned); });
         }
 
         IntPtr OnMessage(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled)
         {
             switch (msg)
             {
-                case 0xFF: // WM_INPUT
-                    if (!SimulatedOnly && Native.GetCursorPos(out var p) && (p.X != last.X || p.Y != last.Y)) { last = p; PointerMoved?.Invoke(p); }
-                    break;
+
                 case 0x7E: DisplaysChanged?.Invoke(); break;                      // WM_DISPLAYCHANGE
                 case 0x1A: case 0x31A: WallpaperOrThemeChanged?.Invoke(); break;  // WM_SETTINGCHANGE, WM_THEMECHANGED
                 case 0x218: if ((int)w == 0x12 || (int)w == 7) WokeUp?.Invoke(); break; // WM_POWERBROADCAST: resumed
@@ -59,8 +55,8 @@ namespace PillDock
         }
 
         // Same path as real mouse movement; used by the self-test.
-        public void Simulate(POINT p) => PointerMoved?.Invoke(p);
+        public void Simulate(POINT p, int push = 0) => PointerMoved?.Invoke(p, push);
 
-        public void Dispose() { DeregisterShellHookWindow(window.Handle); window.Dispose(); }
+        public void Dispose() { pointer.Dispose(); DeregisterShellHookWindow(window.Handle); window.Dispose(); }
     }
 }

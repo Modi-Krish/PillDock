@@ -65,8 +65,9 @@ namespace PillDock.Overlays
         // External monitors that can be dimmed get a slider each. Asking them takes a moment, so they join a little later.
         async void Others(StackPanel rows)
         {
-            var found = await System.Threading.Tasks.Task.Run(Monitors.Find); bool gone = false; Unloaded += (s, e) => { gone = true; System.Threading.Tasks.Task.Delay(1500).ContinueWith(t => found.ForEach(m => m.Dispose())); };
-            foreach (var m in found) { if (gone) return; var s = new PanelSlider("Brightness of " + m.Name); s.Report(m.Now); var set = new Latest(m.Set); s.Moved += set.Set; rows.Children.Insert(rows.Children.Count - 1, Row(new Border { Width = 34, Height = 34, Child = Parts.Symbol("\uE7F4", 16), ToolTip = m.Name }, s, new Border { Width = 34 })); }
+            bool gone = false; System.Collections.Generic.List<Monitors.One> found = null; void Free() => System.Threading.Tasks.Task.Delay(1500).ContinueWith(t => found.ForEach(m => m.Dispose()));
+            Unloaded += (s, e) => { if (gone) return; gone = true; if (found != null) Free(); }; found = await System.Threading.Tasks.Task.Run(Monitors.Find); if (gone) { Free(); return; } // closed before they had answered
+            foreach (var m in found) { var s = new PanelSlider("Brightness of " + m.Name); s.Report(m.Now); var set = new Latest(m.Set); s.Moved += set.Set; rows.Children.Insert(rows.Children.Count - 1, Row(new Border { Width = 34, Height = 34, Child = Parts.Symbol("\uE7F4", 16), ToolTip = m.Name }, s, new Border { Width = 34 })); }
         }
 
         static DockPanel Row(FrameworkElement left, Slider s, FrameworkElement right)

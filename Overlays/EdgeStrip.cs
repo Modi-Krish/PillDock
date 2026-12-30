@@ -25,6 +25,10 @@ namespace PillDock.Overlays
         [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr module, WinEvent proc, uint pid, uint thread, uint flags);
         [DllImport("user32.dll")] static extern bool UnhookWinEvent(IntPtr hook);
         [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out RECT r, int size);
+        [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h); [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+        [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc); [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc); [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr o); [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o);
+        [DllImport("gdi32.dll", SetLastError = true)] static extern IntPtr CreateDIBSection(IntPtr dc, int[] info, uint use, out IntPtr bits, IntPtr section, uint offset);
+        [DllImport("gdi32.dll", SetLastError = true)] static extern bool BitBlt(IntPtr dc, int x, int y, int w, int h, IntPtr from, int fx, int fy, int how);
 
         // One stretch of the strip, in pixels from the left end of the screen.
         internal readonly struct Part
@@ -37,13 +41,13 @@ namespace PillDock.Overlays
         const uint Heard = 0x8011; // how Windows tells us about changes to the free space
         readonly PillOverlay owner; readonly bool top; readonly AppTracker apps; readonly OverlayWindow window; readonly Compositor C = GlassEngine.Compositor;
         readonly DispatcherTimer look = new DispatcherTimer(DispatcherPriority.Input); readonly WinEvent moved; readonly IntPtr hook; ContainerVisual shown; readonly List<SpriteVisual> sprites = new List<SpriteVisual>();
-        List<Part> parts = new List<Part>(); Display display; int height, raised; bool blend, gone, busy; DateTime lively, changed; RECT area;
+        List<Part> parts = new List<Part>(); Display display; int height, raised, step; bool blend, gone, busy; double calm = Awake; RECT area;
 
         public IReadOnlyList<Part> Parts => parts; public RECT Area => area; public bool OnScreen => window.Visible;
 
         public EdgeStrip(PillOverlay owner, AppTracker apps, bool top)
         {
-            this.owner = owner; this.apps = apps; this.top = top; window = new OverlayWindow(top ? "PillDock ceiling" : "PillDock floor"); look.Tick += (s, e) => Look(); settle.Tick += (s, e) => Hold(); apps.ForegroundChanged += Soon; apps.Changed += Soon; owner.Hide.Changed += Standing;
+            this.owner = owner; this.apps = apps; this.top = top; window = new OverlayWindow(top ? "PillDock ceiling" : "PillDock floor"); look.Tick += (s, e) => Look(); settle.Tick += (s, e) => Hold(); apps.ForegroundChanged += Soon; apps.Changed += Soon; apps.Stirred += Stirred; owner.Hide.Changed += Standing;
             moved = (h, what, w, obj, child, thread, time) => Soon(); hook = SetWinEventHook(0x000A, 0x0017, IntPtr.Zero, moved, 0, 0, 0); // a window was moved, sized, minimised or brought back
             window.Message = (m, w, l) =>
             {
@@ -71,27 +75,38 @@ namespace PillDock.Overlays
 
         // ---- when to look
 
-        // Something has just happened: look a few times in quick succession, because windows glide to their new place and pages take a moment to draw.
-        public void Soon() { if (gone || !blend || !owner.Hide.Shown) return; lively = DateTime.UtcNow; look.Interval = TimeSpan.FromMilliseconds(40); look.Start(); }
-        void Pace()
+        // Windows tells about its windows, but not about what is drawn in them. So after everything that may change it a few looks follow, each a little later
+        // than the last, because windows glide to their new place and pages take a moment to draw. With nothing happening the looks become rarer and rarer.
+        static readonly int[] Steps = { 40, 90, 160, 300 }; const double Awake = 400, Drowsy = 2000, Asleep = 12000;
+        bool Looking => !gone && blend && owner.Hide.Shown;
+        void Next(double ms) { look.Stop(); look.Interval = TimeSpan.FromMilliseconds(ms); look.Start(); }
+        public void Soon() { if (!Looking) return; step = 0; calm = Awake; Next(Steps[0]); }
+        // The mouse is used. After the wheel or a click the page may well look different; a movement only matters when nobody had touched the PC for a while.
+        void Stirred(bool turned)
         {
-            var calm = DateTime.UtcNow - lively; bool used = PlayerScreen.Idle < TimeSpan.FromSeconds(2.5), fresh = DateTime.UtcNow - changed < TimeSpan.FromSeconds(3);
-            look.Interval = TimeSpan.FromMilliseconds(calm.TotalMilliseconds < 700 ? 110 : used ? fresh ? 250 : 600 : 3000);
+            if (!Looking || step < Steps.Length - 1) return; double wait = look.Interval.TotalMilliseconds;
+            if (turned && wait > 150) { calm = Awake; Next(150); } else if (!turned && wait > Drowsy) { calm = Awake; Next(40); }
+        }
+        void Pace(bool news)
+        {
+            if (step < Steps.Length - 1) { Next(Steps[++step]); return; }
+            calm = news ? 250 : Math.Min(calm * 1.6, PlayerScreen.Idle < TimeSpan.FromSeconds(4) ? Drowsy : Asleep); Next(calm);
         }
 
         async void Look()
         {
-            if (gone || busy) return; busy = true; var a = area; double scale = display.Scale; var cover = owner.Covering().ToList(); int before = parts.Count == 0 ? -1 : parts.OrderByDescending(p => p.To - p.From).First().Colour;
-            try { var now = await Task.Run(() => Read(a, top, scale, cover, before)); if (gone || !blend || !owner.Hide.Shown || !a.Equals(area)) return; if (now != null) Show(now, 170); }
+            look.Stop(); if (gone || busy) return; busy = true; bool news = false; var a = area; double scale = display.Scale; var cover = owner.Covering().ToList(); int before = parts.Count == 0 ? -1 : parts.OrderByDescending(p => p.To - p.From).First().Colour;
+            try { var now = await Task.Run(() => Read(a, top, scale, cover, before)); if (gone || !blend || !owner.Hide.Shown || !a.Equals(area)) return; if (now != null) news = Show(now, 170); }
             catch (Exception ex) { Log.Error("floor", ex); }
-            finally { busy = false; if (!gone && look.IsEnabled) Pace(); }
+            finally { busy = false; if (Looking && !look.IsEnabled) Pace(news); } // unless something happened meanwhile, which has set the time already
         }
 
         // ---- what to show
 
-        void Show(List<Part> now, double ms)
+        // True if anything is different now.
+        bool Show(List<Part> now, double ms)
         {
-            if (now.Count == parts.Count && now.Zip(parts, (a, b) => a.Lies(b) && a.Colour == b.Colour).All(x => x)) return; changed = DateTime.UtcNow;
+            if (now.Count == parts.Count && now.Zip(parts, (a, b) => a.Lies(b) && a.Colour == b.Colour).All(x => x)) return false;
             bool same = now.Count == parts.Count && now.Zip(parts, (a, b) => a.Lies(b)).All(x => x); parts = now; int up = now.Count == 0 ? 0 : now.Max(p => p.Up);
             if (same) for (int i = 0; i < now.Count; i++) Tint((CompositionColorBrush)sprites[i].Brush, Colour(now[i].Colour), ms);
             else
@@ -108,7 +123,7 @@ namespace PillDock.Overlays
                 }
             }
             if (now.Count > 0 && (!window.Visible || up != raised)) { raised = up; window.Behind(owner.Handle, area.Left, top ? area.Top : area.Top - up, area.Width, area.Height + up); } else if (now.Count == 0 && ms <= 0) window.Hide();
-            window.ClickThrough = now.Count == 0; owner.Recolour();
+            window.ClickThrough = now.Count == 0; owner.Recolour(); return true;
         }
         void Tint(CompositionColorBrush b, WColor to, double ms) { if (ms <= 0) { b.StopAnimation("Color"); b.Color = to; return; } var a = C.CreateColorKeyFrameAnimation(); a.InsertKeyFrame(1, to); a.Duration = TimeSpan.FromMilliseconds(ms); b.StartAnimation("Color", a); }
         static WColor Colour(int c) => WColor.FromArgb(255, (byte)(c >> 16), (byte)(c >> 8), (byte)c);
@@ -129,8 +144,10 @@ namespace PillDock.Overlays
             int slack = (int)Math.Ceiling(2 * scale); var free = new List<(int from, int to)> { (0, area.Width) }; var mine = new List<(int from, int to, int up)>();
             EnumWindows((h, l) =>
             {
-                if (!Native.IsWindowVisible(h) || Native.IsIconic(h) || h == Native.GetShellWindow() || (Native.GetWindowLong(h, -20) & 0x8000080) != 0 || Native.Cloaked(h)) return true; // 0x8000080: tool windows and ones that never take the focus
-                if (DwmGetWindowAttribute(h, 9, out RECT r, 16) != 0 && !Native.GetWindowRect(h, out r)) return true;
+                if (!Native.IsWindowVisible(h) || Native.IsIconic(h) || h == Native.GetShellWindow() || (Native.GetWindowLong(h, -20) & 0x8000080) != 0) return true; // 0x8000080: tool windows and ones that never take the focus
+                // Most windows end nowhere near, which is cheap to find out. A window's own idea of its size has an unseen edge of a few pixels.
+                if (!Native.GetWindowRect(h, out RECT r) || Math.Abs((top ? r.Top : r.Bottom) - line) > 24 * scale || Native.Cloaked(h)) return true;
+                if (DwmGetWindowAttribute(h, 9, out RECT seen, 16) == 0) r = seen;
                 int past = ((top ? r.Top : r.Bottom) - line) * way, tall = (line - (top ? r.Bottom : r.Top)) * way; bool ends = Math.Abs(past) <= slack || IsZoomed(h) && past >= -slack && past <= 12 * scale; if (!ends || tall < 40 * scale) return true;
                 int a = Math.Max(0, r.Left - area.Left), b = Math.Min(area.Width, r.Right - area.Left); if (a < slack + 1) a = 0; if (b > area.Width - slack - 1) b = area.Width; if (b - a < 40 * scale) return true;
                 // Browsers and the programs built like them leave the last two rows empty while a taskbar hides at that edge, so that the pointer can call it up. That
@@ -147,10 +164,16 @@ namespace PillDock.Overlays
             return all;
         }
 
+        // One row of the screen, copied straight into memory.
         static int[] Row(int x, int y, int wide)
         {
-            using var b = new System.Drawing.Bitmap(wide, 1, System.Drawing.Imaging.PixelFormat.Format32bppRgb); using (var g = System.Drawing.Graphics.FromImage(b)) g.CopyFromScreen(x, y, 0, 0, b.Size);
-            var bits = b.LockBits(new System.Drawing.Rectangle(0, 0, wide, 1), System.Drawing.Imaging.ImageLockMode.ReadOnly, b.PixelFormat); var row = new int[wide]; Marshal.Copy(bits.Scan0, row, 0, wide); b.UnlockBits(bits); for (int i = 0; i < wide; i++) row[i] &= 0xFFFFFF; return row;
+            var screen = GetDC(IntPtr.Zero); var dc = CreateCompatibleDC(screen); var bitmap = CreateDIBSection(dc, new[] { 40, wide, -1, 1 | 32 << 16, 0, 0, 0, 0, 0, 0 }, 0, out var bits, IntPtr.Zero, 0); var old = SelectObject(dc, bitmap);
+            try
+            {
+                const int SRCCOPY = 0xCC0020; if (bitmap == IntPtr.Zero || !BitBlt(dc, 0, 0, wide, 1, screen, x, y, SRCCOPY)) throw new System.ComponentModel.Win32Exception(); // while it is locked, for example
+                var row = new int[wide]; Marshal.Copy(bits, row, 0, wide); for (int i = 0; i < wide; i++) row[i] &= 0xFFFFFF; return row;
+            }
+            finally { SelectObject(dc, old); DeleteObject(bitmap); DeleteDC(dc); ReleaseDC(IntPtr.Zero, screen); }
         }
 
         static bool Near(int a, int b, int by) => Math.Abs((a >> 16 & 255) - (b >> 16 & 255)) <= by && Math.Abs((a >> 8 & 255) - (b >> 8 & 255)) <= by && Math.Abs((a & 255) - (b & 255)) <= by;
@@ -178,7 +201,7 @@ namespace PillDock.Overlays
 
         public void Dispose()
         {
-            if (gone) return; gone = true; look.Stop(); settle.Stop(); UnhookWinEvent(hook); apps.ForegroundChanged -= Soon; apps.Changed -= Soon; owner.Hide.Changed -= Standing; window.Hide();
+            if (gone) return; gone = true; look.Stop(); settle.Stop(); UnhookWinEvent(hook); apps.ForegroundChanged -= Soon; apps.Changed -= Soon; apps.Stirred -= Stirred; owner.Hide.Changed -= Standing; window.Hide();
             // The space is given back before the window that holds it goes.
             NativeTaskbar.Free(window.Handle); NativeTaskbar.WhenSettled(window.Dispose);
         }

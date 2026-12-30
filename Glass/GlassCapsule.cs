@@ -131,7 +131,7 @@ namespace PillDock.Glass
 
         public void Restyle(GlassLook look)
         {
-            blur = (float)(look.Blur * .3 * scale); glass.Properties.InsertScalar("Blur.BlurAmount", blur); Refresh();
+            blur = (float)(look.Blur * .3 * scale); glass.Properties.StopAnimation("Blur.BlurAmount"); glass.Properties.InsertScalar("Blur.BlurAmount", blur); Refresh();
             double solid = 1 - look.Transparency / 100;
             // Even fully clear glass keeps a trace of tint so icons and text stay readable.
             byte a = Backdrop.Dead ? (byte)242 : (byte)(255 * (look.Dark ? .20 + .72 * solid : .08 + .84 * solid));
@@ -141,14 +141,17 @@ namespace PillDock.Glass
 
         // Windows may leave the bent copy of a new window empty until its source changes. Letting the glass
         // settle into focus while it appears redraws the source for a moment, which fills the rim every time.
-        public void Refresh()
+        // A hill has no such copies, and there it would only keep the graphics card busy.
+        public void Refresh(int ms = 500)
         {
+            if (Hilly || rim.Length == 0) return;
             var a = c.CreateScalarKeyFrameAnimation(); a.InsertKeyFrame(0, blur + 1); a.InsertKeyFrame(1, blur);
-            a.Duration = TimeSpan.FromMilliseconds(500); glass.Properties.StartAnimation("Blur.BlurAmount", a);
+            a.Duration = TimeSpan.FromMilliseconds(ms); glass.Properties.StartAnimation("Blur.BlurAmount", a);
         }
 
-        // The capsule ends are drawn once at exact pixels; only the straight middle stretches.
-        bool late; GlassLook lastLook;
+        // The capsule ends are drawn once at exact pixels; only the straight middle stretches. Until new pictures are ready the ones before do, stretched to
+        // the new size, so nothing waits for them.
+        bool late; GlassLook lastLook; volatile int drawing; string drawn;
         void DrawChrome(GlassLook look)
         {
             if (!GlassEngine.CanDraw)
@@ -156,9 +159,12 @@ namespace PillDock.Glass
                 lastLook = look; if (late) return; late = true; shine.Opacity = 0; shadow.Opacity = 0;
                 GlassEngine.NowCanDraw += () => { DrawChrome(lastLook); Motion.Fade(shine, 1, 350); Motion.Fade(shadow, 1, 350); }; return;
             }
-            double h = sheet ? 2 * SheetEnd + 8 : height / scale, r = Hilly ? Side / scale : corner > 0 ? corner : h / 2, px = 1 / scale, room = Math.Round(ShadowRoom * scale) / scale, w = Math.Round((2 * r + 8) * scale) / scale;
+            // Exactly what is there already needs no drawing. A new graphics device begins with empty pictures.
+            string what = $"{height} {corner} {Side} {Hangs} {scale} {look.Dark} {look.Border} {look.Shadow} {GlassEngine.Turn}"; if (what == drawn) return; drawn = what; int mine = ++drawing;
+            look = new GlassLook { Dark = look.Dark, Border = look.Border, Shadow = look.Shadow }; // the one given may change meanwhile
+            bool hilly = Hilly, hangs = Hangs; double h = sheet ? 2 * SheetEnd + 8 : height / scale, r = hilly ? Side / scale : corner > 0 ? corner : h / 2, px = 1 / scale, room = Math.Round(ShadowRoom * scale) / scale, w = Math.Round((2 * r + 8) * scale) / scale;
             double end = Math.Min(1, 64 / h); // light falls off over the same distance on tall glass
-            Geometry Shape(double inset) => Hilly ? Glass.Slope.Hill(room, room, w, h, r, inset, true, Hangs) : new RectangleGeometry(new Rect(room + inset, room + inset, w - 2 * inset, h - 2 * inset), Math.Max(0, r - inset), Math.Max(0, r - inset));
+            Geometry Shape(double inset) => hilly ? Glass.Slope.Hill(room, room, w, h, r, inset, true, hangs) : new RectangleGeometry(new Rect(room + inset, room + inset, w - 2 * inset, h - 2 * inset), Math.Max(0, r - inset), Math.Max(0, r - inset));
             Brush Tone(byte shade, double o) => new SolidColorBrush(Color.FromArgb((byte)(255 * o), shade, shade, shade));
             Brush White(Point from, Point to, params (double at, double o)[] stops)
             {
@@ -176,41 +182,44 @@ namespace PillDock.Glass
             Point top = new Point(0, 0), bottom = new Point(0, 1), across = new Point(1, 1);
             int pw = (int)Math.Round((w + 2 * room) * scale), ph = (int)Math.Round((h + 2 * room) * scale);
 
-            var shade = new Layers();
-            double s = look.Shadow / 100;
-            if (s > 0)
+            System.Windows.Media.Visual Dim()
             {
-                if (Hilly) shade.Add(dc => dc.DrawGeometry(Tone(0, .40 * s), null, Shape(2)), 16, 2); // it stands on the ground, so there is no light below it
-                else shade.Add(dc => dc.DrawGeometry(Tone(0, .46 * s), null, Shape(2)), 30, 9);
-                shade.Add(dc => dc.DrawGeometry(Tone(0, .28 * s), null, Shape(.5)), 7, 2);
-            }
-            // Only outside the glass, so the shadow never dirties the backdrop.
-            shade.Clip = Geometry.Combine(new RectangleGeometry(new Rect(0, 0, w + 2 * room, h + 2 * room)), Shape(px * .5), GeometryCombineMode.Exclude, null, .001, ToleranceType.Absolute);
-            Place(shadow, GlassEngine.Upload(shade, pw, ph, scale));
-
-            double lift = look.Dark ? .55 : 1;
-            var light = new Layers { Clip = Shape(0) };
-            if (Hilly)
-            {
-                Pen Line(byte tone, double o, double wide) => new Pen(Rising(tone, o), wide); Geometry Edge(double inset) => Glass.Slope.Hill(room, room, w, h, r, inset, false, Hangs);
-                light.Add(dc => dc.DrawGeometry(White(Hangs ? bottom : top, Hangs ? top : bottom, (0, .30 * lift), (.30 * end, .10 * lift), (.65 * end, .02), (1, .03)), null, Shape(0)));
-                light.Add(dc => dc.DrawGeometry(null, Line(255, .42 * lift, 3), Edge(1.2)), 6);
-                if (look.Border) light.Add(dc => { dc.DrawGeometry(null, Line(0, look.Dark ? .34 : .30, px), Edge(px * .5)); dc.DrawGeometry(null, Line(255, look.Dark ? .66 : .95, px * 1.1), Edge(px * (look.Dark ? 1.05 : 1.6))); });
-                Place(shine, GlassEngine.Upload(light, pw, ph, scale)); return;
-            }
-            // Light through the body: bright shoulder, clear belly, faint bounce from below.
-            light.Add(dc => dc.DrawGeometry(White(top, bottom, (0, .30 * lift), (.25 * end, .10 * lift), (.55 * end, 0), (1 - .18 * end, .02), (1, .15 * lift)), null, Shape(0)));
-            // Inner glow hugging the rim.
-            light.Add(dc => dc.DrawGeometry(null, new Pen(Tone(255, .34 * lift), 3), Shape(1.2)), 6);
-            // Specular streaks where the light source catches the upper left and leaves at the lower right.
-            light.Add(dc => dc.DrawGeometry(null, new Pen(White(top, across, (0, .9 * lift), (.34, .30 * lift), (.5, 0), (.68, .10 * lift), (1, .7 * lift)), 1.3), Shape(2)), 1.4);
-            if (look.Border)
-                light.Add(dc =>
+                var shade = new Layers(); double s = look.Shadow / 100;
+                if (s > 0)
                 {
-                    dc.DrawGeometry(null, new Pen(Tone(0, look.Dark ? .34 : .12), px), Shape(px * .5));
-                    dc.DrawGeometry(null, new Pen(White(top, across, (0, .95), (.30, .62), (.5, .26), (.72, .36), (1, .80)), px * 1.1), Shape(px * 1.05));
-                });
-            Place(shine, GlassEngine.Upload(light, pw, ph, scale));
+                    if (hilly) shade.Add(dc => dc.DrawGeometry(Tone(0, .40 * s), null, Shape(2)), 16, 2); // it stands on the ground, so there is no light below it
+                    else shade.Add(dc => dc.DrawGeometry(Tone(0, .46 * s), null, Shape(2)), 30, 9);
+                    shade.Add(dc => dc.DrawGeometry(Tone(0, .28 * s), null, Shape(.5)), 7, 2);
+                }
+                // Only outside the glass, so the shadow never dirties the backdrop.
+                shade.Clip = Geometry.Combine(new RectangleGeometry(new Rect(0, 0, w + 2 * room, h + 2 * room)), Shape(px * .5), GeometryCombineMode.Exclude, null, .001, ToleranceType.Absolute); return shade;
+            }
+            System.Windows.Media.Visual Bright()
+            {
+                double lift = look.Dark ? .55 : 1; var light = new Layers { Clip = Shape(0) };
+                if (hilly)
+                {
+                    Pen Line(byte tone, double o, double wide) => new Pen(Rising(tone, o), wide); Geometry Edge(double inset) => Glass.Slope.Hill(room, room, w, h, r, inset, false, hangs);
+                    light.Add(dc => dc.DrawGeometry(White(hangs ? bottom : top, hangs ? top : bottom, (0, .30 * lift), (.30 * end, .10 * lift), (.65 * end, .02), (1, .03)), null, Shape(0)));
+                    light.Add(dc => dc.DrawGeometry(null, Line(255, .42 * lift, 3), Edge(1.2)), 6);
+                    if (look.Border) light.Add(dc => { dc.DrawGeometry(null, Line(0, look.Dark ? .34 : .30, px), Edge(px * .5)); dc.DrawGeometry(null, Line(255, look.Dark ? .66 : .95, px * 1.1), Edge(px * (look.Dark ? 1.05 : 1.6))); });
+                    return light;
+                }
+                // Light through the body: bright shoulder, clear belly, faint bounce from below.
+                light.Add(dc => dc.DrawGeometry(White(top, bottom, (0, .30 * lift), (.25 * end, .10 * lift), (.55 * end, 0), (1 - .18 * end, .02), (1, .15 * lift)), null, Shape(0)));
+                // Inner glow hugging the rim.
+                light.Add(dc => dc.DrawGeometry(null, new Pen(Tone(255, .34 * lift), 3), Shape(1.2)), 6);
+                // Specular streaks where the light source catches the upper left and leaves at the lower right.
+                light.Add(dc => dc.DrawGeometry(null, new Pen(White(top, across, (0, .9 * lift), (.34, .30 * lift), (.5, 0), (.68, .10 * lift), (1, .7 * lift)), 1.3), Shape(2)), 1.4);
+                if (look.Border)
+                    light.Add(dc =>
+                    {
+                        dc.DrawGeometry(null, new Pen(Tone(0, look.Dark ? .34 : .12), px), Shape(px * .5));
+                        dc.DrawGeometry(null, new Pen(White(top, across, (0, .95), (.30, .62), (.5, .26), (.72, .36), (1, .80)), px * 1.1), Shape(px * 1.05));
+                    });
+                return light;
+            }
+            GlassEngine.Upload(new Func<System.Windows.Media.Visual>[] { Dim, Bright }, pw, ph, scale, () => mine == drawing, both => { Place(shadow, both[0]); Place(shine, both[1]); });
 
             void Place(SpriteVisual v, CompositionSurfaceBrush picture)
             {
@@ -218,8 +227,7 @@ namespace PillDock.Glass
                 float side = (float)Math.Round((room + r + 2) * scale), roomPx = (float)Math.Round(room * scale);
                 grid.LeftInset = side; grid.RightInset = side;
                 if (corner > 0) { float end = sheet ? (float)Math.Round((room + SheetEnd) * scale) : side; grid.TopInset = end; grid.BottomInset = end; }
-                var old = v.Brush as CompositionNineGridBrush; v.Brush = grid;
-                if (old != null) { var was = old.Source as CompositionSurfaceBrush; var pixels = was?.Surface as IDisposable; old.Dispose(); was?.Dispose(); pixels?.Dispose(); }
+                var old = v.Brush; v.Brush = grid; GlassEngine.Free(old);
                 v.Offset = new Vector3(-roomPx, -roomPx, 0); v.Size = new Vector2(2 * roomPx, 2 * roomPx);
             }
         }

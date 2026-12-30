@@ -79,30 +79,43 @@ namespace PillDock
             Hub = new MessageHub(); Hub.StartAsked += () => StartKey("start"); glass = new TaskbarGlass(Settings, Hub.Handle); Hub.IconAsked += glass.Picture; glass.GaveUp += () => Dispatcher.BeginInvoke(new Action(() => { Settings.TrimTaskbar = false; if (tray != null) tray.ShowBalloonTip(8000, "Taskbar glass is off", "Windows Explorer restarted twice, so PillDock gave you the plain taskbar back. You can turn the glass on again in Settings.", System.Windows.Forms.ToolTipIcon.Info); }));
             Apps = new AppTracker(Hub); Info = new SystemInfo();
 
-            Hub.PointerMoved += p => { foreach (var o in Pills) o.PointerMoved(p); Moment.PointerMoved(p); };
+            Hub.PointerMoved += (p, push) => { foreach (var o in Pills) o.PointerMoved(p, push); Moment.PointerMoved(p); };
+            Hub.Places = () => Pills.Select(o => o.Watched).Append(Moment.IsOpen ? Moment.Area : default).ToArray();
             Works.Start(); Clips = new Clips(Hub.Handle) { On = Settings.ClipHistory }; Hub.ClipboardChanged += () => Clips.Heard(); Switcher = new Switcher(Settings);
             Popup = new NoticePopup(Settings, Info, d => { var o = Statuses.FirstOrDefault(x => x.Display.Handle == d.Handle); bool open = o?.Panel?.IsOpen == true; return (o?.Hide.Shown == true ? o.PillArea : null, open ? o.Panel.Area : null, open && o.Panel.Showing is "notices" or "date"); }); Popup.Changed += Used;
             Quiet.Start(Settings); Quiet.Ended += () => Moment.Show("quiet", "\uEA8F", "Do not disturb has ended", null, null, null, false, 3200);
-            Moment = new Moment(Settings, d => { var pill = Statuses.FirstOrDefault(x => x.Display.Handle == d.Handle); return (Popup.On?.Handle == d.Handle ? Popup.Area : pill?.Hide.Shown == true ? pill.PillArea : null, pill?.IsDark ?? true); });
+            Moment = new Moment(Settings, d => { var pill = Statuses.FirstOrDefault(x => x.Display.Handle == d.Handle); return (Popup.On?.Handle == d.Handle ? Popup.Area : pill?.Hide.Shown == true ? pill.PillArea : null, pill?.IsDark ?? true); }); Moment.Opened += Hub.Watch;
             Moments = new Moments(Info, Hub, Moment, () => Pills.Any(o => o.Panel?.IsOpen == true) || Player != null, () => Statuses.FirstOrDefault()?.OpenWork());
             Hub.DisplaysChanged += () => Again(displays); Hub.WokeUp += () => { Again(displays); Info.Refresh(); Quiet.Woke(); };
             Hub.WallpaperOrThemeChanged += () => { Again(adapt); NativeTaskbar.Disturbed(); if (glass.On) Again(explorer); }; Hub.ExplorerRestarted += () => Again(explorer); Hub.SessionEnding += RestoreTaskbar;
-            Apps.ForegroundChanged += () => { foreach (var o in Pills) o.Hide.Reconsider(); foreach (var o in Pills) o.Panel?.FrontChanged(); Again(adapt); };
+            Apps.ForegroundChanged += () => { Feel(); foreach (var o in Pills) o.Hide.Reconsider(); foreach (var o in Pills) o.Panel?.FrontChanged(); Again(adapt); };
             GlassEngine.DeviceReset += () => Again(displays);
             displays.Tick += (s, a) => Rebuild();
             explorer.Tick += (s, a) => { ApplyTaskbar(); foreach (var o in Pills) o.Strip?.Hold(true); };
             adapt.Tick += (s, a) => { if (Backdrop.Recheck(Info.EnergySaver)) foreach (var o in Pills) o.ProveAgain(); foreach (var o in Pills) if (o.Hide.Shown) o.Adapt(); };
             Backdrop.Changed += () => { foreach (var o in Pills) { o.Panel?.Redraw(); o.Redraw(); } if (glass.On) Again(explorer); }; bool saving = false; Info.Changed += () => { if (saving != Info.EnergySaver) { saving = Info.EnergySaver; Again(adapt); } };
             idle.Tick += (s, a) => Rested(); still.Tick += (s, a) => Settle(); Again(still);
-            save.Tick += (s, a) => Settings.Save();
+            save.Tick += (s, a) => Settings.Save(false);
             Settings.PropertyChanged += (s, a) => { Again(save); if (a.PropertyName == nameof(Settings.ClipHistory)) Clips.On = Settings.ClipHistory; if (a.PropertyName == nameof(Settings.Pins)) Docks.ForEach(d => d.PinsChanged()); else if (a.PropertyName != nameof(Settings.StartPins) && a.PropertyName != nameof(Settings.ShowPhone) && a.PropertyName != nameof(Settings.AutoUpdate) && a.PropertyName != nameof(Settings.TermsAccepted) && a.PropertyName != nameof(Settings.QuietUntil) && a.PropertyName != nameof(Settings.NoticeSound)) QueueApply(); };
 
             Watchdog.Launch(); Rebuild(); if (e.Args.Contains("--updated")) Files.FilesApp.ComeBack(); if (e.Args.Contains("--installed")) Setup.Register();
             if (firstRun || e.Args.Contains("--installed")) { Settings.Save(); if (!e.Args.Contains("--quiet")) ShowSettings(); }
             if (!testing || Environment.GetEnvironmentVariable("PILLDOCK_TEST_FEED") != null) StartUpdates(e.Args.Contains("--updated"));
             // Have apps and pins ready before Start is first opened, without slowing down sign-in.
-            var warm = Once(4000); warm.Tick += (s, a) => LauncherPanel.Warm(Settings); warm.Start();
+            var warm = Once(4000); warm.Tick += (s, a) => { LauncherPanel.Warm(Settings); Rehearse(); }; warm.Start(); Pulse.Start();
             Dev.SelfTest.RunIfAsked(this);
+        }
+
+        void Feel() { bool blind = !testing && Native.GetForegroundWindow() is var f && f != IntPtr.Zero && Native.Above(f); foreach (var o in Pills) o.Blind = blind; }
+
+        // The first panel after a start is by far the slowest, because everything that draws it is used for the first time. So one opens where nobody sees it.
+        async void Rehearse()
+        {
+            if (ending || Pills.Any(o => o.Panel != null)) return;
+            var nowhere = new Display { Bounds = new RECT(-9000, -9000, -7000, -7500), Scale = Display.All().Select(d => d.Scale).FirstOrDefault(1) };
+            var p = new GlassPanel(true) { Dark = true }; await Dispatcher.Yield(DispatcherPriority.Background); if (ending) return;
+            p.Show("rehearsal", new NoticePanel(Info, null, 700, true), new GlassLook { Dark = true }, nowhere, -8000, -8900, false, true, GlassPanel.Narrow);
+            await System.Threading.Tasks.Task.Delay(300); if (ending) return; p.Close(false); await System.Threading.Tasks.Task.Delay(500); p.Dispose(); Used();
         }
 
         // Dragging a slider fires many changes; one redraw per frame is plenty.
@@ -120,12 +133,12 @@ namespace PillDock
             Match(Docks, Settings.DockEnabled, d => Watched(new DockOverlay(Settings, d, menus, Apps, ShowSettings)));
             Match(Stands, Settings.Taskbar == TaskbarKind.Glass, d => Watched(new StandOverlay(Settings, d, menus)));
             Match(Statuses, Settings.StatusEnabled, d => Watched(new StatusOverlay(Settings, d, menus, Info, Apps, ShowSettings, () => ShowPlayer(d))));
-            T Watched<T>(T o) where T : PillOverlay { o.Hide.Changed += on => { Used(); if (o is StatusOverlay) { if (on) { Moment.Close(); Quiet.Look(); } Popup.Place(); } }; o.PanelClosed += () => { Used(); Popup.Place(); }; o.PanelOpened += () => { if (o is StatusOverlay) { if (o.Panel.Showing is "notices" or "date") Popup.Clear(); else Popup.Place(); } }; return o; }
+            T Watched<T>(T o) where T : PillOverlay { o.Hide.Changed += on => { Used(); Hub.Watch(); if (o is StatusOverlay) { if (on) { Moment.Close(); Quiet.Look(); } Popup.Place(); } }; o.PanelClosed += () => { Used(); Popup.Place(); }; o.PanelOpened += () => { if (o is StatusOverlay) { if (o.Panel.Showing is "notices" or "date") Popup.Clear(); else Popup.Place(); } }; return o; }
             foreach (var o in Pills) o.HoldForSettings(settingsWindow?.Preview == true);
             // The key opens our Start only while there is a dock to open it from.
             bool dock = Floor.Any(), take = dock && (Settings.WindowsKey || Settings.EmojiKey || Settings.ClipKey) || Settings.SwitchWindows; if (take && Key == null) Key = new WinKey(what => Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => Pressed(what)))); else if (!take && Key != null) { Key.Dispose(); Key = null; }
             if (Key != null) { Key.Start = dock && Settings.WindowsKey; Key.Emoji = dock && Settings.EmojiKey; Key.Copied = dock && Settings.ClipKey; Key.Switch = Settings.SwitchWindows; }
-            idle.IsEnabled = Settings.PlayerAfter != PlayerWait.Never; ApplyTaskbar(); HearToasts(Settings.NoticePopups && !testing);
+            idle.IsEnabled = Settings.PlayerAfter != PlayerWait.Never; ApplyTaskbar(); HearToasts(Settings.NoticePopups && !testing); Hub.Watch(); Feel();
 
             void Match<T>(List<T> have, bool enabled, Func<Display, T> make) where T : PillOverlay
             {

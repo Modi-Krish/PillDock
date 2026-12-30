@@ -84,6 +84,33 @@ function Strip {
     if (Test-Path "$d\error.log") { Get-Content "$d\error.log" | Select-Object -First 12 | ForEach-Object { Say "   log: $_" } }; Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
   }
 }
+# Whether the dock still notices the mouse while a program with administrator rights is in front, and what the version before did. PillDock itself runs
+# without those rights here, as it does everywhere else.
+function Above {
+  Add-Type -TypeDefinition @'
+using System; using System.Runtime.InteropServices;
+public static class Lower {
+ [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] struct SI { public int cb; public string a, b, c; public int x, y, w, h, cx, cy, f, flags; public short s, r; public IntPtr p, i, o, e; } [StructLayout(LayoutKind.Sequential)] struct PI { public IntPtr p, t; public int id, tid; }
+ [DllImport("advapi32.dll")] static extern bool SaferCreateLevel(int scope, int level, int open, out IntPtr l, IntPtr r); [DllImport("advapi32.dll")] static extern bool SaferComputeTokenFromLevel(IntPtr l, IntPtr token, out IntPtr made, int f, IntPtr r);
+ [DllImport("advapi32.dll", CharSet=CharSet.Unicode)] static extern bool ConvertStringSidToSid(string s, out IntPtr sid); [StructLayout(LayoutKind.Sequential)] struct LABEL { public IntPtr Sid; public int Attr; } [DllImport("advapi32.dll")] static extern bool SetTokenInformation(IntPtr t, int what, ref LABEL l, int size);
+ [DllImport("advapi32.dll", CharSet=CharSet.Unicode, SetLastError=true)] static extern bool CreateProcessAsUser(IntPtr t, string app, string cmd, IntPtr a, IntPtr b, bool inherit, int flags, IntPtr env, string dir, ref SI si, out PI pi);
+ public static int Start(string cmd, string dir) { IntPtr l, t, sid; SaferCreateLevel(2, 0x20000, 1, out l, IntPtr.Zero); SaferComputeTokenFromLevel(l, IntPtr.Zero, out t, 0, IntPtr.Zero); ConvertStringSidToSid("S-1-16-8192", out sid); var m = new LABEL { Sid = sid, Attr = 0x20 }; if (!SetTokenInformation(t, 25, ref m, Marshal.SizeOf(typeof(LABEL)) + 12)) throw new System.ComponentModel.Win32Exception(); var si = new SI(); si.cb = Marshal.SizeOf(typeof(SI)); PI pi; if (!CreateProcessAsUser(t, null, cmd, IntPtr.Zero, IntPtr.Zero, false, 0, IntPtr.Zero, dir, ref si, out pi)) throw new System.ComponentModel.Win32Exception(); return pi.id; }
+ [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, int d, UIntPtr e); public static void Throw() { for (int i = 0; i < 60; i++) { mouse_event(1, 0, 30, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(8); } }
+ [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr h, out int pid); public static int Front() { int p; GetWindowThreadProcessId(GetForegroundWindow(), out p); return p; } public static void Bring(IntPtr h) { mouse_event(1, 0, 0, 0, UIntPtr.Zero); SetForegroundWindow(h); }
+}
+'@
+  function Differ($a, $b) { $x = [Drawing.Bitmap]::FromFile($a); $y = [Drawing.Bitmap]::FromFile($b); $n = 0; for ($i = 700; $i -lt 1220; $i += 4) { for ($j = 1010; $j -lt 1075; $j += 3) { if ($x.GetPixel($i, $j) -ne $y.GetPixel($i, $j)) { $n++ } } }; $x.Dispose(); $y.Dispose(); $n }
+  $last = "$work\before.exe"; Invoke-WebRequest 'https://github.com/Modi-Krish/PillDock/releases/download/v1.10.0/PillDock.exe' -OutFile $last -UseBasicParsing
+  foreach ($which in 'before', 'now') { foreach ($rights in 'ordinary', 'administrator') {
+    $d = Fresh "above-$which-$rights" '{"AutoUpdate":false,"FilesSeen":true,"TermsAccepted":3,"Magnify":true}'; if ($which -eq 'before') { Copy-Item $last "$d\PillDock.exe" -Force }; New-Item "$d\trace.on" -ItemType File -Force | Out-Null; icacls $d /grant 'Everyone:(OI)(CI)F' /t | Out-Null
+    [Screen9]::Point(960, 400); $id = [Lower]::Start("`"$d\PillDock.exe`" --quiet", $d); Start-Sleep 10
+    if ($rights -eq 'administrator') { $n = (Start-Process notepad -WindowStyle Maximized -PassThru).Id } else { $n = [Lower]::Start('notepad.exe', $d) }; Start-Sleep 3; $w = (Get-Process -Id $n).MainWindowHandle; [Lower]::Bring($w); Start-Sleep 1
+    $a = "$Out\above-$which-$rights-1.png"; $b = "$Out\above-$which-$rights-2.png"; [Screen9]::Shot($a); [Lower]::Throw(); Start-Sleep -Milliseconds 900; [Screen9]::Shot($b); $came = Differ $a $b; [Screen9]::Point(960, 400); Start-Sleep 3; $c = "$Out\above-$which-$rights-3.png"; [Screen9]::Shot($c); $left = Differ $a $c
+    Say "== above, ${which}, $rights program in front ($([Lower]::Front() -eq $n)): $(if ($came -gt 200) { 'the dock comes' } else { 'NO DOCK' }) ($came), $(if ($left -lt 200) { 'and goes' } else { 'AND STAYS' }) ($left)"
+    if (Test-Path "$d\trace.log") { Get-Content "$d\trace.log" | Select-Object -Last 8 | ForEach-Object { Say "   trace: $_" } }; if (Test-Path "$d\error.log") { Get-Content "$d\error.log" | Select-Object -First 6 | ForEach-Object { Say "   log: $_" } }
+    $e = [Threading.EventWaitHandle]::new($false, 'ManualReset', 'PillDock.Exit'); $e.Set() | Out-Null; Start-Sleep 5; $e.Dispose(); Get-Process PillDock, notepad -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
+  } }
+}
 $stay = '"AutoUpdate":false,"FilesSeen":true,"TermsAccepted":3,"DockAutoHide":false,"StatusAutoHide":false'
 if ($oobe) { Start-Sleep 20 }; Get-Process wsl, SystemPropertiesAdvanced, SystemPropertiesPerformance -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue # what this machine starts with Explorer
 # The ARM machine keeps asking to install WSL, in front of everything.
@@ -97,6 +124,7 @@ elseif ($Part -eq 'd') {
   foreach ($k in '', '\NonPackaged') { $r = "HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userNotificationListener$k"; New-Item -Force $r | Out-Null; Set-ItemProperty $r Value Allow } # lets PillDock read this machine's notifications
   foreach ($s in 'slope', 'ceiling', 'popup') { Suite $s 200 }; Say "free after the tests: $([Screen9]::Free())"; Strip
 }
+elseif ($Part -eq 'e') { $env:PILLDOCK_TEST_MOUSE = '1'; Suite 'edges' 200; Suite 'basic' 150; try { Above } catch { Say "above: $_" } }
 elseif ($Part -eq 'b') { foreach ($s in 'looks', 'clicks', 'stress', 'extras', 'panels', 'launcher', 'real') { Suite $s 150 } }
 else { foreach ($s in 'taskbar', 'taskbar', 'taskbar', 'place', 'media', 'connect', 'keys', 'notes', 'peek', 'pages', 'news', 'typing') { Suite $s 150 } }
 [Screen9]::Shot("$Out\end.png")

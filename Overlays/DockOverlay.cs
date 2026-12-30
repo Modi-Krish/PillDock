@@ -41,7 +41,7 @@ namespace PillDock.Overlays
         // The pictures of open windows: they come after a short rest on an icon, and wait a moment before they go.
         WindowPeek peek; readonly System.Windows.Threading.DispatcherTimer rest = new System.Windows.Threading.DispatcherTimer(), away = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(260) }; Tile hushed; // no pictures again right after a click
         internal WindowPeek Peek => peek;
-        public override void Tidy() { base.Tidy(); if (peek != null && !peek.IsOpen) { peek.Dispose(); peek = null; } }
+        public override void Tidy() { base.Tidy(); if (peek != null && !peek.IsOpen) { peek.Dispose(); peek = null; } if (hot == null) Forget(); }
 
 
         public DockOverlay(Settings s, Display d, MenuHost menus, AppTracker apps, Action openSettings) : base("PillDock dock", s, d, menus)
@@ -97,12 +97,13 @@ namespace PillDock.Overlays
             tiles.Clear(); hot = null; hushed = null; rest?.Stop(); peek?.Close(); pressed = false; cursor = double.NaN; Motion.To(wave, "Amount", 0, 0); label.StopAnimation("Offset"); Motion.Fade(label, 0, 1); label.Parent?.Children.Remove(label);
         }
 
+        // Icons look the same on light and dark glass, so those that are there stay; everything else is drawn anew.
         protected override void Repaint()
         {
-            Glass.Slope = Hilly ? S.DockSlope / 100 : 0; Glass.Apply(height, Scale, Look); BindGlass();
-            foreach (var t in tiles) { t.DrawnIcon = null; t.Mark = -1; }
-            glow = Soft(48, Colors.White, .85); DrawMarks(); Arrange(0);
-            if (label.Parent == null) Content.Children.InsertAtTop(label);
+            Glass.Slope = Hilly ? S.DockSlope / 100 : 0; Glass.Apply(height, Scale, Look); BindGlass(); Forget();
+            var before = dots.Concat(bars).Concat(alertBars).Append(glow).ToList(); foreach (var t in tiles) t.Mark = -1;
+            glow = Soft(48, Colors.White, .85); DrawMarks(); Arrange(0); before.ForEach(GlassEngine.Free);
+            if (label.Parent == null) Content.Children.InsertAtTop(label); if (hot != null) ShowLabel();
         }
 
         void DrawMarks()
@@ -211,10 +212,10 @@ namespace PillDock.Overlays
         void Remove(Tile t, bool animate)
         {
             if (t.Slot == null) return;
-            var slot = t.Slot;
-            if (animate) Motion.WhenDone(() => { Motion.Fade(slot, 0, 180); Motion.To(slot.Properties, "Size", .5f, 200, Ease.In); }, () => { if (Gone) return; slot.Parent?.Children.Remove(slot); slot.Dispose(); });
-            else { slot.Parent?.Children.Remove(slot); slot.Dispose(); }
+            var slot = t.Slot; var icon = t.Icon; void Drop() { if (Gone) return; slot.Parent?.Children.Remove(slot); if (t.Kind != Kind.Divider) GlassEngine.Free(icon.Brush); slot.Dispose(); }
+            if (animate) Motion.WhenDone(() => { Motion.Fade(slot, 0, 180); Motion.To(slot.Properties, "Size", .5f, 200, Ease.In); }, Drop); else Drop();
         }
+
 
         void Paint(Tile t)
         {
@@ -223,7 +224,7 @@ namespace PillDock.Overlays
             {
                 float h = Px(S.DockHeight * .42); t.Icon.Size = new Vector2(Math.Max(1, Px(1)), h);
                 t.Icon.Offset = new Vector3(-(float)Math.Floor(t.Icon.Size.X / 2), Pill.Top + (float)Math.Round((height - h) / 2), 0);
-                byte v = (byte)(Dark ? 255 : 0); t.Icon.Brush = C.CreateColorBrush(global::Windows.UI.Color.FromArgb(56, v, v, v)); return;
+                byte v = (byte)(Dark ? 255 : 0); Change(t.Icon, C.CreateColorBrush(global::Windows.UI.Color.FromArgb(56, v, v, v))); return;
             }
             t.Icon.Size = new Vector2(icon); t.Icon.Offset = new Vector3(-(float)Math.Round(icon / 2), top, 0); t.Icon.CenterPoint = new Vector3(icon / 2, icon, 0);
             float g = icon * 1.7f; t.Glow.Brush = glow; t.Glow.Size = new Vector2(g); t.Glow.Offset = new Vector3(-g / 2, top + icon / 2 - g / 2, 0); t.Glow.CenterPoint = new Vector3(g / 2, (g + icon) / 2, 0);
@@ -245,12 +246,12 @@ namespace PillDock.Overlays
             t.DrawnIcon = stamp;
             // Drawn larger than shown, so icons stay sharp while magnified.
             int px = (int)Math.Ceiling(icon * (S.Magnify ? Zoomed : HoverZoom)); double k = px / (double)icon * Scale, side = icon / Scale;
-            if (t.Kind == Kind.Start) t.Icon.Brush = GlassEngine.Draw(px, px, k, dc => DrawStart(dc, side));
-            else if (t.Kind == Kind.Search) t.Icon.Brush = GlassEngine.Draw(px, px, k, dc => DrawSearch(dc, side, Dark));
+            if (t.Kind == Kind.Start) Change(t.Icon, GlassEngine.Draw(px, px, k, dc => DrawStart(dc, side)));
+            else if (t.Kind == Kind.Search) Change(t.Icon, GlassEngine.Draw(px, px, k, dc => DrawSearch(dc, side, Dark)));
             else Icons.Get(source, image =>
             {
                 if (Gone || t.DrawnIcon != stamp || !tiles.Contains(t)) return;
-                t.Icon.Brush = GlassEngine.Draw(px, px, k, dc => { if (image != null) dc.DrawImage(image, new Rect(side * .02, side * .02, side * .96, side * .96)); else DrawFallback(dc, side, t.Name); });
+                Change(t.Icon, GlassEngine.Draw(px, px, k, dc => { if (image != null) dc.DrawImage(image, new Rect(side * .02, side * .02, side * .96, side * .96)); else DrawFallback(dc, side, t.Name); }));
             });
         }
 
@@ -340,7 +341,7 @@ namespace PillDock.Overlays
                     Motion.To(wave, "Amount", 1, 280);
                 }
             }
-            Tile next = double.IsNaN(x) ? null : tiles.Where(t => t.Kind != Kind.Divider).OrderBy(t => Math.Abs(t.Center - x)).FirstOrDefault();
+            Tile next = null; if (!double.IsNaN(x)) foreach (var t in tiles) if (t.Kind != Kind.Divider && (next == null || Math.Abs(t.Center - x) < Math.Abs(next.Center - x))) next = t;
             if (next == hot) return;
             var before = hot; hot = next; pressed = false;
             if (before != null) { Motion.Fade(before.Glow, 0, 240); Resize(before, 260); }
@@ -351,7 +352,9 @@ namespace PillDock.Overlays
         // The wave sits exactly under the pointer; anything slower feels like dragging it along.
         void Follow() => wave.InsertScalar("Cursor", (float)(last = cursor));
 
-        Vector2 labelSize;
+        // Names are drawn once and kept while the pointer goes back and forth.
+        Vector2 labelSize; readonly Dictionary<string, (CompositionSurfaceBrush picture, Vector2 size)> names = new Dictionary<string, (CompositionSurfaceBrush, Vector2)>();
+        void Forget() { label.Brush = null; foreach (var n in names.Values) GlassEngine.Free(n.picture); names.Clear(); }
         // Keeps the name centred just above its icon, however large the icon is at that moment. Whole pixels keep it sharp.
         void BindLabel()
         {
@@ -363,9 +366,14 @@ namespace PillDock.Overlays
         void ShowLabel()
         {
             if (hot?.Name == null || PanelOpen || peek?.IsOpen == true) { Motion.Fade(label, 0, 120); return; } // the name would cover an open panel
-            var text = Text(hot.Name, 12.5, Ink(Dark)); text.MaxTextWidth = 260; text.MaxLineCount = 1; text.Trimming = TextTrimming.CharacterEllipsis;
+            if (!names.TryGetValue(hot.Name, out var n)) { if (names.Count > 60) Forget(); names[hot.Name] = n = DrawName(hot.Name); }
+            label.Brush = n.picture; label.Size = labelSize = n.size; BindLabel(); Motion.Fade(label, 1, 110);
+        }
+        (CompositionSurfaceBrush, Vector2) DrawName(string name)
+        {
+            var text = Text(name, 12.5, Ink(Dark)); text.MaxTextWidth = 260; text.MaxLineCount = 1; text.Trimming = TextTrimming.CharacterEllipsis;
             const double edge = 8; double w = Math.Ceiling(text.WidthIncludingTrailingWhitespace) + 24, h = 28;
-            labelSize = new Vector2(Px(w + 2 * edge), Px(h + 2 * edge));
+            var size = new Vector2(Px(w + 2 * edge), Px(h + 2 * edge));
             var root = new System.Windows.Media.ContainerVisual(); var box = new Rect(edge, edge, w, h);
             var shadow = new DrawingVisual { Effect = new System.Windows.Media.Effects.BlurEffect { Radius = 8 } }; using (var dc = shadow.RenderOpen()) dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(70, 0, 0, 0)), null, new Rect(edge, edge + 1.5, w, h), h / 2, h / 2);
             var body = new DrawingVisual();
@@ -376,8 +384,7 @@ namespace PillDock.Overlays
                 dc.DrawText(text, new Point(edge + 12, edge + (h - text.Height) / 2));
             }
             root.Children.Add(shadow); root.Children.Add(body);
-            var old = label.Brush; label.Brush = GlassEngine.Upload(root, (int)labelSize.X, (int)labelSize.Y, Scale); old?.Dispose();
-            label.Size = labelSize; BindLabel(); Motion.Fade(label, 1, 140);
+            return (GlassEngine.Upload(root, (int)size.X, (int)size.Y, Scale), size);
         }
 
         protected override void Press(bool down) { if (pressed != down) { pressed = down; if (hot != null) Resize(hot, down ? 90 : 260); } }
@@ -396,6 +403,7 @@ namespace PillDock.Overlays
 
         protected override float PanelGap => Math.Max(Px(12), S.Magnify ? (float)(icon * Zoomed + (height - icon) / 2 - height) + Px(8) : 0);
         protected override void PanelChanged() => ShowLabel();
+        protected override (double, float)? PanelsWill => (LauncherPanel.Wide, PanelGap);
 
         static bool IsFolderIcon(string path) => string.Equals(System.IO.Path.GetFileName(path), "explorer.exe", StringComparison.OrdinalIgnoreCase);
         void Launch(Tile t)
@@ -467,7 +475,8 @@ namespace PillDock.Overlays
         protected override void ConfigureHide()
         {
             KeepRoom(apps, S.DockRoom && !S.DockAutoHide, (int)Px(S.DockHeight) + (int)Px(Under) + (int)Px(Math.Max(4, Under)), S.DockBlend);
-            Hide.Configure(S.DockAutoHide, S.RevealDelay, S.HideDelay);
+            // Where another display goes on below, the pointer often just passes through, so only a longer rest there counts.
+            Hide.Configure(S.DockAutoHide, Inner ? Math.Max(200, S.RevealDelay) : S.RevealDelay, S.HideDelay, Inner ? 0 : S.RevealDelay * .4);
         }
         internal override IEnumerable<RECT> Covering() { var all = base.Covering(); return peek?.IsOpen == true ? all.Append(peek.Area.Grow((int)Px(40), 0, (int)Px(40), 0)) : all; }
         protected override void BeforeReveal() => apps.Refresh();

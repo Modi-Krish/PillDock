@@ -80,7 +80,7 @@ namespace PillDock
                     Card("Material"); Slide("Transparency", nameof(Settings.Transparency), 0, 100, "{0:0}%"); Slide("Extra blur", nameof(Settings.Blur), 0, 100, "{0:0}%", "Added to the blur Windows always applies.");
                     Slide("Shadow", nameof(Settings.Shadow), 0, 100, "{0:0}%"); Toggle("Glass border", null, nameof(Settings.Border)); break;
                 case 5:
-                    Card("Movement"); Slide("Animation speed", nameof(Settings.AnimationSpeed), 40, 250, "{0:0}%"); Slide("Wait before showing", nameof(Settings.RevealDelay), 0, 1000, "{0:0} ms"); Slide("Wait before hiding", nameof(Settings.HideDelay), 100, 5000, "{0:0} ms");
+                    Card("Movement"); Slide("Animation speed", nameof(Settings.AnimationSpeed), 40, 250, "{0:0}%"); Slide("Wait before showing", nameof(Settings.RevealDelay), 0, 1000, "{0:0} ms", "How long the pointer rests at the edge. Pushing on against the bottom edge brings the dock at once."); Slide("Wait before hiding", nameof(Settings.HideDelay), 100, 5000, "{0:0} ms");
                     Card("System"); Toggle("Show on every display", "Off shows the pills on the main display only.", nameof(Settings.AllDisplays)); StartWithWindows();
                     Card(null); Buttons(("Reset to defaults", settings.Reset), ("Exit PillDock", () => Application.Current.Shutdown())); break;
                 case 6:

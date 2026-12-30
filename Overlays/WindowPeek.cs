@@ -81,7 +81,7 @@ namespace PillDock.Overlays
         public void Show(OpenApp a, int centreX, int bottom, Display d, GlassLook how)
         {
             bool glide = IsOpen && display?.Handle == d.Handle && scale == d.Scale; app = a; Key = a.Key; centre = centreX; foot = bottom; display = d; look = how; scale = d.Scale; hot = -1; Motion.Fade(wash, 0, 1); Motion.Fade(cross, 0, 1);
-            byte v = (byte)(look.Dark ? 255 : 0); wash.Brush = C.CreateColorBrush(global::Windows.UI.Color.FromArgb((byte)(look.Dark ? 34 : 22), v, v, v)); crossPlain = DrawCross(false); crossHot = DrawCross(true);
+            byte v = (byte)(look.Dark ? 255 : 0); wash.Brush = C.CreateColorBrush(global::Windows.UI.Color.FromArgb((byte)(look.Dark ? 34 : 22), v, v, v)); cross.Brush = null; GlassEngine.Free(crossPlain); GlassEngine.Free(crossHot); crossPlain = DrawCross(false); crossHot = DrawCross(true);
             var live = a.Windows.Where(Native.IsWindow).ToList(); if (live.Count == 0) { Close(); return; }
             foreach (var c in cards) Drop(c); cards.Clear(); foreach (var h in live) cards.Add(Make(h));
             // The window spans the display, so the glass can move freely inside it; empty parts let clicks through.
@@ -91,7 +91,8 @@ namespace PillDock.Overlays
         }
 
         Card Make(IntPtr h) { var c = new Card { Window = h, Title = Native.Text(h), Picture = new Picture(window.Handle, h), Face = C.CreateSpriteVisual() }; content.Children.InsertAbove(c.Face, wash); return c; }
-        void Drop(Card c) { c.Picture.Dispose(); content.Children.Remove(c.Face); c.Face.Dispose(); }
+        void Drop(Card c) { c.Picture.Dispose(); Away(c); }
+        void Away(Card c) { content.Children.Remove(c.Face); GlassEngine.Free(c.Face.Brush); c.Face.Dispose(); }
 
         // Pictures keep the shape of their window. If they don't fit side by side, all of them get smaller.
         void Arrange(double ms)
@@ -134,7 +135,7 @@ namespace PillDock.Overlays
                     if (icon != null) dc.DrawImage(icon, new Rect(5, 7, 16, 16)); var t = Text(title, 12, ink, front ? FontWeights.SemiBold : FontWeights.Normal); t.MaxTextWidth = Math.Max(10, w - 28 - 28); t.MaxLineCount = 1; t.Trimming = TextTrimming.CharacterEllipsis; dc.DrawText(t, new Point(27, 15 - t.Height / 2));
                     // A window whose picture Windows doesn't have shows its app instead.
                     if (c.Small || c.Picture.Size.h == 0) { var box = new Rect(0, Head, w, h - Head); dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(28, v, v, v)), null, box, 9, 9); if (icon != null) dc.DrawImage(icon, new Rect(w / 2 - 20, Head + (h - Head) / 2 - 30, 40, 40)); var m = Text("Minimised", 11.5, ink, FontWeights.Normal); dc.DrawText(m, new Point((w - m.Width) / 2, Head + (h - Head) / 2 + 18)); }
-                }); old?.Dispose();
+                }); GlassEngine.Free(old);
                 c.Face.Size = new Vector2(c.Box.Width, c.Box.Height); c.Face.Offset = new Vector3(c.Box.Left - window.X, c.Box.Top - window.Y, 0);
             }, 64);
         }
@@ -190,7 +191,7 @@ namespace PillDock.Overlays
         public void Close()
         {
             if (!IsOpen) return; IsOpen = false; Key = null; hot = -1; window.ClickThrough = true; fade.Stop(); check.Stop(); foreach (var c in cards) c.Picture.Dispose(); var old = cards.ToList(); cards.Clear();
-            Motion.WhenDone(() => { Motion.Fade(stage, 0, 110, Ease.In); Motion.Move(stage, new Vector3(0, Px(6), 0), 120, Ease.In); }, () => { if (gone) return; foreach (var c in old) { content.Children.Remove(c.Face); c.Face.Dispose(); } if (!IsOpen) window.Hide(); }); Closed?.Invoke();
+            Motion.WhenDone(() => { Motion.Fade(stage, 0, 110, Ease.In); Motion.Move(stage, new Vector3(0, Px(6), 0), 120, Ease.In); }, () => { if (gone) return; old.ForEach(Away); if (!IsOpen) window.Hide(); }); Closed?.Invoke();
         }
         public void Dispose() { if (gone) return; gone = true; fade.Stop(); check.Stop(); foreach (var c in cards) c.Picture.Dispose(); cards.Clear(); window.Dispose(); }
     }

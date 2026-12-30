@@ -29,9 +29,7 @@ namespace PillDock
         [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr l);
         [DllImport("shell32.dll")] static extern int SHGetPropertyStoreForWindow(IntPtr h, ref Guid iid, out IPropertyStore store);
         [DllImport("ole32.dll")] static extern int PropVariantClear(ref PROPVARIANT v);
-        [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
-        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr p, int flags, StringBuilder s, ref int size);
+
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int GetApplicationUserModelId(IntPtr p, ref int len, StringBuilder s);
 
         const int EX_TOOLWINDOW = 0x80, EX_APPWINDOW = 0x40000, EX_NOACTIVATE = 0x8000000;
@@ -43,10 +41,11 @@ namespace PillDock
         static readonly Dictionary<string, string> names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         public List<OpenApp> Apps { get; private set; } = new List<OpenApp>();
-        public event Action Changed, ForegroundChanged;
+        public event Action Changed, ForegroundChanged; public event Action<bool> Stirred; // the last is the mouse being used, see MessageHub
 
         public AppTracker(MessageHub hub)
-        { shared = this;
+        {
+            shared = this; hub.Stirred += turned => Stirred?.Invoke(turned);
             settle.Tick += (s, e) => { settle.Stop(); Refresh(); };
             hub.ShellEvent += OnShell;
             hub.ExplorerRestarted += () => settle.Start();
@@ -57,7 +56,8 @@ namespace PillDock
         {
             switch (code)
             {
-                case 1: case 2: case 6: case 16: Queue(); break;                       // created, destroyed, title changed, replaced
+                case 1: case 2: case 16: Queue(); break;                               // created, destroyed, replaced
+                case 6: if (!known.ContainsKey(window)) Queue(); break;                // a new title only matters for a window that had none; some change it many times a second
                 case 0x8006: if (flashing.Add(window)) Queue(); break;                 // flashing for attention
                 case 4: case 0x8004: flashing.Remove(window); ForegroundChanged?.Invoke(); Queue(); break; // activated
                 case 53: case 54: ForegroundChanged?.Invoke(); break;                  // full screen entered, left
@@ -112,14 +112,12 @@ namespace PillDock
             Native.GetWindowThreadProcessId(h, out uint pid);
             if (known.TryGetValue(h, out var k) && k.pid == pid) return k;
             string exe = null, aumid = null;
-            var p = OpenProcess(0x1000, false, pid);
+            var p = Native.OpenProcess(0x1000, false, pid);
             if (p != IntPtr.Zero)
             {
-                var s = new StringBuilder(1024); int n = s.Capacity;
-                if (QueryFullProcessImageName(p, 0, s, ref n)) exe = s.ToString();
-                n = s.Capacity; s.Clear();
+                exe = Native.PathOf(p); var s = new StringBuilder(1024); int n = s.Capacity;
                 if (GetApplicationUserModelId(p, ref n, s) == 0) aumid = s.ToString();
-                CloseHandle(p);
+                Native.CloseHandle(p);
             }
             // Store apps are drawn inside a shared frame process; the real app is named on the window.
             if (string.Equals(Path.GetFileName(exe), "ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase)) { exe = null; aumid = WindowAumid(h); }

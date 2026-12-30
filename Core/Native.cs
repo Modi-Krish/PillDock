@@ -49,6 +49,8 @@ namespace PillDock
         }
         // Where the space Windows gives to windows begins or ends right now.
         public int Free(bool top) { var i = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() }; var r = GetMonitorInfo(Handle, ref i) ? i.Work : Bounds; return top ? r.Top : r.Bottom; }
+        // Whether this display goes on directly below (or above) another one, so that the pointer passes from one to the other.
+        public bool Touches(Display o, bool below) => (below ? Bounds.Top == o.Bounds.Bottom : Bounds.Bottom == o.Bounds.Top) && Bounds.Left < o.Bounds.Right && Bounds.Right > o.Bounds.Left;
         public bool Same(Display o) => o != null && Handle == o.Handle && Scale == o.Scale && Bounds.Equals(o.Bounds);
     }
 
@@ -80,6 +82,30 @@ namespace PillDock
 
         [StructLayout(LayoutKind.Sequential)] struct INPUT { public int Type; public KEYBDINPUT Key; public long Pad; }
         [StructLayout(LayoutKind.Sequential)] struct KEYBDINPUT { public ushort Vk, Scan; public uint Flags, Time; public IntPtr Extra; }
+
+        [DllImport("kernel32.dll")] public static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+        [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr h);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr p, int flags, StringBuilder s, ref int size);
+        // Where the program of a process lies, or null. "p" is a handle that may at least be asked for that.
+        public static string PathOf(IntPtr p) { var s = new StringBuilder(1024); int n = s.Capacity; return QueryFullProcessImageName(p, 0, s, ref n) ? s.ToString() : null; }
+        public static string PathOf(uint pid) { var p = OpenProcess(0x1000, false, pid); if (p == IntPtr.Zero) return null; try { return PathOf(p); } finally { CloseHandle(p); } }
+
+        [DllImport("advapi32.dll")] static extern bool OpenProcessToken(IntPtr p, uint access, out IntPtr token);
+        [DllImport("advapi32.dll")] static extern bool GetTokenInformation(IntPtr token, int what, byte[] data, int size, out int needed);
+        [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+        // How far Windows trusts a process: 0x2000 for ordinary ones, 0x3000 with administrator rights. Not being allowed to ask means it is more than we are.
+        static int Rank(IntPtr p)
+        {
+            if (!OpenProcessToken(p, 8, out var token)) return int.MaxValue;
+            try { var b = new byte[64]; if (!GetTokenInformation(token, 25, b, b.Length, out _)) return int.MaxValue; int at = IntPtr.Size == 8 ? 16 : 8; return BitConverter.ToInt32(b, at + 8 + 4 * (b[at + 1] - 1)); } finally { CloseHandle(token); }
+        }
+        static readonly int mine = Rank(GetCurrentProcess());
+        // Whether the window belongs to a program with more rights than PillDock. Windows then keeps what the mouse does from us.
+        public static bool Above(IntPtr h)
+        {
+            GetWindowThreadProcessId(h, out uint pid); if (pid == 0 || pid == Environment.ProcessId) return false; var p = OpenProcess(0x1000, false, pid); if (p == IntPtr.Zero) return true;
+            try { return Rank(p) > mine; } finally { CloseHandle(p); }
+        }
 
         public static string Text(IntPtr h) { var s = new StringBuilder(512); GetWindowText(h, s, s.Capacity); return s.ToString(); }
         public static string ClassOf(IntPtr h) { var s = new StringBuilder(256); GetClassName(h, s, s.Capacity); return s.ToString(); }

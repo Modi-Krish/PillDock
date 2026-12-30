@@ -18,7 +18,7 @@ namespace PillDock
         public string AppId, App, Title = "", Artist = ""; public BitmapSource Art, Icon; public Color Tint = NowPlaying.Plain;
         public bool Playing, CanToggle, CanPrevious, CanNext, CanSeek, CanShuffle, CanRepeat, Shuffle, Video; public MediaPlaybackAutoRepeatMode Repeat;
         public TimeSpan Length; public double Rate = 1;
-        internal TimeSpan At; internal DateTimeOffset Since, Stamp; internal GlobalSystemMediaTransportControlsSession Session; internal int Reading;
+        internal TimeSpan At; internal DateTimeOffset Since, Stamp; internal GlobalSystemMediaTransportControlsSession Session; internal int Reading; internal Action Leave; // stops listening to that session
 
         // Apps report their position now and then; in between it is worked out from the clock.
         public TimeSpan Now { get { var t = Playing ? At + (DateTimeOffset.Now - Since) * Rate : At; return t < TimeSpan.Zero ? TimeSpan.Zero : Length > TimeSpan.Zero && t > Length ? Length : t; } }
@@ -57,13 +57,19 @@ namespace PillDock
                 var t = new Track { AppId = id, Session = s, App = id }; var was = old.FirstOrDefault(o => o.AppId == id);
                 if (was != null) { was.Session = null; t.Title = was.Title; t.Artist = was.Artist; t.Art = was.Art; t.Tint = was.Tint; t.At = was.At; t.Since = was.Since; t.Stamp = was.Stamp; t.Playing = was.Playing; }
                 Name(t); all.Add(t);
-                s.PlaybackInfoChanged += (x, e) => Post(() => { if (t.Session != null) { ReadState(t); Choose(); } });
-                s.TimelinePropertiesChanged += (x, e) => Post(() => { if (t.Session != null) ReadTime(t); });
-                s.MediaPropertiesChanged += (x, e) => Post(() => ReadWork(t));
-                ReadState(t); ReadTime(t); ReadWork(t);
+                Listen(t, s); ReadState(t); ReadTime(t); ReadWork(t);
             }
-            foreach (var o in old) o.Session = null; // late events of replaced sessions are ignored
+            foreach (var o in old) { o.Session = null; o.Leave?.Invoke(); o.Leave = null; } // late events of replaced sessions are ignored
             Choose();
+        }
+
+        void Listen(Track t, GlobalSystemMediaTransportControlsSession s)
+        {
+            Windows.Foundation.TypedEventHandler<GlobalSystemMediaTransportControlsSession, PlaybackInfoChangedEventArgs> state = (x, e) => Post(() => { if (t.Session != null) { ReadState(t); Choose(); } });
+            Windows.Foundation.TypedEventHandler<GlobalSystemMediaTransportControlsSession, TimelinePropertiesChangedEventArgs> time = (x, e) => Post(() => { if (t.Session != null) ReadTime(t); });
+            Windows.Foundation.TypedEventHandler<GlobalSystemMediaTransportControlsSession, MediaPropertiesChangedEventArgs> work = (x, e) => Post(() => ReadWork(t));
+            s.PlaybackInfoChanged += state; s.TimelinePropertiesChanged += time; s.MediaPropertiesChanged += work;
+            t.Leave = () => { try { s.PlaybackInfoChanged -= state; s.TimelinePropertiesChanged -= time; s.MediaPropertiesChanged -= work; } catch (COMException) { } }; // the player may be gone already
         }
 
         // What plays wins; the player the user picked wins over that; otherwise the one Windows considers current.

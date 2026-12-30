@@ -52,7 +52,7 @@ namespace PillDock
         public SystemInfo()
         {
             audio = new AudioMonitor((v, m) => Post(() => { Volume = v; Muted = m; }), ReadOutputs); ear.Tick += (s, e) => Start("sound", Hear); Start("media", Media.Start);
-            volume = new Latest(audio.SetVolume);
+            volume = new Latest(audio.SetVolume); audio.VoicesChanged += () => ui.BeginInvoke(new Action(Heed)); Heed();
             NetworkInformation.NetworkStatusChanged += s => ReadNetwork();
             Battery.AggregateBattery.ReportUpdated += (s, e) => ReadBattery();
             Windows.System.Power.PowerManager.EnergySaverStatusChanged += (s, e) => ReadBattery();
@@ -67,8 +67,14 @@ namespace PillDock
 
         public void ReadOutputs() => Start("outputs", async () => { var l = await audio.Outputs(); Post(() => Outputs = l); });
 
-        // Windows announces songs, but not which apps make sound. That is looked up once a second, and only while somebody can see it.
-        public void Listen(bool on) { listeners += on ? 1 : -1; if (listeners == 1 && on) { ear.Start(); Start("sound", Hear); } else if (listeners == 0) ear.Stop(); }
+        // Windows announces songs, and which apps have their sound on, but not whether anything is heard. That is looked up once a second, and only while some app
+        // could be heard and somebody can see it.
+        public void Listen(bool on) { listeners += on ? 1 : -1; Heed(); }
+        void Heed()
+        {
+            bool want = listeners > 0 && audio.Voiced; if (want == ear.IsEnabled) return;
+            if (want) ear.Start(); else ear.Stop(); if (listeners > 0) Start("sound", Hear);
+        }
         public static uint OnlyProcess;
         public Task MuteApp(SoundApp a, bool on) { a.Muted = on; Changed?.Invoke(); return audio.MuteApp(a.Process, on); }
         async Task Hear()

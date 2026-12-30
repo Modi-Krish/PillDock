@@ -26,7 +26,7 @@ jobs:
       fail-fast: false
       matrix:
         pc: [ten, eleven, arm, wrong]
-        part: [a, b, c, d]
+        part: [a, b, c, d, e]
         include:
           - { pc: ten, on: windows-2022, exe: PillDock.exe }
           - { pc: eleven, on: windows-2025, exe: PillDock.exe }
@@ -35,6 +35,7 @@ jobs:
         exclude:
           - { pc: wrong, part: c }
           - { pc: wrong, part: d }
+          - { pc: wrong, part: e }
     runs-on: ${{ matrix.on }}
     timeout-minutes: 25
     steps:

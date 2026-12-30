@@ -6,6 +6,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading.Tasks;
 
 namespace PillDock
 {
@@ -87,7 +88,7 @@ namespace PillDock
 
         // Behaviour
         public double HideDelay { get => Get(700.0); set => Set(Math.Clamp(value, 100, 5000)); }
-        public double RevealDelay { get => Get(150.0); set => Set(Math.Clamp(value, 0, 1000)); }
+        public double RevealDelay { get => Get(80.0); set => Set(Math.Clamp(value, 0, 1000)); }
         public double AnimationSpeed { get => Get(100.0); set => Set(Math.Clamp(value, 40, 250)); }
         public bool AllDisplays { get => Get(false); set => Set(value); }
 
@@ -101,6 +102,7 @@ namespace PillDock
         // Not touched by "Reset to defaults"
         public bool AutoUpdate { get => Get(true); set => Set(value); }
         public bool FilesSeen { get => Get(false); set => Set(value); } // its icon has been put into the dock once
+        public int Tuned { get => Get(0); set => Set(value); } // which changes to the values one starts with have reached settings that were saved before
         public int TermsAccepted { get => Get(0); set => Set(value); }
         public DateTime? QuietUntil { get => Get<DateTime?>(null); set => Set(value); } // when do not disturb ends by itself
 
@@ -122,14 +124,14 @@ namespace PillDock
         // Back to factory look and behaviour; pinned apps stay.
         public void Reset()
         {
-            foreach (var name in values.Keys.Where(k => k != nameof(Pins) && k != nameof(StartPins) && k != nameof(AutoUpdate) && k != nameof(FilesSeen) && k != nameof(TermsAccepted) && k != nameof(QuietUntil)).ToList())
+            foreach (var name in values.Keys.Where(k => k != nameof(Pins) && k != nameof(StartPins) && k != nameof(AutoUpdate) && k != nameof(FilesSeen) && k != nameof(Tuned) && k != nameof(TermsAccepted) && k != nameof(QuietUntil)).ToList())
             {
                 values.Remove(name); PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
             }
         }
 
         // PillDock Files opens from the folder icon. Whoever has none gets it once, at the front; taken off again it stays off.
-        public void Introduce() { if (FilesSeen) return; FilesSeen = true; if (Pins.Any(p => string.Equals(Path.GetFileName(p.Path), "explorer.exe", StringComparison.OrdinalIgnoreCase))) return; Pins.Insert(0, new Pin { Name = "Files", Path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe") }); PinsEdited(); }
+        public void Introduce() { if (Tuned < 1) { if (RevealDelay == 150) RevealDelay = 80; Tuned = 1; } if (FilesSeen) return; FilesSeen = true; if (Pins.Any(p => string.Equals(Path.GetFileName(p.Path), "explorer.exe", StringComparison.OrdinalIgnoreCase))) return; Pins.Insert(0, new Pin { Name = "Files", Path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe") }); PinsEdited(); }
 
         public static bool Exists => File.Exists(FilePath);
         public static Settings Load()
@@ -148,17 +150,21 @@ namespace PillDock
             }
             return s;
         }
-        bool temporary;
-        public void Save()
+        bool temporary; static readonly JsonSerializerOptions style = new JsonSerializerOptions { WriteIndented = true }; static Task writing = Task.CompletedTask;
+        // One after the other and off the UI thread, because the disk may be busy. Without "wait" the caller goes on at once.
+        public void Save(bool wait = true)
         {
-            if (temporary) return;
-            try
+            if (temporary) return; string all = JsonSerializer.Serialize(this, style);
+            writing = writing.ContinueWith(t =>
             {
-                // Written to the side first, so a crash can't leave half a file.
-                File.WriteAllText(FilePath + ".new", JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
-                File.Move(FilePath + ".new", FilePath, true);
-            }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { Log.Error("settings", ex); }
+                try
+                {
+                    // Written to the side first, so a crash can't leave half a file.
+                    File.WriteAllText(FilePath + ".new", all); File.Move(FilePath + ".new", FilePath, true);
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { Log.Error("settings", ex); }
+            }, TaskScheduler.Default);
+            if (wait) writing.Wait(3000);
         }
 
         internal static List<Pin> DefaultPins()

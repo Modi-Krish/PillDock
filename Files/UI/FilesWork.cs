@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.Specialized;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -188,12 +187,12 @@ namespace PillDock.Files
 
         // ---- cards: a question in the middle of the window
 
-        TaskCompletionSource<int> asked; int choices;
+        TaskCompletionSource<int> asked;
         public void Explain(string title, string text) => _ = Ask(title, text, null, "OK");
         // The first answer is the one Enter gives. Esc means none of them: -1.
         public Task<int> Ask(string title, string text, UIElement more, params string[] answers)
         {
-            asked?.TrySetResult(-1); var mine = asked = new TaskCompletionSource<int>(); choices = answers.Length; cards.Children.Clear(); cards.Children.Add(new Border { Background = new SolidColorBrush(Color.FromArgb((byte)(dark ? 110 : 70), 0, 0, 0)), CornerRadius = new CornerRadius(window.Full ? 0 : 22) });
+            asked?.TrySetResult(-1); var mine = asked = new TaskCompletionSource<int>(); cards.Children.Clear(); cards.Children.Add(new Border { Background = new SolidColorBrush(Color.FromArgb((byte)(dark ? 110 : 70), 0, 0, 0)), CornerRadius = new CornerRadius(window.Full ? 0 : 22) });
             var page = new StackPanel { Margin = new Thickness(22, 18, 22, 18) }; var head = Parts.Text(title, 16, true); head.TextWrapping = TextWrapping.Wrap; page.Children.Add(head); if (text != null) { var t = Parts.Text(text, 13, false, "Quiet"); t.TextWrapping = TextWrapping.Wrap; t.Margin = new Thickness(0, 6, 0, 0); page.Children.Add(t); } if (more != null) page.Children.Add(more);
             var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) }; for (int i = answers.Length - 1; i >= 0; i--) { int n = i; var b = Parts.Button(i == 0 ? "Main" : "Text", answers[i], answers[i], () => Answer(n)); b.MinWidth = 76; b.Margin = new Thickness(8, 0, 0, 0); row.Children.Add(b); } page.Children.Add(row);
             var card = new Border { Child = page, CornerRadius = new CornerRadius(20), BorderThickness = new Thickness(1), MinWidth = 340, MaxWidth = 480, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(20), RenderTransformOrigin = new Point(.5, .5) }.Colour(Border.BackgroundProperty, "Card").Colour(Border.BorderBrushProperty, "Line"); var grow = new ScaleTransform(.96, .96); card.RenderTransform = grow; cards.Children.Add(card); cards.Visibility = Visibility.Visible;
