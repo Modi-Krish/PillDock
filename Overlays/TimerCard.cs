@@ -24,7 +24,7 @@ namespace PillDock.Overlays
         void Show()
         {
             bool on = Countdown.On; runs.Visibility = on ? Visibility.Visible : Visibility.Collapsed; rests.Visibility = on ? Visibility.Collapsed : Visibility.Visible; tick.IsEnabled = on && !Countdown.Paused && IsLoaded; if (!on) return;
-            time.Text = Countdown.Words; ring.Value = Countdown.Part; pause.Content = Countdown.Paused ? "\uE768" : "\uE769"; pause.ToolTip = Countdown.Paused ? "Go on" : "Pause"; what.Text = (Countdown.Focus ? "Focus" : "Timer") + (Countdown.Paused ? ", paused" : $", until {DateTime.Now + Countdown.Left:t}");
+            time.Text = Countdown.Words; ring.Value = 1 - Countdown.Part; pause.Content = Countdown.Paused ? "\uE768" : "\uE769"; pause.ToolTip = Countdown.Paused ? "Go on" : "Pause"; what.Text = (Countdown.Focus ? "Focus" : "Timer") + (Countdown.Paused ? ", paused" : $", until {DateTime.Now + Countdown.Left:t}");
         }
     }
 }
