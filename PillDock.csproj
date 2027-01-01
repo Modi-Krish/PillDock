@@ -23,5 +23,5 @@
     <!-- The part that runs in Explorer has to be made for the same processor. -->
     <TaskbarKind Condition="'$(RuntimeIdentifier)' == 'win-arm64' Or ('$(RuntimeIdentifier)' == '' And '$(NETCoreSdkRuntimeIdentifier)' == 'win-arm64')">.arm64</TaskbarKind>
   </PropertyGroup>
-  <ItemGroup><Resource Include="Assets\PillDock.ico" /><EmbeddedResource Include="TERMS.md" LogicalName="Terms" /><EmbeddedResource Include="Taskbar\PillDock.Taskbar$(TaskbarKind).dll" LogicalName="Taskbar" /><Compile Remove="Taskbar\**" /><Page Remove="Taskbar\**" /></ItemGroup>
+  <ItemGroup><Resource Include="Assets\PillDock.ico" /><EmbeddedResource Include="TERMS.md" LogicalName="Terms" /><EmbeddedResource Include="Taskbar\PillDock.Taskbar$(TaskbarKind).dll" LogicalName="Taskbar" /><Compile Remove="Taskbar\**" /><Compile Remove="e2e\**" /><Page Remove="Taskbar\**" /></ItemGroup>
 </Project>
