@@ -7,7 +7,7 @@
     <string name="address">Address of the PC</string>
     <string name="pair">Pair</string>
     <string name="code_short">The code has 8 letters and numbers.</string>
-    <string name="no_pc">No PC found yet. You can also type in its address, which stands below the code.</string>
+    <string name="no_pc">No PC found yet. You can also type in the address that the PC shows below its code.</string>
     <string name="code_wrong">That code isn\'t right.</string>
     <string name="code_closed">That code is over. Choose “Pair a phone” on the PC again.</string>
     <string name="stranger">Something else answered instead of your PC, so nothing was paired. Check that you are in your own Wi-Fi.</string>

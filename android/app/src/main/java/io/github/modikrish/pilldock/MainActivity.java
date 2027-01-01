@@ -138,9 +138,13 @@ public final class MainActivity extends Activity implements Remote.Watcher {
     private void look() {
         if (looking) return; looking = true;
         new Thread(() -> {
-            while (open && remote.pc() == null) { List<Nearby.Found> f = remote.nearby().search(null, 1800); main.post(() -> { found = f; if (remote.pc() == null && list != null) listed(); }); try { Thread.sleep(500); } catch (InterruptedException e) { break; } }
+            while (open && remote.pc() == null) { List<Nearby.Found> f = remote.nearby().search(null, 1800); main.post(() -> { found = merged(f); if (remote.pc() == null && list != null) listed(); }); try { Thread.sleep(500); } catch (InterruptedException e) { break; } }
             main.post(() -> looking = false);
         }, "Look").start();
+    }
+    /** In a poor Wi-Fi an answer gets lost now and then. A PC stays in the list for a few seconds without one. */
+    private List<Nearby.Found> merged(List<Nearby.Found> now) {
+        List<Nearby.Found> all = new ArrayList<>(now); long old = android.os.SystemClock.elapsedRealtime() - 9000; for (Nearby.Found f : found) { boolean here = f.seen < old; for (Nearby.Found n : now) here |= n.print.equals(f.print); if (!here) all.add(f); } all.sort((a, b) -> a.name.compareTo(b.name)); return all;
     }
     private void listed() {
         list.removeAllViews(); boolean there = false; for (Nearby.Found f : found) there |= f.print.equals(chosen); if (!there) chosen = found.isEmpty() ? null : found.get(0).print;

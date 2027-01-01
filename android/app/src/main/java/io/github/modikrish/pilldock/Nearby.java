@@ -25,7 +25,7 @@ import org.json.JSONObject;
 
 /** The way to PCs in the same network, and the search for them. */
 final class Nearby implements Line.Sockets {
-    static final class Found { String name, host, print; int port; }
+    static final class Found { String name, host, print; int port; final long seen = android.os.SystemClock.elapsedRealtime(); }
     private final Context context;
     Nearby(Context c) { context = c.getApplicationContext(); }
 
