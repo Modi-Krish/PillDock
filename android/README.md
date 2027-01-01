@@ -8,7 +8,16 @@ Your phone as touchpad, keyboard and remote control for a PC with PillDock, and 
 2. On the PC, open **PillDock settings › Phone**, switch it on, and choose **Pair a phone**. If Windows asks whether PillDock may use the network, allow it.
 3. Open the app, pick your PC and type in the code.
 
-Both have to be in the same Wi-Fi, or the PC in the phone's hotspot. If the PC isn't found, type in the address that stands below the code. Some guest networks keep devices apart; there it can't work.
+Both have to be in the same Wi-Fi, or the PC in the phone's hotspot. Or use Bluetooth, see below. If the PC isn't found, type in the address that stands below the code. Some guest networks keep devices apart; there it can't work.
+
+## By Bluetooth
+
+Without a Wi-Fi to share, Bluetooth does the same. Pair the phone and the PC once in the Bluetooth settings of Windows and Android. Then:
+
+- **New phone:** choose **Bluetooth** in the app, pick the PC and type in the code.
+- **Already paired by Wi-Fi:** choose **⋯ › Use Bluetooth too**. From then on the app takes Wi-Fi when it is there, and Bluetooth when it isn't.
+
+Mouse, keyboard and music feel the same. Files take much longer than by Wi-Fi.
 
 ## What it does
 
@@ -26,7 +35,7 @@ It can't unlock the PC, and it can't control programs with administrator rights.
 
 ## How it is kept safe
 
-- The PC only listens while the switch is on, and only to devices in the same network.
+- The PC only listens while the switch is on, and only to devices in the same network or near enough for Bluetooth.
 - Everything is encrypted (TLS). The app remembers the certificate of your PC and talks to no other.
 - The code is never sent. Both sides prove that they know it, for exactly the connection they have, so nobody in between can take part. It works once, for three minutes and five tries.
 - Afterwards the phone has a key of its own. The PC keeps only a hash of it. **Remove** in the settings ends it at once.

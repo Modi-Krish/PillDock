@@ -64,7 +64,7 @@ With the [PillDock app for Android](android/README.md) your phone becomes part o
 - **Lock it from the sofa.** One tap locks the PC. Music, volume and sleep are there too.
 - **Share both ways.** Share photos, files, links or text from any app to the PC. Send files back from the dock.
 
-It works in your own Wi-Fi, without an account and without the internet. The connection is encrypted, and only phones you have paired with a code get in. It is off until you switch it on under **Settings › Phone**.
+It works in your own Wi-Fi, or by Bluetooth where there is none, without an account and without the internet. The connection is encrypted, and only phones you have paired with a code get in. It is off until you switch it on under **Settings › Phone**.
 
 ## A row of pills
 

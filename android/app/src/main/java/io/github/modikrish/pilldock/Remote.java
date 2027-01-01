@@ -21,7 +21,7 @@ final class Remote {
 
     private final SharedPreferences prefs; private final Nearby nearby; private final Handler main = new Handler(Looper.getMainLooper());
     private final Object gate = new Object(); private final ArrayDeque<JSONObject> queue = new ArrayDeque<>(); private final List<JSONObject> later = new ArrayList<>();
-    private Line.Pc pc; private Thread thread; private Line line; private volatile boolean wanted; private Watcher watcher; private volatile State state = State.ALONE; private volatile boolean locked; private volatile JSONObject pc0 = new JSONObject();
+    private Line.Pc pc; private Thread thread; private Line line; private volatile boolean wanted; private Watcher watcher; private volatile State state = State.ALONE; private volatile boolean locked, radio; private volatile JSONObject pc0 = new JSONObject();
 
     private Remote(Context c) {
         prefs = c.getSharedPreferences("pc", Context.MODE_PRIVATE); nearby = new Nearby(c); String s = prefs.getString("pc", null);
@@ -32,6 +32,8 @@ final class Remote {
     Nearby nearby() { return nearby; }
     State state() { return state; }
     boolean locked() { return locked; }
+    /** Whether it goes by Bluetooth just now. */
+    boolean radio() { return radio; }
     /** What the PC last told of itself: volume, muted, and the song. */
     JSONObject now() { return pc0; }
     void watch(Watcher w) { watcher = w; }
@@ -52,18 +54,15 @@ final class Remote {
         while (mine()) {
             Line.Pc p = pc(); if (p == null) return; set(State.SEARCHING);
             try {
-                JSONObject[] hello = new JSONObject[1];
-                try (Line l = Line.enter(nearby, p, "control", hello)) {
-                    misses = 0; l.patience(20000); told(hello[0]);
+                JSONObject[] hello = new JSONObject[1]; boolean[] air = new boolean[1];
+                try (Line l = nearby.enter(p, "control", hello, air, () -> { if (pc() == p) remember(p); })) {
+                    misses = 0; radio = air[0]; l.patience(20000); told(hello[0]);
                     synchronized (gate) { if (!wanted || thread != Thread.currentThread()) return; line = l; queue.clear(); queue.addAll(later); later.clear(); }
                     set(State.HERE); tell(); Thread out = new Thread(() -> send(l), "Remote out"); out.start();
                     try { while (true) hear(l.message()); } finally { synchronized (gate) { line = null; queue.clear(); gate.notifyAll(); } }
                 }
             } catch (Line.Refused e) { if ("unknown".equals(e.why)) { set(State.FORGOTTEN); return; } }
-            catch (IOException e) {
-                if (!mine()) return; set(State.SEARCHING); List<Nearby.Found> f = nearby.search(p.print, 1500);
-                if (!f.isEmpty() && (!f.get(0).host.equals(p.host) || f.get(0).port != p.port)) { p.host = f.get(0).host; p.port = f.get(0).port; remember(p); continue; }
-            }
+            catch (IOException e) { if (!mine()) return; set(State.SEARCHING); }
             try { Thread.sleep(Math.min(5000, 400L * ++misses)); } catch (InterruptedException e) { return; }
         }
     }

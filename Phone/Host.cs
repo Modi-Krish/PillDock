@@ -74,25 +74,28 @@ namespace PillDock.Phone
         async Task Accept()
         {
             while (!stop.IsCancellationRequested)
-                try { var c = await tcp.AcceptTcpClientAsync(stop.Token); if (!Near(((IPEndPoint)c.Client.RemoteEndPoint).Address) || Interlocked.Increment(ref strangers) > MostStrangers && Free()) { c.Dispose(); continue; } _ = Task.Run(() => Serve(c)); }
+                try { var c = await tcp.AcceptTcpClientAsync(stop.Token); if (!Near(((IPEndPoint)c.Client.RemoteEndPoint).Address) || Interlocked.Increment(ref strangers) > MostStrangers && Free()) { c.Dispose(); continue; } c.NoDelay = true; var s = c.GetStream(); _ = Task.Run(() => Serve(s, c)); }
                 catch (Exception ex) when (ex is OperationCanceledException || ex is ObjectDisposedException) { return; }
                 catch (SocketException ex) { if (stop.IsCancellationRequested) return; Trouble?.Invoke(ex); await Task.Delay(500); }
-            bool Free() { Interlocked.Decrement(ref strangers); return true; }
         }
+        bool Free() { Interlocked.Decrement(ref strangers); return true; }
+        // Somebody who came another way, by Bluetooth. Everything after that is the same.
+        public void Welcome(Stream s, IDisposable of) { if (stop.IsCancellationRequested || Interlocked.Increment(ref strangers) > MostStrangers && Free()) { of.Dispose(); return; } _ = Task.Run(() => Serve(s, of)); }
+        public string Radio; // the Bluetooth address of this PC, for phones to remember. Null without Bluetooth
 
-        async Task Serve(TcpClient c)
+        async Task Serve(Stream s, IDisposable c)
         {
             bool stranger = true; void Met() { if (stranger) { stranger = false; Interlocked.Decrement(ref strangers); } }
             try
             {
                 using (c)
                 {
-                    c.NoDelay = true; using var tls = new SslStream(c.GetStream());
+                    using var tls = new SslStream(s);
                     using (var limit = CancellationTokenSource.CreateLinkedTokenSource(stop.Token)) { limit.CancelAfter(10000); await tls.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate = trust.Certificate }, limit.Token); }
                     using var line = new Line(tls); var m = await line.Message(stop.Token); string what = Line.Text(m, "t");
                     if (what == "pair") { await Pair(line, m); return; }
                     var who = what == "hello" ? trust.Known(Line.Text(m, "id"), Line.Text(m, "key")) : null; if (who == null) { await No(line, "unknown"); return; }
-                    Met(); line.Room = int.MaxValue; var hello = State(); hello["t"] = "ok"; hello["name"] = name; await line.Say(hello, stop.Token);
+                    Met(); line.Room = int.MaxValue; var hello = State(); hello["t"] = "ok"; hello["name"] = name; if (Radio != null) hello["bt"] = Radio; await line.Say(hello, stop.Token);
                     lock (gate) here[line] = null; // so that forgetting the phone or switching off ends this too
                     try { switch (Line.Text(m, "for")) { case "send": await Take(line, who); break; case "get": await Give(line, who); break; default: await Listen(line, who); break; } } finally { lock (gate) here.Remove(line); }
                 }
@@ -106,7 +109,7 @@ namespace PillDock.Phone
         async Task Pair(Line line, JsonObject m)
         {
             bool open = trust.Pairing; if (trust.Pair(Line.Text(m, "name"), Line.Text(m, "proof")) is not var (phone, key, proof)) { await No(line, open ? "code" : "closed"); return; }
-            await line.Say(new JsonObject { ["t"] = "paired", ["proof"] = proof, ["id"] = phone.Id, ["key"] = key, ["name"] = name }, stop.Token);
+            await line.Say(new JsonObject { ["t"] = "paired", ["proof"] = proof, ["id"] = phone.Id, ["key"] = key, ["name"] = name, ["bt"] = Radio ?? "" }, stop.Token);
         }
 
         // ---- mouse, keyboard and the rest

@@ -14,7 +14,7 @@ namespace PillDock.Phone
     // The Android app and this PC: switched on and off with the setting, and what one sees of it here.
     static class Phones
     {
-        static Host host; static Trust trust; static Moment moment; static SystemInfo info; static bool failed;
+        static Host host; static Trust trust; static Moment moment; static SystemInfo info; static bool failed; static Radio radio; static bool byRadio, tuning;
         public static event Action Changed; public static string Problem { get; private set; }
 
         public static List<Paired> All => host == null ? new List<Paired>() : trust.Phones;
@@ -24,9 +24,9 @@ namespace PillDock.Phone
         public static void Forget(string id) { host?.Forget(id); Changed?.Invoke(); }
 
         // Called whenever a setting has changed, so mostly there is nothing to do.
-        public static void Apply(bool on, Moment show, SystemInfo info)
+        public static void Apply(bool on, bool bluetooth, Moment show, SystemInfo info)
         {
-            moment = show; Phones.info = info; if (!on) { failed = false; Stop(); return; } if (host != null || failed) return; Problem = null;
+            moment = show; Phones.info = info; byRadio = bluetooth; if (!on) { failed = false; Stop(); return; } if (host != null) Tune(); if (host != null || failed) return; Problem = null;
             try
             {
                 if (trust == null) { trust = new Trust(Certificate(), Store.Read<List<Paired>>("phones.json"), all => Store.Write("phones.json", all)); trust.Changed += () => Changed?.Invoke(); }
@@ -34,7 +34,7 @@ namespace PillDock.Phone
                 h.Trouble += ex => Log.Error("phone", ex);
                 h.Came += name => Tell("phone", "\uE8EA", name, "Connected", null, true); h.Went += name => Changed?.Invoke();
                 h.Received += (name, file) => Tell("phone file", "\uE896", Path.GetFileName(file), "From " + name, () => Files.FilesApp.Launch(Path.GetDirectoryName(file), file), true); h.Delivered += (name, file) => Tell("phone file", "\uE898", file, "Sent to " + name, null, true);
-                try { h.Start(); } catch { h.Dispose(); throw; } host = h; SystemEvents.SessionSwitch += Switched; info.Changed += Stirred; info.Media.Changed += Stirred;
+                try { h.Start(); } catch { h.Dispose(); throw; } host = h; SystemEvents.SessionSwitch += Switched; info.Changed += Stirred; info.Media.Changed += Stirred; Tune();
             }
             catch (Exception ex) when (ex is SocketException || ex is CryptographicException || ex is IOException || ex is UnauthorizedAccessException)
             {
@@ -42,8 +42,19 @@ namespace PillDock.Phone
             }
             Changed?.Invoke();
         }
-        public static void Stop() { if (host == null) return; SystemEvents.SessionSwitch -= Switched; info.Changed -= Stirred; info.Media.Changed -= Stirred; trust.End(); host.Dispose(); host = null; Changed?.Invoke(); }
-        static void Stirred() => host?.TellState();
+        public static void Stop() { if (host == null) return; SystemEvents.SessionSwitch -= Switched; info.Changed -= Stirred; info.Media.Changed -= Stirred; trust.End(); radio?.Dispose(); radio = null; host.Dispose(); host = null; Changed?.Invoke(); }
+        static void Stirred() { host?.TellState(); Tune(); }
+
+        // Bluetooth comes and goes: it may be switched off, or its stick pulled out. Called on the thread of the windows, as everything here is.
+        public static bool Radio => radio != null;
+        static async void Tune()
+        {
+            bool want = host != null && byRadio && info.BluetoothOn; if (tuning || want == (radio != null)) return; if (!want) { radio.Dispose(); radio = null; if (host != null) host.Radio = null; Changed?.Invoke(); return; }
+            tuning = true; var h = host; Radio r = null;
+            try { r = await Phone.Radio.Open(h.Welcome); } catch (Exception ex) { Log.Error("bluetooth", ex); byRadio = false; } // not every Bluetooth can do this; asked again with the next change of a setting
+            finally { tuning = false; }
+            if (r == null) { byRadio = false; return; } if (host != h || !info.BluetoothOn) { r.Dispose(); Tune(); return; } radio = r; h.Radio = r.Address; Changed?.Invoke();
+        }
         static void Switched(object s, SessionSwitchEventArgs e) { if (e.Reason is SessionSwitchReason.SessionLock or SessionSwitchReason.SessionUnlock) host?.TellLocked(e.Reason == SessionSwitchReason.SessionLock); }
 
         static void Tell(string kind, string glyph, string title, string more, Action click, bool good) { Changed?.Invoke(); System.Windows.Application.Current?.Dispatcher.BeginInvoke(new Action(() => moment?.Show(kind, glyph, title, more, null, click, good, click == null ? 2200 : 6000, true))); }

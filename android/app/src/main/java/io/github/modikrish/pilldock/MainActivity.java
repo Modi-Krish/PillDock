@@ -53,7 +53,7 @@ import org.json.JSONObject;
 
 /** Everything one sees: first the pairing, and from then on the remote control. It is laid out like PillDock on the PC: a status pill, panels and a dock. */
 public final class MainActivity extends Activity implements Remote.Watcher {
-    private static final int PICK = 1, GOOD = 0xFF30D158, WARN = 0xFFFF9F0A; private static final Typeface STRONG = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+    private static final int PICK = 1, RADIO = 3, GOOD = 0xFF30D158, WARN = 0xFFFF9F0A; private static final Typeface STRONG = Typeface.create("sans-serif-medium", Typeface.NORMAL);
     private final Handler main = new Handler(Looper.getMainLooper()); private Remote remote; private final Runnable leave = this::hangUp;
     private Scene scene; private FrameLayout root; private boolean open, pairing, typing; private int width, height;
     private List<Uri> waiting; private String words; // what another app has shared, until there is a PC
@@ -119,18 +119,29 @@ public final class MainActivity extends Activity implements Remote.Watcher {
 
     // ---- pairing
 
-    private LinearLayout list; private EditText code, address; private TextView trouble, pair, other; private List<Nearby.Found> found = new ArrayList<>(); private String chosen; private boolean looking;
+    private LinearLayout list; private EditText code, address; private TextView trouble, pair, other; private View byWifi, byAir; private boolean air; private List<Nearby.Found> found = new ArrayList<>(); private String chosen; private boolean looking;
 
     private View pairing() {
         LinearLayout l = box(true); int side = Math.max(dp(18), (width - dp(440)) / 2); l.setPadding(side, dp(34), side, dp(28)); l.setGravity(Gravity.CENTER_VERTICAL);
         l.addView(text(getString(R.string.pair_title), 27, scene.ink, false), at(-1, -2, 0, dp(10), 0, dp(10), 0)); TextView how = text(getString(R.string.pair_how), 14.5f, scene.quiet, false); how.setLineSpacing(0, 1.22f); l.addView(how, at(-1, -2, 0, dp(10), dp(11), dp(10), dp(24)));
-        LinearLayout g = glass(true, 30); g.setPadding(dp(14), dp(14), dp(14), dp(14)); list = box(true); g.addView(list);
+        LinearLayout g = glass(true, 30); g.setPadding(dp(14), dp(14), dp(14), dp(14)); if (Bluetooth.exists(this)) { LinearLayout ways = box(false); ways.setBackground(fill(scene.tile, 21)); ways.setPadding(dp(3), dp(3), dp(3), dp(3)); ways.addView(byWifi = way(R.string.wifi, false), at(0, dp(42), 1, 0, 0, 0, 0)); ways.addView(byAir = way(R.string.bluetooth, true), at(0, dp(42), 1, 0, 0, 0, 0)); g.addView(ways, at(-1, -2, 0, 0, 0, 0, dp(10))); } else air = false; list = box(true); g.addView(list);
         code = field(R.string.code, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD); code.setTextSize(23); code.setTypeface(Typeface.MONOSPACE); code.setLetterSpacing(.1f); g.addView(code, at(-1, dp(60), 0, 0, dp(8), 0, 0));
         address = field(R.string.address, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI); address.setVisibility(View.GONE); g.addView(address, at(-1, dp(52), 0, 0, dp(8), 0, 0));
         trouble = text("", 13.5f, scene.ink, false); trouble.setLineSpacing(0, 1.15f); trouble.setVisibility(View.GONE); trouble.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); g.addView(trouble, at(-1, -2, 0, dp(10), dp(14), dp(10), dp(2)));
         LinearLayout low = box(false); other = text(getString(R.string.by_address), 13, scene.quiet, false); other.setGravity(Gravity.CENTER_VERTICAL); other.setPadding(dp(10), 0, dp(10), 0); other.setBackground(press(0, scene.tile, 23)); other.setFocusable(true); other.setOnClickListener(v -> { other.setVisibility(View.INVISIBLE); address.setVisibility(View.VISIBLE); address.requestFocus(); }); low.addView(other, at(0, dp(46), 1, 0, 0, dp(8), 0)); pair = button(R.string.pair, true, v -> pair()); low.addView(pair, at(-2, dp(46), 0, 0, 0, 0, 0)); g.addView(low, at(-1, -2, 0, 0, dp(14), 0, 0)); l.addView(g);
         code.setOnEditorActionListener((v, a, e) -> { pair(); return true; }); listed(); ScrollView s = new ScrollView(this); s.setFillViewport(true); s.setClipChildren(false); s.setClipToPadding(false); s.setVerticalScrollBarEnabled(false); s.addView(l); return s;
     }
+    /** Which way the PC is reached, as the two halves of one pill. */
+    private TextView way(int name, boolean radio) { TextView t = text(getString(name), 13.5f, scene.ink, true); t.setGravity(Gravity.CENTER); t.setFocusable(true); t.setOnClickListener(v -> { air = radio; chosen = null; found = new ArrayList<>(); say(""); listed(); if (radio && !Bluetooth.allowed(this)) askRadio(); }); return t; }
+    private void askRadio() { if (Build.VERSION.SDK_INT >= 31) requestPermissions(new String[] {Manifest.permission.BLUETOOTH_CONNECT}, RADIO); }
+    @Override public void onRequestPermissionsResult(int what, String[] names, int[] given) {
+        super.onRequestPermissionsResult(what, names, given); if (what != RADIO) return; boolean yes = Bluetooth.allowed(this); if (remote.pc() == null) { if (list != null) listed(); } else if (yes) radioToo();
+        // After two times no, Android doesn't ask any more and answers at once.
+        if (!yes && Build.VERSION.SDK_INT >= 31 && !shouldShowRequestPermissionRationale(Manifest.permission.BLUETOOTH_CONNECT)) try { startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null))); } catch (android.content.ActivityNotFoundException ignored) { }
+    }
+    private void settings() { try { startActivity(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)); } catch (android.content.ActivityNotFoundException ignored) { } }
+    /** A line that says what is missing, and what gets one there. */
+    private void missing(int what, int does, Runnable r) { TextView t = text(getString(what), 14, scene.ink, false); t.setLineSpacing(0, 1.2f); list.addView(t, at(-1, -2, 0, dp(10), dp(6), dp(10), dp(12))); list.addView(button(does, false, v -> r.run()), at(-2, dp(46), 0, dp(4), 0, 0, dp(6))); }
     private EditText field(int hint, int type) { EditText e = new EditText(this); e.setHint(hint); e.setInputType(type); e.setTextColor(scene.ink); e.setHintTextColor(scene.quiet); e.setTextSize(15.5f); e.setSingleLine(true); e.setImeOptions(EditorInfo.IME_ACTION_GO | EditorInfo.IME_FLAG_NO_EXTRACT_UI); e.setBackground(fill(scene.track, 18)); e.setPadding(dp(18), 0, dp(18), 0); return e; }
     private void say(String s) { trouble.setText(s); trouble.setVisibility(s.isEmpty() ? View.GONE : View.VISIBLE); }
 
@@ -138,7 +149,7 @@ public final class MainActivity extends Activity implements Remote.Watcher {
     private void look() {
         if (looking) return; looking = true;
         new Thread(() -> {
-            while (open && remote.pc() == null) { List<Nearby.Found> f = remote.nearby().search(null, 1800); main.post(() -> { found = merged(f); if (remote.pc() == null && list != null) listed(); }); try { Thread.sleep(500); } catch (InterruptedException e) { break; } }
+            while (open && remote.pc() == null) { boolean a = air; List<Nearby.Found> f = a ? Bluetooth.computers(this) : remote.nearby().search(null, 1800); main.post(() -> { if (a != air) return; found = a ? f : merged(f); if (remote.pc() == null && list != null) listed(); }); try { Thread.sleep(air ? 1500 : 500); } catch (InterruptedException e) { break; } }
             main.post(() -> looking = false);
         }, "Look").start();
     }
@@ -148,20 +159,22 @@ public final class MainActivity extends Activity implements Remote.Watcher {
     }
     private void listed() {
         list.removeAllViews(); boolean there = false; for (Nearby.Found f : found) there |= f.print.equals(chosen); if (!there) chosen = found.isEmpty() ? null : found.get(0).print;
-        if (found.isEmpty()) { LinearLayout w = box(false); w.setPadding(dp(17), 0, dp(14), 0); w.addView(new Ring(this, scene), at(dp(22), dp(22), 0, 0, 0, dp(16), 0)); w.addView(text(getString(R.string.looking), 14.5f, scene.ink, true)); list.addView(w, at(-1, dp(56), 0, 0, 0, 0, 0)); }
+        if (byWifi != null) { byWifi.setBackground(press(air ? 0 : scene.tileOn, scene.tileOn, 18)); byAir.setBackground(press(air ? scene.tileOn : 0, scene.tileOn, 18)); byWifi.setSelected(!air); byAir.setSelected(air); } other.setVisibility(air || address.getVisibility() == View.VISIBLE ? View.INVISIBLE : View.VISIBLE); if (air) address.setVisibility(View.GONE);
+        if (air && found.isEmpty()) { if (!Bluetooth.allowed(this)) missing(R.string.air_ask, R.string.air_allow, this::askRadio); else if (!Bluetooth.on(this)) missing(R.string.air_off, R.string.air_settings, this::settings); else missing(R.string.air_none, R.string.air_settings, this::settings); }
+        else if (found.isEmpty()) { LinearLayout w = box(false); w.setPadding(dp(17), 0, dp(14), 0); w.addView(new Ring(this, scene), at(dp(22), dp(22), 0, 0, 0, dp(16), 0)); w.addView(text(getString(R.string.looking), 14.5f, scene.ink, true)); list.addView(w, at(-1, dp(56), 0, 0, 0, 0, 0)); }
         // As the tiles of the quick settings: the round sign is lit on the one that is chosen.
         for (Nearby.Found f : found) {
             boolean on = f.print.equals(chosen); LinearLayout t = box(false); t.setPadding(dp(9), 0, dp(18), 0); t.setBackground(press(scene.tile, scene.tileOn, 28)); ImageView i = sign(R.drawable.ic_laptop, on ? scene.onAccent : scene.ink); i.setBackground(fill(on ? scene.accent : scene.track, 20)); t.addView(i, at(dp(40), dp(40), 0, 0, 0, dp(12), 0));
-            LinearLayout both = box(true); both.addView(line(text(f.name, 14.5f, scene.ink, true))); both.addView(text(getString(R.string.shows_code), 12.5f, scene.quiet, false), at(-2, -2, 0, 0, dp(3), 0, 0)); t.addView(both, at(0, -2, 1, 0, 0, 0, 0)); t.setSelected(on); t.setFocusable(true); t.setOnClickListener(v -> { chosen = f.print; listed(); }); list.addView(t, at(-1, dp(58), 0, 0, 0, 0, dp(6)));
+            LinearLayout both = box(true); both.addView(line(text(f.name, 14.5f, scene.ink, true))); both.addView(text(getString(air ? R.string.air_known : R.string.shows_code), 12.5f, scene.quiet, false), at(-2, -2, 0, 0, dp(3), 0, 0)); t.addView(both, at(0, -2, 1, 0, 0, 0, 0)); t.setSelected(on); t.setFocusable(true); t.setOnClickListener(v -> { chosen = f.print; listed(); }); list.addView(t, at(-1, dp(58), 0, 0, 0, 0, dp(6)));
         }
     }
     private void pair() {
-        if (pairing) return; String c = Line.tidy(code.getText().toString()), typed = address.getText().toString().trim(); Nearby.Found to = null; for (Nearby.Found f : found) if (f.print.equals(chosen)) to = f;
-        if (c.length() != 8) { say(getString(R.string.code_short)); return; } if (typed.isEmpty() && to == null) { say(getString(R.string.no_pc)); return; }
-        String host = typed.isEmpty() ? to.host : typed; int port = typed.isEmpty() ? to.port : Line.PORT; pairing = true; String own = android.provider.Settings.Global.getString(getContentResolver(), android.provider.Settings.Global.DEVICE_NAME), called = own == null || own.isEmpty() ? Build.MODEL : own; pair.setText(R.string.pairing); say("");
+        if (pairing) return; String c = Line.tidy(code.getText().toString()), typed = air ? "" : address.getText().toString().trim(); Nearby.Found to = null; for (Nearby.Found f : found) if (f.print.equals(chosen)) to = f;
+        if (c.length() != 8) { say(getString(R.string.code_short)); return; } if (typed.isEmpty() && to == null) { if (!air) say(getString(R.string.no_pc)); return; }
+        String bt = air ? to.bt : null, host = bt != null ? "" : typed.isEmpty() ? to.host : typed; int port = bt != null || !typed.isEmpty() ? Line.PORT : to.port; pairing = true; String own = android.provider.Settings.Global.getString(getContentResolver(), android.provider.Settings.Global.DEVICE_NAME), called = own == null || own.isEmpty() ? Build.MODEL : own; pair.setText(R.string.pairing); say("");
         new Thread(() -> {
-            int wrong = 0; try { remote.remember(Line.pair(remote.nearby(), host, port, c, called)); }
-            catch (Line.Refused e) { wrong = "code".equals(e.why) ? R.string.code_wrong : "closed".equals(e.why) ? R.string.code_closed : R.string.stranger; } catch (IOException | RuntimeException e) { wrong = R.string.unreachable; }
+            int wrong = 0; try { Line.Pc p = Line.pair(bt != null ? remote.nearby().radio(bt, false) : remote.nearby(), host, port, c, called); if (bt != null) p.bt = bt; remote.remember(p); }
+            catch (Line.Refused e) { wrong = "code".equals(e.why) ? R.string.code_wrong : "closed".equals(e.why) ? R.string.code_closed : R.string.stranger; } catch (IOException | RuntimeException e) { wrong = bt != null ? R.string.air_unreachable : R.string.unreachable; }
             int w = wrong; main.post(() -> { pairing = false; if (isDestroyed()) return; if (w != 0) { pair.setText(R.string.pair); say(getString(w)); return; } hide(); show(); if (open) remote.start(); changed(); deliver(); });
         }, "Pair").start();
     }
@@ -247,8 +260,10 @@ public final class MainActivity extends Activity implements Remote.Watcher {
     private Drawable solid(float corner) { GradientDrawable g = fill(scene.dark ? 0xF422242B : 0xF8F8F9FC, corner); g.setStroke(Math.max(1, dp(.7f)), scene.dark ? 0x2EFFFFFF : 0x1C000000); return g; }
     private void menu(View at) {
         LinearLayout l = box(true); l.setPadding(dp(6), dp(6), dp(6), dp(6)); l.setBackground(solid(20)); PopupWindow w = new PopupWindow(l, dp(216), -2, true); w.setElevation(dp(14)); w.setOutsideTouchable(true);
+        if (Bluetooth.exists(this) && !remote.pc().bt.isEmpty() && !Bluetooth.paired(this, remote.pc().bt)) l.addView(row(R.drawable.ic_bluetooth, R.string.air_too, () -> { w.dismiss(); radioToo(); }));
         l.addView(row(R.drawable.ic_moon, R.string.sleep, () -> { w.dismiss(); ask(getString(R.string.sleep_sure, called()), R.string.sleep, () -> act("sleep"), 0, null); })); l.addView(row(R.drawable.ic_unlink, R.string.forget, () -> { w.dismiss(); ask(getString(R.string.forget_sure, called()), R.string.forget, () -> { remote.forget(); show(); look(); }, 0, null); })); w.showAsDropDown(at, at.getWidth() - dp(216), dp(10));
     }
+    private void radioToo() { Line.Pc p = remote.pc(); if (p == null) return; if (!Bluetooth.allowed(this)) askRadio(); else if (Bluetooth.paired(this, p.bt)) tell(getString(R.string.air_ready), true); else ask(getString(Bluetooth.on(this) ? R.string.air_once : R.string.air_off, p.name), R.string.air_settings, this::settings, 0, null); }
     private View row(int picture, int name, Runnable r) { LinearLayout l = box(false); l.setPadding(dp(12), 0, dp(14), 0); l.setBackground(press(0, scene.tileOn, 14)); l.addView(sign(picture, scene.ink), at(dp(24), dp(24), 0, 0, 0, dp(12), 0)); l.addView(line(text(getString(name), 14.5f, scene.ink, false))); l.setFocusable(true); l.setOnClickListener(v -> r.run()); l.setLayoutParams(at(-1, dp(48), 0, 0, 0, 0, 0)); return l; }
     private void ask(String what, int yes, Runnable r, int also, Runnable s) {
         Dialog d = new Dialog(this, R.style.Sheet); LinearLayout l = box(true); l.setBackground(solid(28)); l.setPadding(dp(22), dp(22), dp(16), dp(16)); TextView t = text(what, 15.5f, scene.ink, false); t.setLineSpacing(0, 1.2f); t.setMaxLines(8); t.setEllipsize(TextUtils.TruncateAt.END); l.addView(t, at(-1, -2, 0, 0, 0, dp(6), dp(22)));
@@ -262,7 +277,7 @@ public final class MainActivity extends Activity implements Remote.Watcher {
 
     @Override public void changed() {
         if (remote.pc() == null || name == null) return; name.setText(called()); Remote.State s = remote.state(); boolean here = s == Remote.State.HERE, lock = here && remote.locked(), lost = s == Remote.State.FORGOTTEN;
-        status.setText(here ? lock ? R.string.is_locked : R.string.connected : lost ? R.string.forgotten : R.string.searching); dot.setBackground(fill(here && !lock ? GOOD : lock || lost ? WARN : scene.quiet, 4)); hint.setText(here ? lock ? R.string.hint_locked : R.string.hint : lost ? R.string.hint_forgotten : R.string.hint_searching);
+        status.setText(here ? lock ? R.string.is_locked : remote.radio() ? R.string.bluetooth : R.string.connected : lost ? R.string.forgotten : R.string.searching); dot.setBackground(fill(here && !lock ? GOOD : lock || lost ? WARN : scene.quiet, 4)); hint.setText(here ? lock ? R.string.hint_locked : R.string.hint : lost ? R.string.hint_forgotten : R.string.hint_searching);
         if (here) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         JSONObject n = here ? remote.now() : new JSONObject(); String title = n.optString("song"); boolean any = !title.isEmpty(), plays = n.optBoolean("playing"), muted = n.optBoolean("muted"); int v = n.optInt("volume", -1);
         song.setText(any ? title : getString(R.string.nothing_playing)); by.setText(any ? n.optString("by") : getString(R.string.nothing_by)); play.setImageResource(plays ? R.drawable.ic_pause : R.drawable.ic_play); named(play, plays ? R.string.pause : R.string.play); sound.setImageResource(muted ? R.drawable.ic_mute : R.drawable.ic_sound); named(sound, muted ? R.string.unmute : R.string.mute); volume.setEnabled(v >= 0); if (!sliding) volume.setProgress(muted ? 0 : Math.max(0, v)); volume.invalidate();

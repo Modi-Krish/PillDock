@@ -7,7 +7,6 @@ import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
-import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -33,8 +32,8 @@ final class Line implements Closeable {
     static final int PORT = 47611, PIECE = 64 * 1024;
     private static final int MESSAGE = 1, DATA = 2, MOST = 256 * 1024;
 
-    /** Makes a socket that goes out through the right network. */
-    interface Sockets { Socket make() throws IOException; }
+    /** Gets through to an address, by whatever way. */
+    interface Sockets { Socket open(String host, int port) throws IOException; }
 
     /** The PC answered, and said no. */
     static final class Refused extends IOException {
@@ -62,11 +61,11 @@ final class Line implements Closeable {
             }
             @Override public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
         };
-        Socket plain = sockets.make(); boolean done = false;
+        Socket plain = sockets.open(host, port); boolean done = false;
         try {
-            plain.setTcpNoDelay(true); plain.connect(new InetSocketAddress(host, port), 4000); plain.setSoTimeout(10000);
+            plain.setTcpNoDelay(true); plain.setSoTimeout(10000);
             SSLContext tls = SSLContext.getInstance("TLS"); tls.init(null, new TrustManager[] {only}, null);
-            SSLSocket s = (SSLSocket) tls.getSocketFactory().createSocket(plain, host, port, true); s.startHandshake();
+            SSLSocket s = (SSLSocket) tls.getSocketFactory().createSocket(plain, "pilldock", port, true); s.startHandshake();
             if (seen[0] == null) throw new IOException("the PC didn't show who it is");
             Line l = new Line(s, seen[0]); done = true; return l;
         } catch (GeneralSecurityException e) { throw new IOException(e); }
@@ -96,9 +95,9 @@ final class Line implements Closeable {
 
     /** A PC this phone is paired with. */
     static final class Pc {
-        String name, host, print, id, key; int port = PORT;
-        JSONObject toJson() { return of("name", name, "host", host, "port", port, "print", print, "id", id, "key", key); }
-        static Pc from(JSONObject o) { Pc p = new Pc(); p.name = o.optString("name"); p.host = o.optString("host"); p.port = o.optInt("port", PORT); p.print = o.optString("print"); p.id = o.optString("id"); p.key = o.optString("key"); return p; }
+        String name, host = "", print, id, key, bt = ""; int port = PORT; // either of host and bt may be unknown
+        JSONObject toJson() { return of("name", name, "host", host, "port", port, "print", print, "id", id, "key", key, "bt", bt); }
+        static Pc from(JSONObject o) { Pc p = new Pc(); p.name = o.optString("name"); p.host = o.optString("host"); p.port = o.optInt("port", PORT); p.print = o.optString("print"); p.id = o.optString("id"); p.key = o.optString("key"); p.bt = o.optString("bt"); return p; }
     }
 
     /** Pairs with the code the PC shows. The code isn't sent, only a proof of knowing it, and the PC has to prove the same. */
@@ -106,7 +105,7 @@ final class Line implements Closeable {
         try (Line l = open(sockets, host, port, null)) {
             byte[] secret = secret(code, l.print); l.say(of("t", "pair", "name", phone, "proof", proof(secret, "phone"))); JSONObject m = l.message();
             if (!"paired".equals(m.optString("t")) || !MessageDigest.isEqual(proof(secret, "pc").getBytes(StandardCharsets.UTF_8), m.optString("proof").getBytes(StandardCharsets.UTF_8))) throw new Refused("stranger");
-            Pc p = new Pc(); p.name = m.optString("name"); p.host = host; p.port = port; p.print = l.print; p.id = m.optString("id"); p.key = m.optString("key"); return p;
+            Pc p = new Pc(); p.name = m.optString("name"); p.host = host; p.port = port; p.print = l.print; p.id = m.optString("id"); p.key = m.optString("key"); p.bt = m.optString("bt"); return p;
         }
     }
 

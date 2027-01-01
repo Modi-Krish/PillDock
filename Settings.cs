@@ -69,6 +69,7 @@ namespace PillDock
         public bool WindowsKey { get => Get(true); set => Set(value); }
         public bool ShowPhone { get => Get(true); set => Set(value); }
         public bool PhoneRemote { get => Get(false); set => Set(value); }   // the Android app may move the mouse, type, lock and share files; only once somebody has said yes
+        public bool PhoneBluetooth { get => Get(true); set => Set(value); } // and that by Bluetooth as well
         public bool ShowSearch { get => Get(true); set => Set(value); }
         public bool FilesFromDock { get => Get(true); set => Set(value); } // the folder icon opens PillDock Files
 

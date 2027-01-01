@@ -100,10 +100,7 @@ public final class TransferService extends Service {
     }
 
     private Line enter(String what) throws IOException {
-        Remote r = Remote.of(this); Line.Pc pc = r.pc(); if (pc == null) throw new Line.Refused("unknown"); Line l;
-        try { l = Line.enter(r.nearby(), pc, what, null); }
-        catch (Line.Refused e) { throw e; }
-        catch (IOException e) { List<Nearby.Found> f = r.nearby().search(pc.print, 3000); if (f.isEmpty()) throw e; pc.host = f.get(0).host; pc.port = f.get(0).port; r.remember(pc); l = Line.enter(r.nearby(), pc, what, null); }
+        Remote r = Remote.of(this); Line.Pc pc = r.pc(); if (pc == null) throw new Line.Refused("unknown"); Line l = r.nearby().enter(pc, what, null, null, () -> { if (r.pc() == pc) r.remember(pc); });
         synchronized (gate) { line = l; if (stopped) { l.close(); throw new IOException("stopped"); } } return l;
     }
 

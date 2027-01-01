@@ -37,7 +37,6 @@
     <string name="forgotten">Removed on the PC</string>
     <string name="hint">Tap to click, two fingers to scroll</string>
     <string name="hint_locked">Unlock the PC there first. Files and music still work.</string>
-    <string name="hint_searching">Is the PC on, and in the same Wi-Fi?</string>
     <string name="hint_forgotten">Forget this PC under ⋯ and pair it again</string>
     <string name="not_here">Not connected right now</string>
     <string name="nothing_copied">Nothing is copied on this phone</string>
@@ -75,4 +74,17 @@
     <string name="label_desktop">Desktop</string>
     <string name="label_windows">Last window</string>
     <string name="pairing">Pairing</string>
+    <string name="wifi">Wi-Fi</string>
+    <string name="bluetooth">Bluetooth</string>
+    <string name="air_known">Paired by Bluetooth</string>
+    <string name="air_ask">To reach the PC by Bluetooth, the app needs to be allowed to use it. Android calls this “Nearby devices”.</string>
+    <string name="air_allow">Allow</string>
+    <string name="air_off">Bluetooth is switched off on this phone.</string>
+    <string name="air_none">Pair this phone and the PC in the Bluetooth settings first. Then the PC is listed here.</string>
+    <string name="air_settings">Bluetooth settings</string>
+    <string name="air_unreachable">The PC didn\'t answer by Bluetooth. Check that its Bluetooth is on, and that “Also by Bluetooth” is on in PillDock.</string>
+    <string name="air_too">Use Bluetooth too</string>
+    <string name="air_once">Pair this phone with %1$s once in the Bluetooth settings. From then on the app uses Bluetooth whenever there is no Wi-Fi.</string>
+    <string name="air_ready">Ready for when there is no Wi-Fi</string>
+    <string name="hint_searching">Is the PC on, and in the same Wi-Fi or near enough for Bluetooth?</string>
 </resources>

@@ -124,9 +124,10 @@ namespace PillDock
         void Phones()
         {
             if (!called) { called = true; Phone.Phones.Changed += Rang; counting.Tick += (s, e) => { if (Nav.SelectedIndex != PhonePage) { counting.Stop(); return; } if (Phone.Phones.Code == null) Nav_Changed(null, null); else rest.Text = Left(); }; Closed += () => { Phone.Phones.Changed -= Rang; counting.Stop(); Phone.Phones.EndPairing(); }; }
-            counting.Stop(); Card("Android phone"); Toggle("Use your phone with this PC", "Share files both ways, and use the phone as mouse, keyboard and remote control, or to lock the PC. Both have to be in the same network. Off closes the door completely.", nameof(Settings.PhoneRemote));
+            counting.Stop(); Card("Android phone"); Toggle("Use your phone with this PC", "Share files both ways, and use the phone as mouse, keyboard and remote control, or to lock the PC. Off closes the door completely.", nameof(Settings.PhoneRemote));
             When(nameof(Settings.PhoneRemote), true, () =>
             {
+                Toggle("Also by Bluetooth", Phone.Phones.Radio ? "For when the phone and this PC share no Wi-Fi. Pair the two once in the Bluetooth settings of Windows." : settings.PhoneBluetooth ? "Works once Bluetooth is there and switched on. Until then, only Wi-Fi does." : "Now only through the same Wi-Fi.", nameof(Settings.PhoneBluetooth));
                 if (Phone.Phones.Problem is string wrong) Row("It doesn't work yet", wrong, new TextBlock());
                 if (Phone.Phones.Code is string code)
                 {
