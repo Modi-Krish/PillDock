@@ -93,9 +93,10 @@ public final class MainActivity extends Activity implements Remote.Watcher {
         if (where == SCREEN) { stood = height >= width; setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE); } else if (mode == SCREEN) { setRequestedOrientation(stood ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE); main.postDelayed(free, 1500); }
         mode = where; bars(where != SCREEN); if (draw) show();
     }
+    /** Only the status bar goes. Without the other one as well, Android lays a word about it over everything. */
     @SuppressWarnings("deprecation") private void bars(boolean on) {
-        if (Build.VERSION.SDK_INT >= 30) { WindowInsetsController w = getWindow().getInsetsController(); if (w == null) return; w.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); if (on) w.show(WindowInsets.Type.systemBars()); else w.hide(WindowInsets.Type.systemBars()); }
-        else { int f = View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY, now = root.getSystemUiVisibility(); root.setSystemUiVisibility(on ? now & ~f : now | f); }
+        if (Build.VERSION.SDK_INT >= 30) { WindowInsetsController w = getWindow().getInsetsController(); if (w == null) return; w.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); if (on) w.show(WindowInsets.Type.statusBars()); else w.hide(WindowInsets.Type.statusBars()); }
+        else { int f = View.SYSTEM_UI_FLAG_FULLSCREEN, now = root.getSystemUiVisibility(); root.setSystemUiVisibility(on ? now & ~f : now | f); }
     }
     @SuppressWarnings("deprecation") @Override public void onBackPressed() { if (remote.pc() != null && mode != PAD) go(PAD, true); else super.onBackPressed(); }
     private void show() {
@@ -301,7 +302,7 @@ public final class MainActivity extends Activity implements Remote.Watcher {
         says = text(getString(R.string.screen_wait), 14, scene.ink, false); says.setGravity(Gravity.CENTER); says.setLineSpacing(0, 1.2f); says.setMaxWidth(dp(320)); all.addView(says, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         // Beside the picture there is room: at the side when the phone lies, and below it when it stands.
         LinearLayout g = glass(wide, wide ? 26 : 0); g.setPadding(dp(4), dp(4), dp(4), dp(4)); g.addView(icon(R.drawable.ic_back, R.string.back, v -> go(PAD, true)), at(dp(44), dp(44), 0, 0, 0, 0, 0)); g.addView(icon(R.drawable.ic_keyboard, R.string.keyboard, v -> typing()), at(dp(44), dp(44), 0, 0, 0, 0, 0)); another = icon(R.drawable.ic_windows, R.string.another_screen, v -> eye.next()); another.setVisibility(View.GONE); g.addView(another, at(dp(44), dp(44), 0, 0, 0, 0, 0));
-        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-2, -2, wide ? Gravity.START | Gravity.CENTER_VERTICAL : Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL); p.setMargins(dp(6), dp(6), dp(6), dp(14)); all.addView(g, p); FrameLayout.LayoutParams q = new FrameLayout.LayoutParams(-1, dp(52), Gravity.BOTTOM); q.setMargins(dp(wide ? 64 : 14), 0, dp(14), dp(6)); all.addView(strip(), q); if (open) eye.start(); return all;
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-2, -2, wide ? Gravity.START | Gravity.CENTER_VERTICAL : Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL); p.setMargins(dp(6), dp(6), dp(6), dp(14)); all.addView(g, p); FrameLayout.LayoutParams q = new FrameLayout.LayoutParams(-1, dp(52), Gravity.BOTTOM); q.setMargins(dp(wide ? 64 : 14), 0, dp(14), dp(6)); all.addView(strip(), q); ScreenView e = eye; if (wide) { if (open) e.start(); } else main.postDelayed(() -> { if (open && eye == e) e.start(); }, 900); return all; // upright it is about to be turned, and then made anew
     }
 
     // ---- this phone's screen on the PC
