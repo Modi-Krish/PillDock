@@ -24,16 +24,16 @@ namespace PillDock.Phone
         public static void Forget(string id) { host?.Forget(id); Changed?.Invoke(); }
 
         // Called whenever a setting has changed, so mostly there is nothing to do.
-        public static void Apply(bool on, bool bluetooth, Moment show, SystemInfo info)
+        public static void Apply(Settings settings, Moment show, SystemInfo info)
         {
-            moment = show; Phones.info = info; byRadio = bluetooth; if (!on) { failed = false; Stop(); return; } if (host != null) Tune(); if (host != null || failed) return; Problem = null;
+            bool on = settings.PhoneRemote, bluetooth = settings.PhoneBluetooth; moment = show; Phones.info = info; byRadio = bluetooth; if (!on) { failed = false; Stop(); return; } if (host != null) Tune(); if (host != null || failed) return; Problem = null;
             try
             {
                 if (trust == null) { trust = new Trust(Certificate(), Store.Read<List<Paired>>("phones.json"), all => Store.Write("phones.json", all)); trust.Changed += () => Changed?.Invoke(); }
-                var h = new Host(trust, new Hands(info), () => Files.Places.Own().FirstOrDefault(p => p.name == "Downloads").path ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"), Environment.MachineName);
+                var h = new Host(trust, new Hands(info, settings), () => Files.Places.Own().FirstOrDefault(p => p.name == "Downloads").path ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"), Environment.MachineName);
                 h.Trouble += ex => Log.Error("phone", ex);
                 h.Came += name => Tell("phone", "\uE8EA", name, "Connected", null, true); h.Went += name => Changed?.Invoke();
-                h.Received += (name, file) => Tell("phone file", "\uE896", Path.GetFileName(file), "From " + name, () => Files.FilesApp.Launch(Path.GetDirectoryName(file), file), true); h.Delivered += (name, file) => Tell("phone file", "\uE898", file, "Sent to " + name, null, true);
+                h.Received += (name, file) => Tell("phone file", "\uE896", Path.GetFileName(file), "From " + name, () => Files.FilesApp.Launch(Path.GetDirectoryName(file), file), true); h.Watched += (name, begins) => Tell("phone screen", "\uE7F4", name, begins ? "Sees this screen now" : "No longer sees this screen", null, false); h.Delivered += (name, file) => Tell("phone file", "\uE898", file, "Sent to " + name, null, true);
                 try { h.Start(); } catch { h.Dispose(); throw; } host = h; SystemEvents.SessionSwitch += Switched; info.Changed += Stirred; info.Media.Changed += Stirred; Tune();
             }
             catch (Exception ex) when (ex is SocketException || ex is CryptographicException || ex is IOException || ex is UnauthorizedAccessException)

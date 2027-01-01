@@ -53,9 +53,9 @@ import org.json.JSONObject;
 
 /** Everything one sees: first the pairing, and from then on the remote control. It is laid out like PillDock on the PC: a status pill, panels and a dock. */
 public final class MainActivity extends Activity implements Remote.Watcher {
-    private static final int PICK = 1, RADIO = 3, GOOD = 0xFF30D158, WARN = 0xFFFF9F0A; private static final Typeface STRONG = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+    private static final int PICK = 1, RADIO = 3, SHOW = 4, PAD = 0, SCREEN = 1, SETTINGS = 2, GOOD = 0xFF30D158, WARN = 0xFFFF9F0A; private static final Typeface STRONG = Typeface.create("sans-serif-medium", Typeface.NORMAL);
     private final Handler main = new Handler(Looper.getMainLooper()); private Remote remote; private final Runnable leave = this::hangUp;
-    private Scene scene; private FrameLayout root; private boolean open, pairing, typing; private int width, height;
+    private Scene scene; private FrameLayout root; private boolean open, pairing, typing; private int mode; private int width, height;
     private List<Uri> waiting; private String words; // what another app has shared, until there is a PC
 
     private void hangUp() { remote.stop(); }
@@ -75,8 +75,8 @@ public final class MainActivity extends Activity implements Remote.Watcher {
     }
     @SuppressWarnings("deprecation") private static int old(WindowInsets i, int side) { return side == 0 ? i.getSystemWindowInsetLeft() : side == 1 ? i.getSystemWindowInsetTop() : side == 2 ? i.getSystemWindowInsetRight() : i.getSystemWindowInsetBottom(); }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); shared(i); }
-    @Override protected void onStart() { super.onStart(); open = true; main.removeCallbacks(leave); remote.watch(this); TransferService.watch(this::carried); remote.start(); changed(); carried(); if (remote.pc() == null) look(); }
-    @Override protected void onStop() { super.onStop(); open = false; main.postDelayed(leave, 15000); } // choosing a file doesn't hang up
+    @Override protected void onStart() { super.onStart(); open = true; main.removeCallbacks(leave); remote.watch(this); TransferService.watch(this::carried); MirrorService.watch(this::mirrored); remote.start(); changed(); carried(); mirrored(); if (eye != null) eye.start(); if (remote.pc() == null) look(); }
+    @Override protected void onStop() { super.onStop(); open = false; if (eye != null) eye.stop(); main.postDelayed(leave, 15000); } // choosing a file doesn't hang up
     @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); root.post(this::paint); }
 
     private void paint() {
@@ -85,9 +85,11 @@ public final class MainActivity extends Activity implements Remote.Watcher {
         else { int light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR, now = root.getSystemUiVisibility(); root.setSystemUiVisibility(scene.dark ? now & ~light : now | light); }
         show();
     }
+    private void go(int where, boolean draw) { if (mode == where) return; mode = where; if (typing) hide(); setRequestedOrientation(where == SCREEN ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED); if (draw) show(); }
+    @SuppressWarnings("deprecation") @Override public void onBackPressed() { if (remote.pc() != null && mode != PAD) go(PAD, true); else super.onBackPressed(); }
     private void show() {
         if (scene == null) return; String had = code == null ? "" : code.getText().toString(); name = null; carrying = null; media = null; strip = null; moment = null; code = null; list = null; held.clear(); holders.clear(); root.removeAllViews();
-        root.addView(remote.pc() == null ? pairing() : control(), new FrameLayout.LayoutParams(-1, -1)); if (code != null && !had.isEmpty()) code.setText(had); changed(); carried(); roomy(); root.requestApplyInsets();
+        if (remote.pc() == null) go(PAD, false); eye = null; body = null; root.addView(remote.pc() == null ? pairing() : mode == SCREEN ? screen() : mode == SETTINGS ? settingsPage() : control(), new FrameLayout.LayoutParams(-1, -1)); if (code != null && !had.isEmpty()) code.setText(had); changed(); carried(); roomy(); root.requestApplyInsets();
     }
 
     // ---- building blocks
@@ -114,7 +116,7 @@ public final class MainActivity extends Activity implements Remote.Watcher {
     private void tell(String s, boolean well) {
         if (scene == null || !open) return; main.removeCallbacks(over); if (moment != null) root.removeView(moment);
         LinearLayout g = glass(false, 0); g.setPadding(dp(12), 0, dp(20), 0); ImageView i = sign(well ? R.drawable.ic_done : R.drawable.ic_warn, well ? GOOD : WARN); g.addView(i, at(dp(24), dp(24), 0, 0, 0, dp(9), 0)); TextView t = text(s, 13.5f, scene.ink, true); t.setMaxLines(2); t.setMaxWidth(Math.min(dp(300), width - dp(110))); g.addView(t); g.setMinimumHeight(dp(48)); g.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-2, dp(48), Gravity.TOP | Gravity.CENTER_HORIZONTAL); p.topMargin = dp(remote.pc() == null ? 10 : 76); moment = g; root.addView(g, p); g.setAlpha(0); g.setTranslationY(-dp(16)); g.animate().alpha(1).translationY(0).setDuration(300).setInterpolator(new DecelerateInterpolator(2)); main.postDelayed(over, 2600);
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-2, dp(48), Gravity.TOP | Gravity.CENTER_HORIZONTAL); p.topMargin = dp(remote.pc() == null || mode == SCREEN ? 10 : 76); moment = g; root.addView(g, p); g.setAlpha(0); g.setTranslationY(-dp(16)); g.animate().alpha(1).translationY(0).setDuration(300).setInterpolator(new DecelerateInterpolator(2)); main.postDelayed(over, 2600);
     }
 
     // ---- pairing
@@ -238,15 +240,15 @@ public final class MainActivity extends Activity implements Remote.Watcher {
     private void act(String what) { if (here()) remote.act(what); }
 
     private View dock() {
-        LinearLayout g = glass(false, 0); g.setPadding(dp(12), 0, dp(12), 0); g.addView(app(R.drawable.ic_keyboard, R.string.keyboard, R.string.label_keyboard, v -> typing())); g.addView(app(R.drawable.ic_send, R.string.send_files, R.string.label_send, v -> choose())); g.addView(app(R.drawable.ic_copy, R.string.copy_to_pc, R.string.label_copy, v -> copy()));
-        g.addView(app(R.drawable.ic_windows, R.string.switch_window, R.string.label_windows, v -> { if (here()) remote.key("tab", "alt"); })); g.addView(app(R.drawable.ic_desktop, R.string.desktop, R.string.label_desktop, v -> { if (here()) remote.key("d", "win"); })); return dock = g;
+        LinearLayout g = glass(false, 0); g.setPadding(dp(12), 0, dp(12), 0); g.addView(app(R.drawable.ic_keyboard, R.string.keyboard, R.string.label_keyboard, v -> typing())); g.addView(app(R.drawable.ic_desktop, R.string.screen, R.string.label_screen, v -> { if (here()) go(SCREEN, true); })); g.addView(app(R.drawable.ic_send, R.string.send_files, R.string.label_send, v -> choose()));
+        g.addView(app(R.drawable.ic_copy, R.string.copy_to_pc, R.string.label_copy, v -> copy())); g.addView(app(R.drawable.ic_settings, R.string.settings, R.string.label_settings, v -> { if (here()) go(SETTINGS, true); })); return dock = g;
     }
     private View app(int picture, int name, int label, View.OnClickListener c) {
         LinearLayout a = box(true); a.setGravity(Gravity.CENTER); a.setBackground(press(0, scene.tileOn, 20)); named(a, name); a.setOnClickListener(c); ImageView i = sign(picture, scene.ink); i.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO); a.addView(i, at(dp(28), dp(28), 0, 0, 0, 0, 0)); TextView t = line(text(getString(label), 10.5f, scene.quiet, false)); t.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO); a.addView(t, at(-2, -2, 0, 0, dp(3), 0, 0)); a.setLayoutParams(at(Math.min(dp(66), ((width > height ? width * 2 / 5 : width) - dp(56)) / 5), dp(56), 0, 0, 0, 0, 0)); return a;
     }
 
     /** While one types there is only room for the pad and the keys. */
-    private void roomy() { if (media == null) return; boolean low = height < dp(520); strip.setVisibility(typing ? View.VISIBLE : View.GONE); media.setVisibility(typing || low && width <= height ? View.GONE : View.VISIBLE); dock.setVisibility(typing ? View.GONE : View.VISIBLE); }
+    private void roomy() { if (strip != null && media == null) strip.setVisibility(typing ? View.VISIBLE : View.GONE); if (media == null) return; boolean low = height < dp(520); strip.setVisibility(typing ? View.VISIBLE : View.GONE); media.setVisibility(typing || low && width <= height ? View.GONE : View.VISIBLE); dock.setVisibility(typing ? View.GONE : View.VISIBLE); }
 
     private boolean here() { if (remote.state() == Remote.State.HERE) { root.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); return true; } tell(getString(R.string.not_here), false); return false; }
     private void typing() { if (!here()) return; keys.requestFocus(); getSystemService(InputMethodManager.class).showSoftInput(keys, 0); }
@@ -259,10 +261,14 @@ public final class MainActivity extends Activity implements Remote.Watcher {
 
     private Drawable solid(float corner) { GradientDrawable g = fill(scene.dark ? 0xF422242B : 0xF8F8F9FC, corner); g.setStroke(Math.max(1, dp(.7f)), scene.dark ? 0x2EFFFFFF : 0x1C000000); return g; }
     private void menu(View at) {
-        LinearLayout l = box(true); l.setPadding(dp(6), dp(6), dp(6), dp(6)); l.setBackground(solid(20)); PopupWindow w = new PopupWindow(l, dp(216), -2, true); w.setElevation(dp(14)); w.setOutsideTouchable(true);
-        if (Bluetooth.exists(this) && !remote.pc().bt.isEmpty() && !Bluetooth.paired(this, remote.pc().bt)) l.addView(row(R.drawable.ic_bluetooth, R.string.air_too, () -> { w.dismiss(); radioToo(); }));
-        l.addView(row(R.drawable.ic_moon, R.string.sleep, () -> { w.dismiss(); ask(getString(R.string.sleep_sure, called()), R.string.sleep, () -> act("sleep"), 0, null); })); l.addView(row(R.drawable.ic_unlink, R.string.forget, () -> { w.dismiss(); ask(getString(R.string.forget_sure, called()), R.string.forget, () -> { remote.forget(); show(); look(); }, 0, null); })); w.showAsDropDown(at, at.getWidth() - dp(216), dp(10));
+        LinearLayout l = box(true); ScrollView all = new ScrollView(this); all.setPadding(dp(6), dp(6), dp(6), dp(6)); all.setBackground(solid(20)); all.addView(l); PopupWindow w = new PopupWindow(all, dp(246), -2, true); w.setElevation(dp(14)); w.setOutsideTouchable(true); boolean on = MirrorService.on;
+        item(l, w, R.drawable.ic_windows, R.string.switch_window, () -> { if (here()) remote.key("tab", "alt"); }); item(l, w, R.drawable.ic_desktop, R.string.desktop, () -> { if (here()) remote.key("d", "win"); }); item(l, w, R.drawable.ic_phone, on ? R.string.show_stop : R.string.show_phone, () -> { if (MirrorService.on) MirrorService.stop(this); else showPhone(); });
+        if (Bluetooth.exists(this) && !remote.pc().bt.isEmpty() && !Bluetooth.paired(this, remote.pc().bt)) item(l, w, R.drawable.ic_bluetooth, R.string.air_too, this::radioToo); gap(l);
+        item(l, w, R.drawable.ic_moon, R.string.sleep, () -> ask(getString(R.string.sleep_sure, called()), R.string.sleep, () -> act("sleep"), 0, null)); item(l, w, R.drawable.ic_restart, R.string.restart, () -> ask(getString(R.string.restart_sure, called()), R.string.restart, () -> act("restart"), 0, null)); item(l, w, R.drawable.ic_power, R.string.shutdown, () -> ask(getString(R.string.shutdown_sure, called()), R.string.shutdown, () -> act("shutdown"), 0, null)); gap(l);
+        item(l, w, R.drawable.ic_unlink, R.string.forget, () -> ask(getString(R.string.forget_sure, called()), R.string.forget, () -> { MirrorService.stop(this); remote.forget(); show(); look(); }, 0, null)); w.showAsDropDown(at, at.getWidth() - dp(246), dp(10));
     }
+    private void item(LinearLayout l, PopupWindow w, int picture, int name, Runnable r) { l.addView(row(picture, name, () -> { w.dismiss(); r.run(); })); }
+    private void gap(LinearLayout l) { View v = new View(this); v.setBackground(new ColorDrawable(scene.line)); l.addView(v, at(-1, Math.max(1, dp(.7f)), 0, dp(12), dp(5), dp(12), dp(5))); }
     private void radioToo() { Line.Pc p = remote.pc(); if (p == null) return; if (!Bluetooth.allowed(this)) askRadio(); else if (Bluetooth.paired(this, p.bt)) tell(getString(R.string.air_ready), true); else ask(getString(Bluetooth.on(this) ? R.string.air_once : R.string.air_off, p.name), R.string.air_settings, this::settings, 0, null); }
     private View row(int picture, int name, Runnable r) { LinearLayout l = box(false); l.setPadding(dp(12), 0, dp(14), 0); l.setBackground(press(0, scene.tileOn, 14)); l.addView(sign(picture, scene.ink), at(dp(24), dp(24), 0, 0, 0, dp(12), 0)); l.addView(line(text(getString(name), 14.5f, scene.ink, false))); l.setFocusable(true); l.setOnClickListener(v -> r.run()); l.setLayoutParams(at(-1, dp(48), 0, 0, 0, 0, 0)); return l; }
     private void ask(String what, int yes, Runnable r, int also, Runnable s) {
@@ -273,10 +279,65 @@ public final class MainActivity extends Activity implements Remote.Watcher {
     private static String most(String s) { return s.length() > 60000 ? s.substring(0, 60000) : s; }
     private String called() { Line.Pc p = remote.pc(); return p == null ? "" : p.name; }
 
+    // ---- the PC's screen on the phone
+
+    private ScreenView eye; private TextView says; private View another;
+    private View screen() {
+        boolean wide = width > height; FrameLayout all = new FrameLayout(this); eye = new ScreenView(this, remote, new ScreenView.Out() {
+            @Override public void point(float x, float y) { remote.point(eye.screen(), x, y); } @Override public void wheel(int x, int y) { remote.wheel(x, y); } @Override public void button(String which, boolean down) { remote.say("t", "button", "b", which, "down", down); }
+            @Override public void state(int screens, int text) { if (says == null) return; says.setVisibility(text == 0 ? View.GONE : View.VISIBLE); if (text != 0) says.setText(text); another.setVisibility(screens > 1 ? View.VISIBLE : View.GONE); }
+        }); eye.setContentDescription(getString(R.string.screen)); all.addView(eye, new FrameLayout.LayoutParams(-1, -1)); keys = new Keys(this, new Keys.Out() { @Override public void text(String s) { typed(s); } @Override public void key(String k) { press(k); } }); all.addView(keys, new FrameLayout.LayoutParams(1, 1));
+        says = text(getString(R.string.screen_wait), 14, scene.ink, false); says.setGravity(Gravity.CENTER); says.setLineSpacing(0, 1.2f); says.setMaxWidth(dp(320)); all.addView(says, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        // Beside the picture there is room: at the side when the phone lies, and below it when it stands.
+        LinearLayout g = glass(wide, wide ? 26 : 0); g.setPadding(dp(4), dp(4), dp(4), dp(4)); g.addView(icon(R.drawable.ic_back, R.string.back, v -> go(PAD, true)), at(dp(44), dp(44), 0, 0, 0, 0, 0)); g.addView(icon(R.drawable.ic_keyboard, R.string.keyboard, v -> typing()), at(dp(44), dp(44), 0, 0, 0, 0, 0)); another = icon(R.drawable.ic_windows, R.string.another_screen, v -> eye.next()); another.setVisibility(View.GONE); g.addView(another, at(dp(44), dp(44), 0, 0, 0, 0, 0));
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-2, -2, wide ? Gravity.START | Gravity.CENTER_VERTICAL : Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL); p.setMargins(dp(6), dp(6), dp(6), dp(14)); all.addView(g, p); FrameLayout.LayoutParams q = new FrameLayout.LayoutParams(-1, dp(52), Gravity.BOTTOM); q.setMargins(dp(60), 0, dp(60), dp(8)); all.addView(strip(), q); if (open) eye.start(); return all;
+    }
+
+    // ---- this phone's screen on the PC
+
+    private void showPhone() { if (!here()) return; if (remote.radio()) { tell(getString(R.string.screen_wifi), false); return; } notices(); android.media.projection.MediaProjectionManager m = getSystemService(android.media.projection.MediaProjectionManager.class);
+        startActivityForResult(Build.VERSION.SDK_INT >= 34 ? m.createScreenCaptureIntent(android.media.projection.MediaProjectionConfig.createConfigForDefaultDisplay()) : m.createScreenCaptureIntent(), SHOW); } // the whole screen, not one app of it
+    private void mirrored() { String e = MirrorService.ended(); if (e != null && open) tell(e, false); changed(); }
+
+    // ---- settings of the PC and of PillDock. What there is comes from the PC
+
+    private LinearLayout body; private org.json.JSONArray pages; private int page; private boolean setting; private long sent;
+    private View settingsPage() {
+        int side = Math.max(dp(14), (width - dp(560)) / 2); LinearLayout l = box(true); l.setPadding(side, dp(8), side, 0); LinearLayout g = glass(false, 0); g.setPadding(dp(5), 0, dp(7), 0); g.addView(icon(R.drawable.ic_back, R.string.back, v -> go(PAD, true)), at(dp(44), dp(44), 0, 0, 0, dp(4), 0));
+        LinearLayout ways = box(false); ways.setBackground(fill(scene.tile, 20)); ways.setPadding(dp(3), dp(3), dp(3), dp(3)); TextView[] two = new TextView[2]; String[] names = {called(), getString(R.string.app_name)};
+        for (int i = 0; i < 2; i++) { int n = i; two[i] = line(text(names[i], 13.5f, scene.ink, true)); two[i].setGravity(Gravity.CENTER); two[i].setPadding(dp(10), 0, dp(10), 0); two[i].setFocusable(true); two[i].setBackground(press(page == i ? scene.tileOn : 0, scene.tileOn, 17)); two[i].setSelected(page == i); two[i].setOnClickListener(v -> { if (page == n) return; page = n; show(); }); ways.addView(two[i], at(0, dp(36), 1, 0, 0, 0, 0)); }
+        g.addView(ways, at(0, -2, 1, 0, 0, 0, 0)); l.addView(g, at(-1, dp(54), 0, 0, 0, 0, dp(6))); body = box(true); body.setPadding(0, dp(4), 0, dp(24)); ScrollView s = new ScrollView(this); s.setVerticalScrollBarEnabled(false); s.setVerticalFadingEdgeEnabled(true); s.setFadingEdgeLength(dp(22)); s.addView(body); l.addView(s, at(-1, 0, 1, 0, 0, 0, 0)); filled(); remote.say("t", "settings"); return l;
+    }
+    private void filled() {
+        if (body == null || setting) return; body.removeAllViews(); JSONObject p = pages == null ? null : pages.optJSONObject(page);
+        if (p == null) { LinearLayout w = box(false); w.setGravity(Gravity.CENTER); w.addView(new Ring(this, scene), at(dp(24), dp(24), 0, 0, 0, 0, 0)); body.addView(w, at(-1, dp(160), 0, 0, 0, 0, 0)); return; }
+        org.json.JSONArray cards = p.optJSONArray("cards"); for (int i = 0; cards != null && i < cards.length(); i++) {
+            JSONObject c = cards.optJSONObject(i); body.addView(text(c.optString("name"), 13.5f, scene.ink, true), at(-1, -2, 0, dp(18), dp(18), dp(18), dp(8))); LinearLayout card = box(true); card.setBackground(fill(scene.tile, 22)); card.setPadding(0, dp(5), 0, dp(5)); org.json.JSONArray rows = c.optJSONArray("rows"); for (int k = 0; rows != null && k < rows.length(); k++) card.addView(wish(rows.optJSONObject(k))); body.addView(card);
+        }
+    }
+    private View wish(JSONObject w) {
+        String id = w.optString("id"), kind = w.optString("kind"), hint = w.optString("hint"); LinearLayout r = box(false); r.setMinimumHeight(dp(54)); r.setPadding(dp(18), dp(8), dp(14), dp(8)); LinearLayout words = box(true); TextView title = text(w.optString("title"), 14.5f, scene.ink, false); words.addView(title); if (!hint.isEmpty()) { TextView h = text(hint, 12.5f, scene.quiet, false); h.setLineSpacing(0, 1.12f); words.addView(h, at(-2, -2, 0, 0, dp(3), 0, 0)); } r.addView(words, at(0, -2, 1, 0, 0, dp(12), 0));
+        if (kind.equals("switch")) { Switch t = new Switch(this, scene, w.optBoolean("value")); t.setContentDescription(w.optString("title")); t.setOnCheckedChangeListener((v, on) -> change(id, on)); r.addView(t); r.setBackground(press(0, scene.tile, 16)); r.setOnClickListener(v -> t.toggle()); }
+        else if (kind.equals("slide")) {
+            double min = w.optDouble("min"), max = w.optDouble("max"); String unit = w.optString("unit"); TextView now = text("", 13.5f, scene.quiet, false); r.addView(now); r.setMinimumHeight(0); r.setPadding(dp(18), dp(10), dp(16), 0); LinearLayout both = box(true); both.addView(r); Slide s = new Slide(this, scene); s.setContentDescription(w.optString("title")); s.setMax((int) Math.round(max - min)); s.setProgress((int) Math.round(w.optDouble("value") - min)); Runnable says = () -> now.setText(Math.round(min + s.getProgress()) + (unit.isEmpty() ? "" : unit.equals("%") ? "%" : " " + unit)); says.run();
+            s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(SeekBar b, int v, boolean hand) { says.run(); long t = android.os.SystemClock.uptimeMillis(); if (hand && (!setting || t - sent > 120)) { sent = t; change(id, min + v); } }
+                @Override public void onStartTrackingTouch(SeekBar b) { setting = true; } @Override public void onStopTrackingTouch(SeekBar b) { setting = false; change(id, min + b.getProgress()); }
+            }); both.addView(s, at(-1, -2, 0, dp(16), 0, dp(16), 0)); return both;
+        }
+        else if (kind.equals("choice")) {
+            org.json.JSONArray names = w.optJSONArray("names"); int n = w.optInt("value"); TextView now = text(names == null ? "" : names.optString(n), 13.5f, scene.ink, true); now.setGravity(Gravity.CENTER); now.setPadding(dp(14), dp(9), dp(14), dp(9)); now.setBackground(fill(scene.track, 17)); r.addView(now); r.setBackground(press(0, scene.tile, 16)); r.setContentDescription(w.optString("title") + ", " + now.getText());
+            r.setOnClickListener(v -> { LinearLayout l = box(true); ScrollView all = new ScrollView(this); all.setPadding(dp(6), dp(6), dp(6), dp(6)); all.setBackground(solid(20)); all.addView(l); PopupWindow pop = new PopupWindow(all, dp(190), -2, true); pop.setElevation(dp(14)); pop.setOutsideTouchable(true); for (int i = 0; names != null && i < names.length(); i++) { int k = i; TextView t = text(names.optString(i), 14.5f, i == n ? scene.accent : scene.ink, i == n); t.setGravity(Gravity.CENTER_VERTICAL); t.setPadding(dp(14), 0, dp(14), 0); t.setBackground(press(0, scene.tileOn, 14)); t.setFocusable(true); t.setOnClickListener(x -> { pop.dismiss(); change(id, k); }); l.addView(t, at(-1, dp(46), 0, 0, 0, 0, 0)); } pop.showAsDropDown(now, now.getWidth() - dp(190), dp(6)); });
+        }
+        else { r.addView(sign(R.drawable.ic_go, scene.quiet), at(dp(20), dp(20), 0, 0, 0, 0, 0)); r.setBackground(press(0, scene.tile, 16)); r.setFocusable(true); String q = w.optString("ask"); r.setOnClickListener(v -> { Runnable yes = () -> { change(id, true); if (id.startsWith("open.") || id.equals("pill.open")) tell(getString(R.string.opened), true); }; if (q.isEmpty()) yes.run(); else ask(q, R.string.do_it, yes, 0, null); }); }
+        return r;
+    }
+    private void change(String id, Object value) { if (remote.state() == Remote.State.HERE) remote.set(id, value); else tell(getString(R.string.not_here), false); }
+
     // ---- what comes from the PC
 
     @Override public void changed() {
-        if (remote.pc() == null || name == null) return; name.setText(called()); Remote.State s = remote.state(); boolean here = s == Remote.State.HERE, lock = here && remote.locked(), lost = s == Remote.State.FORGOTTEN;
+        if (remote.pc() == null) return; if (remote.state() == Remote.State.HERE && mode == SETTINGS && body != null && pages == null) remote.say("t", "settings"); if (name == null) return; name.setText(called()); Remote.State s = remote.state(); boolean here = s == Remote.State.HERE, lock = here && remote.locked(), lost = s == Remote.State.FORGOTTEN;
         status.setText(here ? lock ? R.string.is_locked : remote.radio() ? R.string.bluetooth : R.string.connected : lost ? R.string.forgotten : R.string.searching); dot.setBackground(fill(here && !lock ? GOOD : lock || lost ? WARN : scene.quiet, 4)); hint.setText(here ? lock ? R.string.hint_locked : R.string.hint : lost ? R.string.hint_forgotten : R.string.hint_searching);
         if (here) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         JSONObject n = here ? remote.now() : new JSONObject(); String title = n.optString("song"); boolean any = !title.isEmpty(), plays = n.optBoolean("playing"), muted = n.optBoolean("muted"); int v = n.optInt("volume", -1);
@@ -284,8 +345,11 @@ public final class MainActivity extends Activity implements Remote.Watcher {
     }
     @Override public void heard(JSONObject m) {
         String t = m.optString("t"); if (t.equals("offer")) { notices(); TransferService.fetch(this, m.optString("id"), m.optString("name")); return; }
+        if (t.equals("settings")) { boolean first = pages == null; pages = m.optJSONArray("pages"); if (m.has("well") && !m.optBoolean("well")) tell(getString(R.string.didnt), false); if (!same(m) || first) filled(); return; }
         if (!t.equals("did")) return; String w = m.optString("what"); boolean well = m.optBoolean("well"); if (w.equals("copy")) tell(getString(well ? R.string.copied : R.string.didnt), well); else if (w.equals("open")) tell(getString(well ? R.string.opened : R.string.didnt), well); else if (!well) tell(getString(R.string.didnt), false);
     }
+    /** Drawing it all anew for nothing would stop a switch in the middle of its way. */
+    private String told = ""; private boolean same(JSONObject m) { String s = String.valueOf(pages); boolean b = s.equals(told) && body != null && body.getChildCount() > 1; told = s; return b; }
     private void carried() {
         if (scene == null) return; String n = TransferService.now; if (carrying != null) { carrying.setVisibility(n == null ? View.GONE : View.VISIBLE); if (n != null) { carry.setText(n); ring.show(TransferService.percent); } } if (!open) return; boolean well = TransferService.well; String r = TransferService.result(); if (r != null) tell(r, well);
     }
@@ -295,7 +359,7 @@ public final class MainActivity extends Activity implements Remote.Watcher {
     private void notices() { if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED && !getPreferences(MODE_PRIVATE).getBoolean("asked", false)) { getPreferences(MODE_PRIVATE).edit().putBoolean("asked", true).apply(); requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 2); } }
     private void choose() { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), PICK); }
     @Override protected void onActivityResult(int what, int result, Intent i) {
-        super.onActivityResult(what, result, i); if (what != PICK || result != RESULT_OK || i == null) return; List<Uri> all = new ArrayList<>(); ClipData c = i.getClipData(); if (c != null) for (int k = 0; k < c.getItemCount(); k++) all.add(c.getItemAt(k).getUri()); else if (i.getData() != null) all.add(i.getData()); waiting = all; deliver();
+        super.onActivityResult(what, result, i); if (what == SHOW) { if (result == RESULT_OK && i != null) MirrorService.start(this, result, i); return; } if (what != PICK || result != RESULT_OK || i == null) return; List<Uri> all = new ArrayList<>(); ClipData c = i.getClipData(); if (c != null) for (int k = 0; k < c.getItemCount(); k++) all.add(c.getItemAt(k).getUri()); else if (i.getData() != null) all.add(i.getData()); waiting = all; deliver();
     }
     @SuppressWarnings("deprecation") private void shared(Intent i) {
         String a = i == null ? null : i.getAction(); if (!Intent.ACTION_SEND.equals(a) && !Intent.ACTION_SEND_MULTIPLE.equals(a) || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return; List<Uri> all = new ArrayList<>();

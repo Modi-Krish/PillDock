@@ -19,8 +19,17 @@ namespace PillDock.Phone
     {
         void Move(int x, int y); void Button(string which, bool down); void Wheel(int x, int y);
         void Type(string text); void Key(string name, IReadOnlyCollection<string> with); bool Do(string what); bool Copy(string text); bool Open(string link);
+        void Point(int screen, double x, double y); // a place on a screen, in parts of its size
+        int Screens { get; } bool Shares { get; } IEye Open(); IMirror Mirror(string phone);
+        JsonArray Settings(); bool Set(string id, JsonNode value);
         void Volume(int percent); JsonObject Now(); // what the phone shows: volume, muted, and the song if there is one
     }
+
+    // A look at one of the screens. Only what has changed since the last one is drawn; Jpeg is null when nothing has. The pointer is given for the whole picture.
+    sealed class Shot { public int Wide, High, X, Y, W, H, PointerX, PointerY; public byte[] Jpeg; }
+    interface IEye : IDisposable { Shot Look(int screen, int wide, bool all); }
+    // The phone's own screen, shown here. Draw says false once somebody has closed it.
+    interface IMirror : IDisposable { bool Draw(byte[] jpeg); }
 
     // A file waiting for a phone to fetch it.
     sealed class Offer { public string Id, Phone, Path, Name; public long Size; }
@@ -31,7 +40,7 @@ namespace PillDock.Phone
         readonly Trust trust; readonly IHands hands; readonly Func<string> inbox; readonly string name; readonly int port; readonly CancellationTokenSource stop = new CancellationTokenSource();
         readonly object gate = new object(); readonly Dictionary<Line, Paired> here = new Dictionary<Line, Paired>(); readonly List<Offer> offers = new List<Offer>(); TcpListener tcp; UdpClient udp; int strangers;
         const int MostStrangers = 8;
-        public event Action<string> Came, Went; public event Action<string, string> Received, Delivered; public event Action<Exception> Trouble;
+        public event Action<string> Came, Went; public event Action<string, string> Received, Delivered; public event Action<string, bool> Watched; public event Action<Exception> Trouble;
         public bool Locked { get; private set; }
 
         public Host(Trust trust, IHands hands, Func<string> inbox, string name, int port = Line.Port) { this.trust = trust; this.hands = hands; this.inbox = inbox; this.name = name; this.port = port; }
@@ -97,7 +106,7 @@ namespace PillDock.Phone
                     var who = what == "hello" ? trust.Known(Line.Text(m, "id"), Line.Text(m, "key")) : null; if (who == null) { await No(line, "unknown"); return; }
                     Met(); line.Room = int.MaxValue; var hello = State(); hello["t"] = "ok"; hello["name"] = name; if (Radio != null) hello["bt"] = Radio; await line.Say(hello, stop.Token);
                     lock (gate) here[line] = null; // so that forgetting the phone or switching off ends this too
-                    try { switch (Line.Text(m, "for")) { case "send": await Take(line, who); break; case "get": await Give(line, who); break; default: await Listen(line, who); break; } } finally { lock (gate) here.Remove(line); }
+                    try { switch (Line.Text(m, "for")) { case "send": await Take(line, who); break; case "get": await Give(line, who); break; case "screen": await Show(line, who); break; case "show": await Mirror(line, who); break; default: await Listen(line, who); break; } } finally { lock (gate) here.Remove(line); }
                 }
             }
             catch (Exception ex) when (ex is IOException || ex is AuthenticationException || ex is OperationCanceledException || ex is ObjectDisposedException || ex is InvalidDataException || ex is JsonException || ex is SocketException || ex is InvalidOperationException) { } // gone, or not one of ours
@@ -141,9 +150,13 @@ namespace PillDock.Phone
                 case "do": await Did(hands.Do(Line.Text(m, "w") ?? "")); break;
                 case "copy": await Did(Line.Text(m, "s") is { Length: > 0 } c && hands.Copy(c)); break;
                 case "open": await Did(Line.Text(m, "s") is { Length: > 0 and <= 4000 } l && hands.Open(l)); break;
+                case "point": hands.Point((int)Line.Number(m, "screen"), Part("x"), Part("y")); break;
+                case "settings": await line.Say(new JsonObject { ["t"] = "settings", ["pages"] = hands.Settings() }, stop.Token); break;
+                case "set": { bool well = Line.Text(m, "id") is string i && hands.Set(i, m["value"]?.DeepClone()); await line.Say(new JsonObject { ["t"] = "settings", ["pages"] = hands.Settings(), ["well"] = well }, stop.Token); break; }
                 case "volume": hands.Volume((int)Math.Clamp(Line.Number(m, "v"), 0, 100)); break;
                 case "ping": await line.Say(new JsonObject { ["t"] = "pong" }, stop.Token); break;
             }
+            double Part(string n) => Math.Clamp(Line.Number(m, n) / 65535.0, 0, 1);
             int Small(string n, int most) => (int)Math.Clamp(Line.Number(m, n), -most, most);
             Task Did(bool well) => line.Say(new JsonObject { ["t"] = "did", ["what"] = Line.Text(m, "w") ?? Line.Text(m, "t"), ["well"] = well }, stop.Token);
         }
@@ -158,6 +171,56 @@ namespace PillDock.Phone
 
         // A phone that is no longer wanted is cut off at once. Connections of others come back by themselves.
         public void Forget(string phone) { trust.Forget(phone); List<Line> all; lock (gate) { offers.RemoveAll(o => o.Phone == phone); all = here.Keys.ToList(); } foreach (var l in all) l.Dispose(); }
+
+        // ---- this screen on the phone
+
+        // A picture is only made when the phone has taken the ones before, so a slow network makes them fewer but never late.
+        async Task Show(Line line, Paired who)
+        {
+            if (!hands.Shares) { await No(line, "off"); return; }
+            line.Patience = TimeSpan.FromSeconds(20); int screen = 0, wide = 1280; bool all = true; using var room = new SemaphoreSlim(2, 64); using var over = CancellationTokenSource.CreateLinkedTokenSource(stop.Token); using var eye = hands.Open(); Watched?.Invoke(who.Name, true);
+            async Task Hear()
+            {
+                try
+                {
+                    while (await line.Read(over.Token) is var (m, _))
+                    {
+                        if (m == null) throw new InvalidDataException("no file was expected");
+                        switch (Line.Text(m, "t")) { case "next": if (room.CurrentCount < 2) room.Release(); break; case "look": screen = (int)Math.Clamp(Line.Number(m, "screen"), 0, 15); wide = (int)Math.Clamp(Line.Number(m, "wide", 1280), 320, 2560); all = true; break; }
+                    }
+                }
+                finally { over.Cancel(); }
+            }
+            var hearing = Hear(); long said = Environment.TickCount64; int px = -1, py = -1;
+            try
+            {
+                while (!over.IsCancellationRequested && hands.Shares)
+                {
+                    long began = Environment.TickCount64; await room.WaitAsync(over.Token); bool anew = all; all = false; int n = screen; var s = Locked ? null : await Task.Run(() => eye.Look(n, wide, anew), over.Token);
+                    if (s == null && anew) all = true; bool news = s != null && (s.Jpeg != null || s.PointerX != px || s.PointerY != py);
+                    if (!news && Environment.TickCount64 - said < 3000) { room.Release(); await Task.Delay(Locked ? 400 : 50, over.Token); continue; }
+                    var m = new JsonObject { ["t"] = "frame", ["bytes"] = s?.Jpeg?.Length ?? 0, ["screens"] = hands.Screens, ["screen"] = n }; if (s != null) { m["w"] = s.Wide; m["h"] = s.High; m["x"] = s.X; m["y"] = s.Y; m["px"] = px = s.PointerX; m["py"] = py = s.PointerY; }
+                    await line.Say(m, over.Token); for (int i = 0; i < (s?.Jpeg?.Length ?? 0); i += Line.Piece) await line.Send(s.Jpeg.AsMemory(i, Math.Min(Line.Piece, s.Jpeg.Length - i)), over.Token); said = Environment.TickCount64;
+                    int left = (int)(40 - (Environment.TickCount64 - began)); if (left > 0) await Task.Delay(left, over.Token); // 25 a second are plenty
+                }
+                if (!over.IsCancellationRequested) await No(line, "off");
+            }
+            finally { over.Cancel(); Watched?.Invoke(who.Name, false); try { await hearing; } catch (Exception ex) when (ex is IOException || ex is OperationCanceledException || ex is ObjectDisposedException || ex is InvalidDataException || ex is JsonException || ex is InvalidOperationException) { } }
+        }
+
+        // ---- the phone's screen here
+
+        async Task Mirror(Line line, Paired who)
+        {
+            if (!hands.Shares) { await No(line, "off"); return; }
+            line.Patience = TimeSpan.FromSeconds(30); using var mirror = hands.Mirror(who.Name);
+            while (await line.Read(stop.Token) is var (m, _))
+            {
+                if (m == null || Line.Text(m, "t") != "frame") throw new InvalidDataException("a picture was expected"); long size = Line.Number(m, "bytes"); if (size is < 0 or > 8 << 20) throw new InvalidDataException("too large");
+                var all = new byte[size]; int got = 0; while (got < size) { var r = await line.Read(stop.Token); if (r?.data == null || got + r.Value.data.Length > size) throw new InvalidDataException("cut off"); r.Value.data.CopyTo(all, got); got += r.Value.data.Length; }
+                if (!await Task.Run(() => mirror.Draw(all))) { await No(line, "closed"); return; } await line.Say(new JsonObject { ["t"] = "next" }, stop.Token);
+            }
+        }
 
         // ---- files from the phone
 

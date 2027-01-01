@@ -75,6 +75,8 @@ final class Line implements Closeable {
     void patience(int ms) throws IOException { socket.setSoTimeout(ms); }
 
     synchronized void say(JSONObject m) throws IOException { write(MESSAGE, m.toString().getBytes(StandardCharsets.UTF_8), -1); }
+    /** A message and what belongs to it, with nothing in between. */
+    synchronized void say(JSONObject m, byte[] with) throws IOException { say(m); for (int i = 0; i < with.length; i += PIECE) { int n = Math.min(PIECE, with.length - i); out.writeByte(DATA); out.writeInt(n); out.write(with, i, n); } out.flush(); }
     synchronized void send(byte[] piece, int length) throws IOException { write(DATA, piece, length); }
     private void write(int kind, byte[] b, int length) throws IOException { int n = length < 0 ? b.length : length; out.writeByte(kind); out.writeInt(n); out.write(b, 0, n); out.flush(); }
 
@@ -83,6 +85,11 @@ final class Line implements Closeable {
         int kind = in.readUnsignedByte(), length = in.readInt(); if (length < 0 || length > (kind == DATA ? PIECE : MOST)) throw new IOException("too long");
         byte[] b = new byte[length]; in.readFully(b); if (kind == DATA) return b; if (kind != MESSAGE) throw new IOException("unknown kind");
         try { return new JSONObject(new String(b, StandardCharsets.UTF_8)); } catch (JSONException e) { throw new IOException(e); }
+    }
+    /** So many bytes, which come in pieces. */
+    byte[] bytes(int size) throws IOException {
+        if (size < 0 || size > 16 << 20) throw new IOException("too large"); byte[] all = new byte[size]; int got = 0;
+        while (got < size) { Object o = read(); if (!(o instanceof byte[]) || got + ((byte[]) o).length > size) throw new IOException("cut off"); System.arraycopy(o, 0, all, got, ((byte[]) o).length); got += ((byte[]) o).length; } return all;
     }
     JSONObject message() throws IOException {
         Object o = read(); if (!(o instanceof JSONObject)) throw new IOException("a message was expected"); JSONObject m = (JSONObject) o;

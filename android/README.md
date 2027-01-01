@@ -27,11 +27,14 @@ Mouse, keyboard and music feel the same. Files take much longer than by Wi-Fi.
 | Right click, scroll | Two fingers: tap, or move |
 | Drag | Tap, then touch again at once and move; or hold **Left** |
 | Shortcuts | Tap **Ctrl**, **Alt** or **Shift**, then the other key |
+| See the PC's screen | **Screen**. Tap to click, move a finger to scroll, hold and move to drag, hold and let go for a right click, two fingers to zoom |
+| Change settings | **Settings**, for Windows and for PillDock |
+| Show the phone on the PC | **⋯ › Show this phone on the PC**. Only to look at; the PC can't control the phone |
 | Lock the PC | The lock at the top |
 | Send to the PC | **Send files**, or **Share › PillDock** in any app. Files land in the PC's Downloads folder |
 | Get from the PC | Right-click the dock, then **Send files to**. They land in the phone's Downloads folder, as soon as the app is open |
 
-It can't unlock the PC, and it can't control programs with administrator rights.
+Screens are shared by Wi-Fi only. It can't unlock the PC, and it can't control programs with administrator rights.
 
 ## How it is kept safe
 

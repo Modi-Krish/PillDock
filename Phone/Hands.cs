@@ -11,7 +11,7 @@ namespace PillDock.Phone
     // The phone's mouse and keyboard, as Windows sees them. The keys look like those of a real keyboard, so the Windows key opens our Start.
     sealed class Hands : IHands
     {
-        readonly SystemInfo info; public Hands(SystemInfo info) { this.info = info; }
+        readonly SystemInfo info; readonly Settings settings; public Hands(SystemInfo info, Settings settings) { this.info = info; this.settings = settings; wishes = new Wishes(settings, info); }
         public void Volume(int percent) => Application.Current?.Dispatcher.BeginInvoke(new Action(() => { info.SetVolume(percent); if (info.Muted && percent > 0) info.SetMuted(false); }));
         public JsonObject Now()
         {
@@ -27,6 +27,15 @@ namespace PillDock.Phone
 
         static void Mouse(uint flags, int x = 0, int y = 0, int data = 0) => SendInput(1, new[] { new INPUT { Mouse = new MOUSE { X = x, Y = y, Data = data, Flags = flags } } }, Marshal.SizeOf<INPUT>());
         public void Move(int x, int y) => Mouse(1, x, y);
+        public int Screens => Display.All().Count; static List<Display> Lined() => Display.All().OrderByDescending(d => d.Primary).ThenBy(d => d.Bounds.Left).ToList();
+        public void Point(int screen, double x, double y)
+        {
+            var all = Lined(); if (all.Count == 0) return; var b = all[Math.Clamp(screen, 0, all.Count - 1)].Bounds; int px = b.Left + (int)Math.Round(x * (b.Width - 1)), py = b.Top + (int)Math.Round(y * (b.Height - 1));
+            int l = Native.GetSystemMetrics(76), t = Native.GetSystemMetrics(77), w = Native.GetSystemMetrics(78), h = Native.GetSystemMetrics(79); if (w < 2 || h < 2) return; // all screens together, which Windows counts in 65536 steps
+            Mouse(0xC001, (int)Math.Ceiling((px - l) * 65536.0 / w), (int)Math.Ceiling((py - t) * 65536.0 / h));
+        }
+        public bool Shares => settings.PhoneScreen; public IEye Open() => new Eye(Lined); public IMirror Mirror(string phone) => new MirrorWindow(settings, phone);
+        readonly Wishes wishes; public JsonArray Settings() => Application.Current?.Dispatcher.Invoke(wishes.Tell) ?? new JsonArray(); public bool Set(string id, JsonNode value) => Application.Current?.Dispatcher.Invoke(() => wishes.Do(id, value)) ?? false;
         public void Button(string which, bool down) => Mouse(which switch { "right" => down ? 8u : 0x10, "middle" => down ? 0x20u : 0x40, _ => down ? 2u : 4 });
         public void Wheel(int x, int y) { if (y != 0) Mouse(0x800, data: y); if (x != 0) Mouse(0x1000, data: x); }
 
@@ -58,6 +67,7 @@ namespace PillDock.Phone
             {
                 case "lock": Account.Lock(); return true;
                 case "sleep": Account.Sleep(); return true;
+                case "restart": Account.Restart(); return true; case "shutdown": Account.TurnOff(); return true;
                 case "playpause": return Press(0xB3); case "next": return Press(0xB0); case "previous": return Press(0xB1);
                 case "mute": return Press(0xAD); case "softer": return Press(0xAE); case "louder": return Press(0xAF);
                 default: return false;

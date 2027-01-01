@@ -36,7 +36,6 @@
     <string name="searching">Looking for it</string>
     <string name="forgotten">Removed on the PC</string>
     <string name="hint">Tap to click, two fingers to scroll</string>
-    <string name="hint_locked">Unlock the PC there first. Files and music still work.</string>
     <string name="hint_forgotten">Forget this PC under ⋯ and pair it again</string>
     <string name="not_here">Not connected right now</string>
     <string name="nothing_copied">Nothing is copied on this phone</string>
@@ -71,8 +70,6 @@
     <string name="label_keyboard">Keyboard</string>
     <string name="label_send">Send</string>
     <string name="label_copy">Clipboard</string>
-    <string name="label_desktop">Desktop</string>
-    <string name="label_windows">Last window</string>
     <string name="pairing">Pairing</string>
     <string name="wifi">Wi-Fi</string>
     <string name="bluetooth">Bluetooth</string>
@@ -87,4 +84,24 @@
     <string name="air_once">Pair this phone with %1$s once in the Bluetooth settings. From then on the app uses Bluetooth whenever there is no Wi-Fi.</string>
     <string name="air_ready">Ready for when there is no Wi-Fi</string>
     <string name="hint_searching">Is the PC on, and in the same Wi-Fi or near enough for Bluetooth?</string>
+    <string name="back">Back</string>
+    <string name="screen">Screen of the PC</string>
+    <string name="label_screen">Screen</string>
+    <string name="settings">Settings</string>
+    <string name="label_settings">Settings</string>
+    <string name="another_screen">Another screen</string>
+    <string name="screen_wait">Getting the picture…</string>
+    <string name="screen_wifi">The screen needs a Wi-Fi that both are in</string>
+    <string name="screen_off">“Share screens” is switched off in PillDock on the PC</string>
+    <string name="show_phone">Show this phone on the PC</string>
+    <string name="show_stop">Stop showing this phone</string>
+    <string name="channel_screen">Showing this screen</string>
+    <string name="showing">%1$s sees this screen</string>
+    <string name="stop">Stop</string>
+    <string name="restart">Restart PC</string>
+    <string name="restart_sure">Restart %1$s? What isn\'t saved there is lost.</string>
+    <string name="shutdown">Shut down PC</string>
+    <string name="shutdown_sure">Shut %1$s down? What isn\'t saved there is lost, and you can\'t switch it on from here.</string>
+    <string name="do_it">Go ahead</string>
+    <string name="hint_locked">Unlock the PC there first. Files and music still work.</string>
 </resources>

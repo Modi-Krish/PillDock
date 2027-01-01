@@ -128,6 +128,7 @@ namespace PillDock
             When(nameof(Settings.PhoneRemote), true, () =>
             {
                 Toggle("Also by Bluetooth", Phone.Phones.Radio ? "For when the phone and this PC share no Wi-Fi. Pair the two once in the Bluetooth settings of Windows." : settings.PhoneBluetooth ? "Works once Bluetooth is there and switched on. Until then, only Wi-Fi does." : "Now only through the same Wi-Fi.", nameof(Settings.PhoneBluetooth));
+                Toggle("Share screens", "Shows this screen on the phone, where you can touch it, and the phone's screen in a window here. PillDock says so whenever a phone begins to look. Only by Wi-Fi.", nameof(Settings.PhoneScreen));
                 if (Phone.Phones.Problem is string wrong) Row("It doesn't work yet", wrong, new TextBlock());
                 if (Phone.Phones.Code is string code)
                 {

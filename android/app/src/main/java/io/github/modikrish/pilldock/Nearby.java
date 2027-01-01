@@ -57,7 +57,8 @@ final class Nearby implements Line.Sockets {
         }
         throw why;
     }
-    private Line network(Line.Pc pc, String what, JSONObject[] hello, Runnable found) throws IOException {
+    /** Only through the network. Pictures are too much for Bluetooth. */
+    Line network(Line.Pc pc, String what, JSONObject[] hello, Runnable found) throws IOException {
         IOException why = new IOException("never seen in a network"); if (!pc.host.isEmpty()) try { return Line.enter(this, pc, what, hello); } catch (Line.Refused e) { throw e; } catch (IOException e) { why = e; }
         List<Found> f = search(pc.print, 1500); if (f.isEmpty()) throw why; pc.host = f.get(0).host; pc.port = f.get(0).port; found.run(); return Line.enter(this, pc, what, hello);
     }

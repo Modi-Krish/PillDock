@@ -100,6 +100,10 @@ final class Remote {
             if (last != null && what.equals(last.optString("t"))) { queue.pollLast(); x += last.optInt("x"); y += last.optInt("y"); } queue.add(Line.of("t", what, "x", x, "y", y)); gate.notifyAll();
         }
     }
+    /** Changes a setting. Of a slider on the move only the newest place matters. */
+    void set(String id, Object value) { synchronized (gate) { if (line == null) return; JSONObject last = queue.peekLast(); if (last != null && "set".equals(last.optString("t")) && id.equals(last.optString("id"))) queue.pollLast(); queue.add(Line.of("t", "set", "id", id, "value", value)); gate.notifyAll(); } }
+    /** Puts the pointer on a place of a screen, in parts of its size. */
+    void point(int screen, float x, float y) { synchronized (gate) { if (line == null) return; JSONObject last = queue.peekLast(); if (last != null && "point".equals(last.optString("t"))) queue.pollLast(); queue.add(Line.of("t", "point", "screen", screen, "x", Math.round(Math.max(0, Math.min(1, x)) * 65535), "y", Math.round(Math.max(0, Math.min(1, y)) * 65535))); gate.notifyAll(); } }
     void key(String k, String... with) { say("t", "key", "k", k, "with", new org.json.JSONArray(java.util.Arrays.asList(with))); }
     void act(String what) { say("t", "do", "w", what); }
 }

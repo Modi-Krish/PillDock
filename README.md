@@ -62,6 +62,8 @@ With the [PillDock app for Android](android/README.md) your phone becomes part o
 
 - **Mouse and keyboard.** A touchpad with scrolling, dragging and right click, and the keyboard of your phone.
 - **Lock it from the sofa.** One tap locks the PC. Music, volume and sleep are there too.
+- **See the PC's screen and touch it.** The whole desktop on your phone, live. Or the phone's screen in a window on the PC.
+- **Every setting at hand.** Brightness, dark mode, power, Do not disturb and all of PillDock's own, changed from the phone.
 - **Share both ways.** Share photos, files, links or text from any app to the PC. Send files back from the dock.
 
 It works in your own Wi-Fi, or by Bluetooth where there is none, without an account and without the internet. The connection is encrypted, and only phones you have paired with a code get in. It is off until you switch it on under **Settings › Phone**.
