@@ -66,11 +66,11 @@ public final class MainActivity extends Activity implements Remote.Watcher {
         root.setOnApplyWindowInsetsListener((v, i) -> {
             int l, t, r, d; boolean keys;
             if (Build.VERSION.SDK_INT >= 30) { Insets n = i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime()); l = n.left; t = n.top; r = n.right; d = n.bottom; keys = i.isVisible(WindowInsets.Type.ime()); } else { l = old(i, 0); t = old(i, 1); r = old(i, 2); d = old(i, 3); keys = d > dp(140); }
-            v.setPadding(l, t, r, d); typing = keys; roomy(); return i;
+            v.setPadding(l, t, r, d); if (typing && !keys && this.keys != null) this.keys.clearFocus(); typing = keys; roomy(); return i;
         });
         // The picture behind everything is as large as the window, and made anew only when that changes.
         root.addOnLayoutChangeListener((v, l, t, r, d, ol, ot, or, od) -> { if (r - l != width || d - t != height) { width = r - l; height = d - t; root.post(this::paint); } });
-        if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false); else root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION); getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false); else root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION); getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN); root.setFocusableInTouchMode(true); // the keyboard comes when it is asked for, not whenever one comes back
         if (b == null) shared(getIntent());
     }
     @SuppressWarnings("deprecation") private static int old(WindowInsets i, int side) { return side == 0 ? i.getSystemWindowInsetLeft() : side == 1 ? i.getSystemWindowInsetTop() : side == 2 ? i.getSystemWindowInsetRight() : i.getSystemWindowInsetBottom(); }

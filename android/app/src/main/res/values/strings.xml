@@ -71,7 +71,7 @@
     <string name="nothing_by">Start something on the PC</string>
     <string name="label_keyboard">Keyboard</string>
     <string name="label_send">Send</string>
-    <string name="label_copy">Paste there</string>
+    <string name="label_copy">Clipboard</string>
     <string name="label_desktop">Desktop</string>
     <string name="label_windows">Last window</string>
     <string name="pairing">Pairing</string>
