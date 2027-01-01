@@ -253,6 +253,8 @@ namespace PillDock
             void Hold() { foreach (var o in Pills) o.HoldForSettings(settingsWindow?.Preview == true); }
         }
 
+        internal void CloseSettingsForTest() => settingsWindow?.Close();
+
         void RestoreTaskbar()
         {
             try { if (toasts != null) System.Threading.Tasks.Task.Run(Toasts.GiveBack).Wait(1500); glass?.Finish(); NativeTaskbar.FreeAll(false); NativeTaskbar.GiveBack(); NativeTaskbar.Restore(true); } catch (Exception ex) { Log.Error("restore", ex); }

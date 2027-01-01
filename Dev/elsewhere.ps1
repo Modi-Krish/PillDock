@@ -132,6 +132,6 @@ elseif ($Part -eq 'f') { # one test again and again, with the version before and
   for ($i = 1; $i -le 10; $i++) { foreach ($w in 'before', 'now') { $script:Exe = if ($w -eq 'before') { $last } else { $now }; Say "-- round $i, $w"; Suite 'real' 60; Get-Content "$Out\real\report.txt" | Where-Object { $_ -like 'round*' } | ForEach-Object { Say "   $_" } } }
 }
 elseif ($Part -eq 'e') { $env:PILLDOCK_TEST_MOUSE = '1'; Suite 'care' 120; Suite 'edges' 200; Suite 'basic' 150; try { Above } catch { Say "above: $_" } }
-elseif ($Part -eq 'b') { foreach ($s in 'looks', 'clicks', 'stress', 'extras', 'panels', 'launcher', 'real') { Suite $s 150 } }
+elseif ($Part -eq 'b') { foreach ($s in 'looks', 'clicks', 'stress', 'extras', 'panels', 'launcher', 'real', 'phone') { Suite $s 150 } }
 else { foreach ($s in 'taskbar', 'taskbar', 'taskbar', 'place', 'media', 'connect', 'keys', 'notes', 'peek', 'pages', 'news', 'typing') { Suite $s 150 } }
 [Screen9]::Shot("$Out\end.png")

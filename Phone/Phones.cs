@@ -54,6 +54,8 @@ namespace PillDock.Phone
             if (!host.IsHere(p.Id)) Tell("phone file", "\uE8EA", d.FileNames.Length == 1 ? Path.GetFileName(d.FileNames[0]) : $"{d.FileNames.Length} files", $"Open PillDock on {p.Name} to get {(d.FileNames.Length == 1 ? "it" : "them")}", null, false);
         }
 
+        internal static void SendForTest(string id, string file) => host.Send(id, new[] { file });
+
         // Made once. Windows keeps it locked with this user's own password, so a copy of the file is worth nothing elsewhere.
         static X509Certificate2 Certificate()
         {
