@@ -13,3 +13,12 @@ taskbar.hide
 taskbar/icons/
 taskbar/look.*
 notes.json*
+
+# the key and the list of paired phones of a copy that keeps everything beside it
+phones.*
+
+# the Android app
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties

@@ -17,7 +17,7 @@
         </StackPanel>
         <ListBox x:Name="Nav" Background="Transparent" BorderThickness="0" SelectionChanged="Nav_Changed">
           <ListBoxItem Tag="&#xECAA;" Content="Dock"/><ListBoxItem Tag="&#xE7F4;" Content="Status pill"/><ListBoxItem Tag="&#xE8B7;" Content="Files"/><ListBoxItem Tag="&#xE765;" Content="Keys"/><ListBoxItem Tag="&#xE790;" Content="Glass"/>
-          <ListBoxItem Tag="&#xE945;" Content="Behaviour"/><ListBoxItem Tag="&#xE90E;" Content="Windows taskbar"/><ListBoxItem Tag="&#xE895;" Content="Updates"/>
+          <ListBoxItem Tag="&#xE945;" Content="Behaviour"/><ListBoxItem Tag="&#xE90E;" Content="Windows taskbar"/><ListBoxItem Tag="&#xE8EA;" Content="Phone"/><ListBoxItem Tag="&#xE895;" Content="Updates"/>
         </ListBox>
       </DockPanel>
       <ScrollViewer x:Name="Scroller" Grid.Column="1" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,0,6,10"><StackPanel x:Name="Page" Margin="20,4,22,20"/></ScrollViewer>

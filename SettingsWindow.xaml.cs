@@ -18,7 +18,7 @@ namespace PillDock
     {
         readonly Settings settings; readonly GlassWindow window; readonly Ground ground; bool shut; bool dark => ground.Dark; internal Ground Ground => ground; internal GlassWindow Window => window; public event Action Closed;
         StackPanel card;
-        internal const int UpdatesPage = 7;
+        internal const int PhonePage = 7, UpdatesPage = 8;
         public bool Preview => PreviewSwitch.IsChecked == true;
         public event Action PreviewChanged;
 
@@ -113,9 +113,39 @@ namespace PillDock
                     Note("With the glass on, every button is still the one from Windows. Transparency, blur and shadow come from the Glass page. Light or dark follows Windows, so the clock stays readable.");
                     TaskbarSettings(); break;
             }
+            if (Nav.SelectedIndex == PhonePage) Phones();
             if (Nav.SelectedIndex == UpdatesPage) Updates();
             Page.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)));
         }
+
+        // ---- the phone
+
+        readonly System.Windows.Threading.DispatcherTimer counting = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; TextBlock rest; bool called;
+        void Phones()
+        {
+            if (!called) { called = true; Phone.Phones.Changed += Rang; counting.Tick += (s, e) => { if (Nav.SelectedIndex != PhonePage) { counting.Stop(); return; } if (Phone.Phones.Code == null) Nav_Changed(null, null); else rest.Text = Left(); }; Closed += () => { Phone.Phones.Changed -= Rang; counting.Stop(); Phone.Phones.EndPairing(); }; }
+            counting.Stop(); Card("Android phone"); Toggle("Use your phone with this PC", "Share files both ways, and use the phone as mouse, keyboard and remote control, or to lock the PC. Both have to be in the same network. Off closes the door completely.", nameof(Settings.PhoneRemote));
+            When(nameof(Settings.PhoneRemote), true, () =>
+            {
+                if (Phone.Phones.Problem is string wrong) Row("It doesn't work yet", wrong, new TextBlock());
+                if (Phone.Phones.Code is string code)
+                {
+                    var big = new TextBlock { Text = code[..4] + " " + code[4..], FontSize = 30, FontWeight = FontWeights.SemiBold, FontFamily = new FontFamily("Cascadia Mono, Consolas") }; Row("Type this code into the app", "It works once. Show it to nobody else: whoever has it can use this PC.", big);
+                    rest = new TextBlock { Foreground = Tone("Quiet"), Text = Left() }; Row("If the app doesn't find this PC", "Type in its address: " + string.Join(" or ", Phone.Host.Addresses().Take(3)), rest); counting.Start(); Buttons(("Cancel", Phone.Phones.EndPairing));
+                }
+                else Buttons(("Pair a phone", Phone.Phones.BeginPairing), ("Get the app", () => Overlays.Parts.Open(Updater.Page + "/tree/main/android#readme")));
+            });
+            if (!settings.PhoneRemote) return; var phones = Phone.Phones.All; if (phones.Count > 0) Card("Paired phones");
+            foreach (var p in phones)
+            {
+                int waiting = Phone.Phones.Waiting(p.Id); var both = new StackPanel { Orientation = Orientation.Horizontal }; void Press(string text, Action run) { var b = new Button { Content = text, Margin = new Thickness(8, 0, 0, 0) }; AutomationProperties.SetName(b, text + ": " + p.Name); b.Click += (s, e) => run(); both.Children.Add(b); }
+                Press("Send files", () => Phone.Phones.Pick(p)); Press("Remove", () => Phone.Phones.Forget(p.Id)); string seen = Catalog.When(p.Seen);
+                Row(p.Name, (Phone.Phones.IsHere(p.Id) ? "Connected" : "Last seen " + char.ToLower(seen[0]) + seen[1..]) + (waiting > 0 ? $". {waiting} {(waiting == 1 ? "file waits" : "files wait")} until you open the app" : ""), both);
+            }
+            Note("Files from the phone land in your Downloads folder. Windows may ask once whether PillDock may use the network: allow it, or the phone can't get through. The phone can't unlock the PC, and it can't control programs with administrator rights, such as the Task Manager.");
+            static string Left() { var t = Phone.Phones.Until - DateTime.UtcNow; return t <= TimeSpan.Zero ? "" : $"{(int)t.TotalMinutes}:{t.Seconds:00} left"; }
+        }
+        void Rang() => Dispatcher.BeginInvoke(new Action(() => { if (!shut && Nav.SelectedIndex == PhonePage) Nav_Changed(null, null); }));
 
         // ---- updates
 

@@ -1,0 +1,28 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'io.github.modikrish.pilldock'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'io.github.modikrish.pilldock'
+        minSdk 29
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+    }
+    // Without a key of one's own in the environment, the build is signed with the one Gradle makes for this computer. Android then takes an update only from the same computer.
+    signingConfigs {
+        own {
+            if (System.getenv('PILLDOCK_KEYSTORE')) { storeFile file(System.getenv('PILLDOCK_KEYSTORE')); storePassword System.getenv('PILLDOCK_KEYSTORE_PASSWORD'); keyAlias System.getenv('PILLDOCK_KEY_ALIAS'); keyPassword System.getenv('PILLDOCK_KEY_PASSWORD') }
+        }
+    }
+    buildTypes { release { signingConfig System.getenv('PILLDOCK_KEYSTORE') ? signingConfigs.own : signingConfigs.debug } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { abortOnError true; checkReleaseBuilds false }
+}
+
+// The app itself needs no library at all; these are only for the tests.
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
+}

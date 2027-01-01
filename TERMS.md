@@ -16,6 +16,8 @@ Please read this before you install PillDock. By choosing **Accept**, you agree 
 - When you install it, it copies itself into your user folder and adds itself to the Start menu and to Installed apps. It starts with Windows only if you allow that.
 - It works with parts of Windows that Microsoft may change at any time. After a Windows update, something may stop working until PillDock is updated.
 
+- **Your phone can control your PC** if you switch that on and pair it. The PillDock app for Android can then move the mouse, type, lock the PC or put it to sleep, open links and share files. Only pair phones that are yours: whoever holds a paired phone can use your PC while it is unlocked. Files it sends are saved in your Downloads folder. You can remove a phone at any time.
+
 ## Your information
 
 - PillDock has no accounts, no advertising and no tracking. Nobody receives information about you or how you use it.
@@ -29,7 +31,7 @@ Please read this before you install PillDock. By choosing **Accept**, you agree 
 
 - **Updates.** PillDock asks GitHub whether there is a newer version, and downloads it from there. Like any website, GitHub sees your IP address. See the GitHub Privacy Statement. You can switch automatic updates off.
 - **Web search.** When you choose to search the web, your browser opens with what you typed.
-- Nothing else.
+- Nothing else. A paired phone talks to your PC directly through your own network, over an encrypted connection. Nothing of that goes through the internet or to us.
 
 ## Automatic updates
 
