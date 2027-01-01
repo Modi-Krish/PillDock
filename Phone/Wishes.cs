@@ -79,7 +79,8 @@ namespace PillDock.Phone
         public bool Do(string id, JsonNode value)
         {
             var w = cards.SelectMany(c => c.all).FirstOrDefault(x => x.Id == id); if (w == null || w.There?.Invoke() == false || value == null && w.Kind != "press") return false;
-            try { w.Set(value); return true; } catch (Exception ex) { Log.Error("wish " + id, ex); return false; }
+            try { w.Set(value); return true; } catch (Exception ex) when (ex is FormatException || ex is InvalidOperationException && value != null) { return false; } // not what this one takes
+            catch (Exception ex) { Log.Error("wish " + id, ex); return false; }
         }
     }
 }

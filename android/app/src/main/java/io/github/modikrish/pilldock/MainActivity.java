@@ -7,6 +7,7 @@ import android.app.Dialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Insets;
@@ -85,7 +86,17 @@ public final class MainActivity extends Activity implements Remote.Watcher {
         else { int light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR, now = root.getSystemUiVisibility(); root.setSystemUiVisibility(scene.dark ? now & ~light : now | light); }
         show();
     }
-    private void go(int where, boolean draw) { if (mode == where) return; mode = where; if (typing) hide(); setRequestedOrientation(where == SCREEN ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED); if (draw) show(); }
+    /** The PC's screen is wide, so the phone is turned for it, and afterwards back to how it was held. */
+    private boolean stood; private final Runnable free = () -> setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+    private void go(int where, boolean draw) {
+        if (mode == where) return; if (typing) hide(); main.removeCallbacks(free);
+        if (where == SCREEN) { stood = height >= width; setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE); } else if (mode == SCREEN) { setRequestedOrientation(stood ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE); main.postDelayed(free, 1500); }
+        mode = where; bars(where != SCREEN); if (draw) show();
+    }
+    @SuppressWarnings("deprecation") private void bars(boolean on) {
+        if (Build.VERSION.SDK_INT >= 30) { WindowInsetsController w = getWindow().getInsetsController(); if (w == null) return; w.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); if (on) w.show(WindowInsets.Type.systemBars()); else w.hide(WindowInsets.Type.systemBars()); }
+        else { int f = View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY, now = root.getSystemUiVisibility(); root.setSystemUiVisibility(on ? now & ~f : now | f); }
+    }
     @SuppressWarnings("deprecation") @Override public void onBackPressed() { if (remote.pc() != null && mode != PAD) go(PAD, true); else super.onBackPressed(); }
     private void show() {
         if (scene == null) return; String had = code == null ? "" : code.getText().toString(); name = null; carrying = null; media = null; strip = null; moment = null; code = null; list = null; held.clear(); holders.clear(); root.removeAllViews();
@@ -248,7 +259,7 @@ public final class MainActivity extends Activity implements Remote.Watcher {
     }
 
     /** While one types there is only room for the pad and the keys. */
-    private void roomy() { if (strip != null && media == null) strip.setVisibility(typing ? View.VISIBLE : View.GONE); if (media == null) return; boolean low = height < dp(520); strip.setVisibility(typing ? View.VISIBLE : View.GONE); media.setVisibility(typing || low && width <= height ? View.GONE : View.VISIBLE); dock.setVisibility(typing ? View.GONE : View.VISIBLE); }
+    private void roomy() { if (strip != null && eye != null) { boolean was = strip.getVisibility() == View.VISIBLE; strip.setVisibility(typing ? View.VISIBLE : View.GONE); FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) eye.getLayoutParams(); p.bottomMargin = typing ? dp(64) : 0; eye.setLayoutParams(p); if (was != typing) eye.near(typing); } if (media == null) return; boolean low = height < dp(520); strip.setVisibility(typing ? View.VISIBLE : View.GONE); media.setVisibility(typing || low && width <= height ? View.GONE : View.VISIBLE); dock.setVisibility(typing ? View.GONE : View.VISIBLE); }
 
     private boolean here() { if (remote.state() == Remote.State.HERE) { root.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); return true; } tell(getString(R.string.not_here), false); return false; }
     private void typing() { if (!here()) return; keys.requestFocus(); getSystemService(InputMethodManager.class).showSoftInput(keys, 0); }
@@ -290,7 +301,7 @@ public final class MainActivity extends Activity implements Remote.Watcher {
         says = text(getString(R.string.screen_wait), 14, scene.ink, false); says.setGravity(Gravity.CENTER); says.setLineSpacing(0, 1.2f); says.setMaxWidth(dp(320)); all.addView(says, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         // Beside the picture there is room: at the side when the phone lies, and below it when it stands.
         LinearLayout g = glass(wide, wide ? 26 : 0); g.setPadding(dp(4), dp(4), dp(4), dp(4)); g.addView(icon(R.drawable.ic_back, R.string.back, v -> go(PAD, true)), at(dp(44), dp(44), 0, 0, 0, 0, 0)); g.addView(icon(R.drawable.ic_keyboard, R.string.keyboard, v -> typing()), at(dp(44), dp(44), 0, 0, 0, 0, 0)); another = icon(R.drawable.ic_windows, R.string.another_screen, v -> eye.next()); another.setVisibility(View.GONE); g.addView(another, at(dp(44), dp(44), 0, 0, 0, 0, 0));
-        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-2, -2, wide ? Gravity.START | Gravity.CENTER_VERTICAL : Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL); p.setMargins(dp(6), dp(6), dp(6), dp(14)); all.addView(g, p); FrameLayout.LayoutParams q = new FrameLayout.LayoutParams(-1, dp(52), Gravity.BOTTOM); q.setMargins(dp(60), 0, dp(60), dp(8)); all.addView(strip(), q); if (open) eye.start(); return all;
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-2, -2, wide ? Gravity.START | Gravity.CENTER_VERTICAL : Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL); p.setMargins(dp(6), dp(6), dp(6), dp(14)); all.addView(g, p); FrameLayout.LayoutParams q = new FrameLayout.LayoutParams(-1, dp(52), Gravity.BOTTOM); q.setMargins(dp(wide ? 64 : 14), 0, dp(14), dp(6)); all.addView(strip(), q); if (open) eye.start(); return all;
     }
 
     // ---- this phone's screen on the PC
@@ -327,10 +338,15 @@ public final class MainActivity extends Activity implements Remote.Watcher {
         }
         else if (kind.equals("choice")) {
             org.json.JSONArray names = w.optJSONArray("names"); int n = w.optInt("value"); TextView now = text(names == null ? "" : names.optString(n), 13.5f, scene.ink, true); now.setGravity(Gravity.CENTER); now.setPadding(dp(14), dp(9), dp(14), dp(9)); now.setBackground(fill(scene.track, 17)); r.addView(now); r.setBackground(press(0, scene.tile, 16)); r.setContentDescription(w.optString("title") + ", " + now.getText());
-            r.setOnClickListener(v -> { LinearLayout l = box(true); ScrollView all = new ScrollView(this); all.setPadding(dp(6), dp(6), dp(6), dp(6)); all.setBackground(solid(20)); all.addView(l); PopupWindow pop = new PopupWindow(all, dp(190), -2, true); pop.setElevation(dp(14)); pop.setOutsideTouchable(true); for (int i = 0; names != null && i < names.length(); i++) { int k = i; TextView t = text(names.optString(i), 14.5f, i == n ? scene.accent : scene.ink, i == n); t.setGravity(Gravity.CENTER_VERTICAL); t.setPadding(dp(14), 0, dp(14), 0); t.setBackground(press(0, scene.tileOn, 14)); t.setFocusable(true); t.setOnClickListener(x -> { pop.dismiss(); change(id, k); }); l.addView(t, at(-1, dp(46), 0, 0, 0, 0, 0)); } pop.showAsDropDown(now, now.getWidth() - dp(190), dp(6)); });
+            r.setOnClickListener(v -> choose(w.optString("title"), names, n, k -> change(id, k)));
         }
         else { r.addView(sign(R.drawable.ic_go, scene.quiet), at(dp(20), dp(20), 0, 0, 0, 0, 0)); r.setBackground(press(0, scene.tile, 16)); r.setFocusable(true); String q = w.optString("ask"); r.setOnClickListener(v -> { Runnable yes = () -> { change(id, true); if (id.startsWith("open.") || id.equals("pill.open")) tell(getString(R.string.opened), true); }; if (q.isEmpty()) yes.run(); else ask(q, R.string.do_it, yes, 0, null); }); }
         return r;
+    }
+    private void choose(String title, org.json.JSONArray names, int now, java.util.function.IntConsumer picked) {
+        Dialog d = new Dialog(this, R.style.Sheet); LinearLayout l = box(true); l.setPadding(dp(8), dp(20), dp(8), dp(10)); l.addView(text(title, 15.5f, scene.ink, true), at(-1, -2, 0, dp(14), 0, dp(14), dp(12)));
+        for (int i = 0; names != null && i < names.length(); i++) { int k = i; LinearLayout t = box(false); t.setPadding(dp(14), 0, dp(12), 0); t.setBackground(press(i == now ? scene.tile : 0, scene.tileOn, 16)); t.setFocusable(true); t.addView(text(names.optString(i), 14.5f, scene.ink, i == now), at(0, -2, 1, 0, 0, 0, 0)); if (i == now) t.addView(sign(R.drawable.ic_done, scene.accent), at(dp(22), dp(22), 0, 0, 0, 0, 0)); t.setSelected(i == now); t.setOnClickListener(v -> { d.dismiss(); picked.accept(k); }); l.addView(t, at(-1, dp(48), 0, 0, 0, 0, 0)); }
+        ScrollView all = new ScrollView(this); all.setBackground(solid(28)); all.addView(l); d.setContentView(all, new ViewGroup.LayoutParams(Math.min(width - dp(60), dp(320)), -2)); d.show();
     }
     private void change(String id, Object value) { if (remote.state() == Remote.State.HERE) remote.set(id, value); else tell(getString(R.string.not_here), false); }
 

@@ -25,7 +25,7 @@ final class ScreenView extends View {
     interface Out { void point(float x, float y); void wheel(int x, int y); void button(String which, boolean down); void state(int screens, int text); }
     private final Out out; private final Remote remote; private final float dp; private final int slop; private final Handler main = new Handler(Looper.getMainLooper());
     private final Object gate = new Object(); private Bitmap picture; private Canvas onto; private int px = -1, py = -1, screens = 1; private volatile int screen; private volatile boolean wanted; private Thread thread; private Line line;
-    private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG), fill = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG); private final Path arrow = new Path(); private final Matrix m = new Matrix(); private float zoom = 1, left, top;
+    private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG), fill = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG); private final Path arrow = new Path(); private final Matrix m = new Matrix(); private float zoom = 1, left, top, lastX = .5f, lastY = .5f; private boolean closer;
 
     ScreenView(Context c, Remote remote, Out out) {
         super(c); this.remote = remote; this.out = out; dp = getResources().getDisplayMetrics().density; slop = ViewConfiguration.get(c).getScaledTouchSlop(); fill.setColor(0xFFFFFFFF); edge.setColor(0xFF101218); edge.setStyle(Paint.Style.STROKE); edge.setStrokeWidth(1.2f * dp); edge.setStrokeJoin(Paint.Join.ROUND);
@@ -74,10 +74,14 @@ final class ScreenView extends View {
         }
     }
 
+    /** There is little room above a keyboard. What was touched last is brought close then, because that is most likely where one types. */
+    void near(boolean on) { closer = on; synchronized (gate) { if (picture == null) return; zoom = 1; if (on) zoom = Math.max(1, Math.min(6, getWidth() * .9f / (picture.getWidth() * fit()))); float k = fit() * zoom; left = getWidth() / 2f - lastX * picture.getWidth() * k; top = getHeight() / 2f - lastY * picture.getHeight() * k; } invalidate(); }
+    @Override protected void onSizeChanged(int w, int h, int ow, int oh) { super.onSizeChanged(w, h, ow, oh); if (closer) near(true); }
+
     // ---- fingers
 
     private float sx, sy, x, y, apart, rollX, rollY; private boolean moved, held, two; private final Runnable hold = () -> { held = true; performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); };
-    private boolean at(float vx, float vy) { synchronized (gate) { if (picture == null) return false; float k = fit() * zoom, w = picture.getWidth() * k, h = picture.getHeight() * k; if (vx < left - slop || vy < top - slop || vx > left + w + slop || vy > top + h + slop) return false; out.point((vx - left) / w, (vy - top) / h); return true; } }
+    private boolean at(float vx, float vy) { synchronized (gate) { if (picture == null) return false; float k = fit() * zoom, w = picture.getWidth() * k, h = picture.getHeight() * k; if (vx < left - slop || vy < top - slop || vx > left + w + slop || vy > top + h + slop) return false; lastX = Math.max(0, Math.min(1, (vx - left) / w)); lastY = Math.max(0, Math.min(1, (vy - top) / h)); out.point(lastX, lastY); return true; } }
     private void letGo() { main.removeCallbacks(hold); if (held && moved) out.button("left", false); held = false; }
 
     @SuppressLint("ClickableViewAccessibility") @Override public boolean onTouchEvent(MotionEvent e) {
