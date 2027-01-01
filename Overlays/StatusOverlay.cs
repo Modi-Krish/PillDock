@@ -208,6 +208,7 @@ namespace PillDock.Overlays
             m.Items.Add(MenuHost.Item(Pc.Eleven ? "Windows quick settings" : "Windows action centre", () => Native.WinKey(0x41), "\uE9E9")); // in Windows 10 both are one
             if (Pc.Eleven) m.Items.Add(MenuHost.Item("Windows notifications", () => Native.WinKey(0x4E), "\uEA8F"));
             m.Items.Add(new Separator());
+            m.Items.Add(MenuHost.Item("Task Manager", AppTracker.TaskManager, "\uE9D2"));
             m.Items.Add(MenuHost.Item("PC care", () => App.Care(), "\uE9D9"));
             m.Items.Add(MenuHost.Item("PillDock settings", openSettings, "\uE713"));
             m.Items.Add(MenuHost.Item("Exit PillDock", () => Application.Current.Shutdown(), "\uE7E8"));

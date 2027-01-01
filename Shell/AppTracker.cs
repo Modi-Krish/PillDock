@@ -119,6 +119,7 @@ namespace PillDock
                 if (GetApplicationUserModelId(p, ref n, s) == 0) aumid = s.ToString();
                 Native.CloseHandle(p);
             }
+            exe ??= Native.PathUnasked(pid); // without a name it would be missing in the dock and in Alt+Tab
             // Store apps are drawn inside a shared frame process; the real app is named on the window.
             if (string.Equals(Path.GetFileName(exe), "ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase)) { exe = null; aumid = WindowAumid(h); }
             // Windows of PillDock Files belong to the folder icon, wherever that opens them.
@@ -164,7 +165,16 @@ namespace PillDock
         }
         // The app window on top of the others, or the desktop.
         public static IntPtr Topmost() { IntPtr top = IntPtr.Zero; EnumWindows((h, l) => { if (!BelongsOnTaskbar(h) || Native.IsIconic(h)) return true; top = h; return false; }, IntPtr.Zero); return top == IntPtr.Zero ? Native.GetShellWindow() : top; }
-        public static void Activate(IntPtr h) { if (Native.IsIconic(h)) Native.ShowWindowAsync(h, 9); Native.SetForegroundWindow(h); }
+        public static void Activate(IntPtr h)
+        {
+            bool away = Native.IsIconic(h); if (!Native.Above(h)) { if (away) Native.ShowWindowAsync(h, 9); Native.SetForegroundWindow(h); return; }
+            // Windows doesn't let us restore a minimised window of a program with administrator rights. The Task Manager only ever runs once and brings its
+            // own window back when it is started again; for the others there is what Alt+Tab of Windows does.
+            if (!away && Native.SetForegroundWindow(h)) return;
+            if (Native.ClassOf(h) == "TaskManagerWindow") TaskManager(); else Native.SwitchToThisWindow(h, true);
+        }
+        // Opens the Task Manager, or brings it to the front if it is already open.
+        public static void TaskManager() => Overlays.Parts.Open(Path.Combine(Environment.SystemDirectory, "Taskmgr.exe"));
         public static void Close(IntPtr h) => Native.PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero);
     }
 }
