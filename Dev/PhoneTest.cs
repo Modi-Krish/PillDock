@@ -41,6 +41,8 @@ namespace PillDock.Dev
             async Task<bool> Did(JsonObject m) { await line.Say(m); while (true) { var r = await line.Message(default); if (Line.Text(r, "t") == "did") return Line.Flag(r, "well"); } }
             check("text for the clipboard arrives", await Did(M("copy", ("s", "from the phone"))) && Clipboard.GetText() == "from the phone"); check("only web pages are opened", !await Did(M("open", ("s", "file:///C:/Windows/System32/calc.exe"))) && !await Did(M("open", ("s", "calc.exe"))) && !await Did(M("do", ("w", "format"))));
 
+            await line.Say(M("volume", ("v", 37))); bool has = app.Info.Volume != null; check(has ? "the volume follows" : "there is no sound on this PC", !has || await until(() => app.Info.Volume == 37, 3000));
+
             string name = "PillDock test " + Guid.NewGuid().ToString("N")[..6] + ".bin", there = Path.Combine(Files.Places.Own().First(p => p.name == "Downloads").path, name); var bytes = new byte[3_000_001]; new Random(4).NextBytes(bytes);
             var (send, _) = await Enter(id, key, "send"); await send.Say(M("file", ("name", name), ("size", bytes.Length))); await send.Message(default); for (int i = 0; i < bytes.Length; i += Line.Piece) await send.Send(bytes.AsMemory(i, Math.Min(Line.Piece, bytes.Length - i))); await send.Say(M("end")); var saved = await send.Message(default);
             check("a file from the phone is in Downloads", Line.Text(saved, "t") == "saved" && File.Exists(there) && File.ReadAllBytes(there).AsSpan().SequenceEqual(bytes)); await Task.Delay(500); shot("phone-file", screen); check("and the PC shows it: " + app.Moment.Text, app.Moment.Text?.Contains(name) == true); send.Dispose();

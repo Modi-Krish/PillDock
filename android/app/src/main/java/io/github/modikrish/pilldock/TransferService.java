@@ -37,11 +37,11 @@ public final class TransferService extends Service {
     private static final class Job { Uri from; String offer, name; }
 
     /** What happens right now, for the open app. Null when there is nothing to do. */
-    static volatile String now; static volatile int percent = -1; private static Runnable watcher; private static String result; private static final Handler main = new Handler(Looper.getMainLooper());
+    static volatile String now; static volatile int percent = -1; static volatile boolean well; private static Runnable watcher; private static String result; private static final Handler main = new Handler(Looper.getMainLooper());
     static void watch(Runnable r) { watcher = r; }
     /** How the last one ended, told once. */
     static synchronized String result() { String r = result; result = null; return r; }
-    private static synchronized void ended(String text) { result = text; }
+    private static synchronized void ended(String text, boolean good) { result = text; well = good; }
     private static void tell() { main.post(() -> { if (watcher != null) watcher.run(); }); }
 
     private final ArrayDeque<Job> jobs = new ArrayDeque<>(); private final Object gate = new Object(); private Thread thread; private Line line; private volatile boolean stopped; private NotificationManager notes; private long shown; private int next = 10; private final java.util.Set<String> offers = new java.util.HashSet<>(); // those on their way, as the PC repeats itself after every new connection
@@ -92,7 +92,7 @@ public final class TransferService extends Service {
                 finally { Line l; synchronized (gate) { l = line; line = null; offers.remove(j.offer); } if (l != null) l.close(); }
             }
         } finally { awake.release(); }
-        ended(wrong != null ? wrong : sent + got == 1 ? getString(sent == 1 ? R.string.sent_one : R.string.got_one, last) : sent > 0 ? getString(R.string.sent_many, sent) : getString(R.string.got_many, got));
+        ended(wrong != null ? wrong : sent + got == 1 ? getString(sent == 1 ? R.string.sent_one : R.string.got_one, last) : sent > 0 ? getString(R.string.sent_many, sent) : getString(R.string.got_many, got), wrong == null);
         now = null; percent = -1; tell(); synchronized (gate) { if (thread == null && jobs.isEmpty()) finish(); }
     }
     private String why(String w) {

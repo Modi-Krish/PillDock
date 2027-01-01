@@ -21,7 +21,7 @@ final class Remote {
 
     private final SharedPreferences prefs; private final Nearby nearby; private final Handler main = new Handler(Looper.getMainLooper());
     private final Object gate = new Object(); private final ArrayDeque<JSONObject> queue = new ArrayDeque<>(); private final List<JSONObject> later = new ArrayList<>();
-    private Line.Pc pc; private Thread thread; private Line line; private volatile boolean wanted; private Watcher watcher; private volatile State state = State.ALONE; private volatile boolean locked;
+    private Line.Pc pc; private Thread thread; private Line line; private volatile boolean wanted; private Watcher watcher; private volatile State state = State.ALONE; private volatile boolean locked; private volatile JSONObject pc0 = new JSONObject();
 
     private Remote(Context c) {
         prefs = c.getSharedPreferences("pc", Context.MODE_PRIVATE); nearby = new Nearby(c); String s = prefs.getString("pc", null);
@@ -32,6 +32,8 @@ final class Remote {
     Nearby nearby() { return nearby; }
     State state() { return state; }
     boolean locked() { return locked; }
+    /** What the PC last told of itself: volume, muted, and the song. */
+    JSONObject now() { return pc0; }
     void watch(Watcher w) { watcher = w; }
     void remember(Line.Pc p) { synchronized (gate) { pc = p; } prefs.edit().putString("pc", p.toJson().toString()).apply(); }
     void forget() { stop(); synchronized (gate) { pc = null; later.clear(); } prefs.edit().clear().apply(); set(State.ALONE); }
@@ -52,7 +54,7 @@ final class Remote {
             try {
                 JSONObject[] hello = new JSONObject[1];
                 try (Line l = Line.enter(nearby, p, "control", hello)) {
-                    misses = 0; l.patience(20000); locked = hello[0].optBoolean("locked");
+                    misses = 0; l.patience(20000); told(hello[0]);
                     synchronized (gate) { if (!wanted || thread != Thread.currentThread()) return; line = l; queue.clear(); queue.addAll(later); later.clear(); }
                     set(State.HERE); tell(); Thread out = new Thread(() -> send(l), "Remote out"); out.start();
                     try { while (true) hear(l.message()); } finally { synchronized (gate) { line = null; queue.clear(); gate.notifyAll(); } }
@@ -66,8 +68,9 @@ final class Remote {
         }
     }
 
+    private void told(JSONObject m) { locked = m.optBoolean("locked"); pc0 = m; }
     private void hear(JSONObject m) {
-        String t = m.optString("t"); if (t.equals("pong")) return; if (t.equals("state")) { locked = m.optBoolean("locked"); tell(); return; }
+        String t = m.optString("t"); if (t.equals("pong")) return; if (t.equals("state")) { told(m); tell(); return; }
         main.post(() -> { if (watcher != null) watcher.heard(m); });
     }
 
@@ -89,6 +92,8 @@ final class Remote {
     void sayLater(Object... m) { synchronized (gate) { if (line == null) { later.add(Line.of(m)); return; } } say(m); }
     void move(int x, int y) { add("move", x, y); }
     void wheel(int x, int y) { add("wheel", x, y); }
+    /** Of a slider on the move only the newest place matters. */
+    void volume(int v) { synchronized (gate) { if (line == null) return; JSONObject last = queue.peekLast(); if (last != null && "volume".equals(last.optString("t"))) queue.pollLast(); queue.add(Line.of("t", "volume", "v", v)); gate.notifyAll(); } }
     /** Movements that haven't left yet become one, so a slow network makes the pointer coarser but never late. */
     private void add(String what, int x, int y) {
         synchronized (gate) {

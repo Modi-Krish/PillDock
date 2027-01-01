@@ -14,7 +14,7 @@ namespace PillDock.Phone
     // The Android app and this PC: switched on and off with the setting, and what one sees of it here.
     static class Phones
     {
-        static Host host; static Trust trust; static Moment moment; static bool failed;
+        static Host host; static Trust trust; static Moment moment; static SystemInfo info; static bool failed;
         public static event Action Changed; public static string Problem { get; private set; }
 
         public static List<Paired> All => host == null ? new List<Paired>() : trust.Phones;
@@ -24,17 +24,17 @@ namespace PillDock.Phone
         public static void Forget(string id) { host?.Forget(id); Changed?.Invoke(); }
 
         // Called whenever a setting has changed, so mostly there is nothing to do.
-        public static void Apply(bool on, Moment show)
+        public static void Apply(bool on, Moment show, SystemInfo info)
         {
-            moment = show; if (!on) { failed = false; Stop(); return; } if (host != null || failed) return; Problem = null;
+            moment = show; Phones.info = info; if (!on) { failed = false; Stop(); return; } if (host != null || failed) return; Problem = null;
             try
             {
                 if (trust == null) { trust = new Trust(Certificate(), Store.Read<List<Paired>>("phones.json"), all => Store.Write("phones.json", all)); trust.Changed += () => Changed?.Invoke(); }
-                var h = new Host(trust, new Hands(), () => Files.Places.Own().FirstOrDefault(p => p.name == "Downloads").path ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"), Environment.MachineName);
+                var h = new Host(trust, new Hands(info), () => Files.Places.Own().FirstOrDefault(p => p.name == "Downloads").path ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"), Environment.MachineName);
                 h.Trouble += ex => Log.Error("phone", ex);
                 h.Came += name => Tell("phone", "\uE8EA", name, "Connected", null, true); h.Went += name => Changed?.Invoke();
                 h.Received += (name, file) => Tell("phone file", "\uE896", Path.GetFileName(file), "From " + name, () => Files.FilesApp.Launch(Path.GetDirectoryName(file), file), true); h.Delivered += (name, file) => Tell("phone file", "\uE898", file, "Sent to " + name, null, true);
-                try { h.Start(); } catch { h.Dispose(); throw; } host = h; SystemEvents.SessionSwitch += Switched;
+                try { h.Start(); } catch { h.Dispose(); throw; } host = h; SystemEvents.SessionSwitch += Switched; info.Changed += Stirred; info.Media.Changed += Stirred;
             }
             catch (Exception ex) when (ex is SocketException || ex is CryptographicException || ex is IOException || ex is UnauthorizedAccessException)
             {
@@ -42,7 +42,8 @@ namespace PillDock.Phone
             }
             Changed?.Invoke();
         }
-        public static void Stop() { if (host == null) return; SystemEvents.SessionSwitch -= Switched; trust.End(); host.Dispose(); host = null; Changed?.Invoke(); }
+        public static void Stop() { if (host == null) return; SystemEvents.SessionSwitch -= Switched; info.Changed -= Stirred; info.Media.Changed -= Stirred; trust.End(); host.Dispose(); host = null; Changed?.Invoke(); }
+        static void Stirred() => host?.TellState();
         static void Switched(object s, SessionSwitchEventArgs e) { if (e.Reason is SessionSwitchReason.SessionLock or SessionSwitchReason.SessionUnlock) host?.TellLocked(e.Reason == SessionSwitchReason.SessionLock); }
 
         static void Tell(string kind, string glyph, string title, string more, Action click, bool good) { Changed?.Invoke(); System.Windows.Application.Current?.Dispatcher.BeginInvoke(new Action(() => moment?.Show(kind, glyph, title, more, null, click, good, click == null ? 2200 : 6000, true))); }

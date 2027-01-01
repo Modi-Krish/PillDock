@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text.Json.Nodes;
 using System.Windows;
 
 namespace PillDock.Phone
@@ -10,6 +11,15 @@ namespace PillDock.Phone
     // The phone's mouse and keyboard, as Windows sees them. The keys look like those of a real keyboard, so the Windows key opens our Start.
     sealed class Hands : IHands
     {
+        readonly SystemInfo info; public Hands(SystemInfo info) { this.info = info; }
+        public void Volume(int percent) => Application.Current?.Dispatcher.BeginInvoke(new Action(() => { info.SetVolume(percent); if (info.Muted && percent > 0) info.SetMuted(false); }));
+        public JsonObject Now()
+        {
+            var o = new JsonObject { ["volume"] = info.Volume ?? -1, ["muted"] = info.Muted }; var t = info.Media.Current;
+            if (t != null && !string.IsNullOrWhiteSpace(t.Title)) { o["song"] = Short(t.Title); o["by"] = Short(string.IsNullOrWhiteSpace(t.Artist) ? t.App : t.Artist); o["playing"] = t.Playing; } return o;
+            static string Short(string s) => s == null ? "" : s.Length > 200 ? s[..200] : s;
+        }
+
         [StructLayout(LayoutKind.Sequential)] struct INPUT { public int Type; public MOUSE Mouse; } // the longest of the three kinds
         [StructLayout(LayoutKind.Sequential)] struct MOUSE { public int X, Y; public int Data; public uint Flags, Time; public IntPtr Extra; }
         [DllImport("user32.dll")] static extern uint SendInput(uint count, INPUT[] inputs, int size);

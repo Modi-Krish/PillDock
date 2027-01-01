@@ -19,6 +19,7 @@ namespace PillDock.Phone
     {
         void Move(int x, int y); void Button(string which, bool down); void Wheel(int x, int y);
         void Type(string text); void Key(string name, IReadOnlyCollection<string> with); bool Do(string what); bool Copy(string text); bool Open(string link);
+        void Volume(int percent); JsonObject Now(); // what the phone shows: volume, muted, and the song if there is one
     }
 
     // A file waiting for a phone to fetch it.
@@ -91,7 +92,7 @@ namespace PillDock.Phone
                     using var line = new Line(tls); var m = await line.Message(stop.Token); string what = Line.Text(m, "t");
                     if (what == "pair") { await Pair(line, m); return; }
                     var who = what == "hello" ? trust.Known(Line.Text(m, "id"), Line.Text(m, "key")) : null; if (who == null) { await No(line, "unknown"); return; }
-                    Met(); line.Room = int.MaxValue; await line.Say(new JsonObject { ["t"] = "ok", ["name"] = name, ["locked"] = Locked }, stop.Token);
+                    Met(); line.Room = int.MaxValue; var hello = State(); hello["t"] = "ok"; hello["name"] = name; await line.Say(hello, stop.Token);
                     lock (gate) here[line] = null; // so that forgetting the phone or switching off ends this too
                     try { switch (Line.Text(m, "for")) { case "send": await Take(line, who); break; case "get": await Give(line, who); break; default: await Listen(line, who); break; } } finally { lock (gate) here.Remove(line); }
                 }
@@ -137,13 +138,17 @@ namespace PillDock.Phone
                 case "do": await Did(hands.Do(Line.Text(m, "w") ?? "")); break;
                 case "copy": await Did(Line.Text(m, "s") is { Length: > 0 } c && hands.Copy(c)); break;
                 case "open": await Did(Line.Text(m, "s") is { Length: > 0 and <= 4000 } l && hands.Open(l)); break;
+                case "volume": hands.Volume((int)Math.Clamp(Line.Number(m, "v"), 0, 100)); break;
                 case "ping": await line.Say(new JsonObject { ["t"] = "pong" }, stop.Token); break;
             }
             int Small(string n, int most) => (int)Math.Clamp(Line.Number(m, n), -most, most);
             Task Did(bool well) => line.Say(new JsonObject { ["t"] = "did", ["what"] = Line.Text(m, "w") ?? Line.Text(m, "t"), ["well"] = well }, stop.Token);
         }
 
-        public void TellLocked(bool on) { Locked = on; foreach (var l in Listening()) _ = Quietly(l.Say(new JsonObject { ["t"] = "state", ["locked"] = on })); }
+        JsonObject State() { var s = hands.Now(); s["t"] = "state"; s["locked"] = Locked; return s; }
+        public void TellLocked(bool on) { Locked = on; TellState(); }
+        // Called for every little change on the PC; only what a phone would see of it is passed on.
+        string told; public void TellState() { var all = Listening(); if (all.Count == 0) { told = null; return; } var s = State(); string now = s.ToJsonString(); if (now == told) return; told = now; foreach (var l in all) _ = Quietly(l.Say(JsonNode.Parse(now).AsObject())); }
         List<Line> Listening(string phone = null) { lock (gate) return here.Where(h => h.Value != null && (phone == null || h.Value.Id == phone)).Select(h => h.Key).ToList(); }
         public bool IsHere(string phone) => Listening(phone).Count > 0;
         static async Task Quietly(Task t) { try { await t; } catch (Exception ex) when (ex is IOException || ex is ObjectDisposedException || ex is OperationCanceledException || ex is InvalidOperationException) { } }

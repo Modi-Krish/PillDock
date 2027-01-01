@@ -145,7 +145,7 @@ namespace PillDock
             // The key opens our Start only while there is a dock to open it from.
             bool dock = Floor.Any(), take = dock && (Settings.WindowsKey || Settings.EmojiKey || Settings.ClipKey) || Settings.SwitchWindows || Settings.GlassSettings; if (take && Key == null) Key = new WinKey(what => Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => Pressed(what)))); else if (!take && Key != null) { Key.Dispose(); Key = null; }
             if (Key != null) { Key.Start = dock && Settings.WindowsKey; Key.Emoji = dock && Settings.EmojiKey; Key.Copied = dock && Settings.ClipKey; Key.Switch = Settings.SwitchWindows; Key.Control = Settings.GlassSettings; }
-            idle.IsEnabled = Settings.PlayerAfter != PlayerWait.Never; Phone.Phones.Apply(Settings.PhoneRemote, Moment); ApplyTaskbar(); HearToasts(Settings.NoticePopups && !testing); Hub.Watch(); Feel();
+            idle.IsEnabled = Settings.PlayerAfter != PlayerWait.Never; Phone.Phones.Apply(Settings.PhoneRemote, Moment, Info); ApplyTaskbar(); HearToasts(Settings.NoticePopups && !testing); Hub.Watch(); Feel();
 
             void Match<T>(List<T> have, bool enabled, Func<Display, T> make) where T : PillOverlay
             {
