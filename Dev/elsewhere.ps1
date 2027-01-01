@@ -114,6 +114,8 @@ public static class Lower {
     $e = [Threading.EventWaitHandle]::new($false, 'ManualReset', 'PillDock.Exit'); $e.Set() | Out-Null; Start-Sleep 5; $e.Dispose(); Get-Process PillDock -ErrorAction SilentlyContinue | Stop-Process -Force; Stop-Process -Id $n -Force -ErrorAction SilentlyContinue; Start-Sleep 2
   } }
 }
+# A program that listens makes the firewall ask, in front of everything. Here nobody is there to answer.
+Say "firewall asks: $((Get-NetFirewallProfile | ForEach-Object { "$($_.Name) $($_.NotifyOnListen)" }) -join ', ')"; Set-NetFirewallProfile -All -NotifyOnListen False
 $stay = '"AutoUpdate":false,"FilesSeen":true,"TermsAccepted":99,"DockAutoHide":false,"StatusAutoHide":false'
 if ($oobe) { Start-Sleep 20 }; Get-Process wsl, SystemPropertiesAdvanced, SystemPropertiesPerformance -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue # what this machine starts with Explorer
 # The ARM machine keeps asking to install WSL, in front of everything.
