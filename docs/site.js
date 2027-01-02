@@ -111,19 +111,20 @@
     const hy = h * .73, r = h * .15, gl = g.createRadialGradient(w / 2, hy - r * .8, 0, w / 2, hy - r * .8, h * .42); gl.addColorStop(0, s.sun + 'cc'); gl.addColorStop(1, s.sun + '00'); g.fillStyle = gl; g.fillRect(0, 0, w, hy); g.save(); g.beginPath(); g.rect(0, 0, w, hy); g.clip(); g.fillStyle = s.sun; g.beginPath(); g.arc(w / 2, hy - r * .55, r, 0, 7); g.fill(); g.restore();
     let n = seed; const rnd = () => (n = (n * 16807) % 2147483647) / 2147483647; g.fillStyle = s.sun; for (let i = 0; i < 26; i++) { g.globalAlpha = .5 - i * .017; const ww = r * (.4 + rnd() * 2.2 * (1 + i / 20)); g.fillRect(w / 2 - ww / 2 + (rnd() - .5) * r * .7, hy + 6 + i * h * .0085, ww, Math.max(1, h * .0042)); } g.globalAlpha = .7; for (let i = 0; i < 34; i++) g.fillRect(rnd() * w, rnd() * h * .4, 1.500, 1.500); g.globalAlpha = 1;
   }
+  let phMuted = false;
   function pick(i) {
-    at = (i + SONGS.length) % SONGS.length; song = SONGS[at]; pos = 0; step = 0; card.style.setProperty('--tint', song.tint); $('#pill').style.setProperty('--tint', song.tint); $('#title').textContent = `${song.title}  \u2022  ${song.artist}`; $('#len').textContent = clock(song.len); const c = $('#cover'); c.width = 1000; c.height = 640; cover(c, song, 11 + at * 7); const t = $('#pillsong canvas'); cover(t, song, 11 + at * 7); $('#pillsong span').textContent = song.title; if (audio) next = audio.currentTime + .06;
+    at = (i + SONGS.length) % SONGS.length; song = SONGS[at]; pos = 0; step = 0; card.style.setProperty('--tint', song.tint); $('#pill').style.setProperty('--tint', song.tint); $('#title').textContent = `${song.title}  \u2022  ${song.artist}`; $('#len').textContent = clock(song.len); const c = $('#cover'); c.width = 1000; c.height = 640; cover(c, song, 11 + at * 7); const t = $('#pillsong canvas'); cover(t, song, 11 + at * 7); $('#pillsong span').textContent = song.title; $('#phsong').textContent = song.title; $('#phby').textContent = song.artist; if (audio) next = audio.currentTime + .06;
   }
   function start() {
     audio = new (window.AudioContext || window.webkitAudioContext)(); out = audio.createGain(); out.gain.value = 0; const soft = audio.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 2600; const echo = audio.createDelay(1), back = audio.createGain(); echo.delayTime.value = .34; back.gain.value = .32; meter = audio.createAnalyser(); meter.fftSize = 512; bins = new Uint8Array(512); const all = audio.createGain(); soft.connect(all); soft.connect(echo); echo.connect(back); back.connect(echo); back.connect(all); all.connect(meter); all.connect(out); out.connect(audio.destination); // measured before the volume, like in the app
     start.to = soft; loud();
   }
-  const loud = () => { if (audio) out.gain.setTargetAtTime(playing ? .5 * ($('#loud').value / 100) ** 1.6 : 0, audio.currentTime, .06); };
+  const loud = () => { if (audio) out.gain.setTargetAtTime(playing && !phMuted ? .5 * ($('#loud').value / 100) ** 1.6 : 0, audio.currentTime, .06); };
   function note(midi, when, long, vol, kind) { const o = audio.createOscillator(), g = audio.createGain(); o.type = kind; o.frequency.value = 440 * 2 ** ((midi - 69) / 12); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(vol, when + (long > 1 ? .5 : .012)); g.gain.exponentialRampToValueAtTime(.0006, when + long); o.connect(g); g.connect(start.to); o.start(when); o.stop(when + long + .05); }
   function compose() { while (next < audio.currentTime + .25) { const bar = Math.floor(step / 8), ch = song.chords[bar % 4], k = step % 8; if (k === 0) { ch.forEach((n, i) => note(n, next, song.beat * 8.6, .1 - i * .012, i ? 'triangle' : 'sine')); note(ch[0] - 12, next, song.beat * 7, .2, 'sine'); } const order = [0, 2, 1, 3, 2, 3, 1, 2]; if (!(bar % 8 === 7 && k > 4)) note(ch[order[k]] + 24, next, .9, k % 4 === 0 ? .12 : .075, 'triangle'); if (k % 4 === 2) note(ch[(bar + k) % 4] + 36, next, .5, .03, 'sine'); next += song.beat; step++; } }
-  function toggle(on = !playing) { if (on && !audio) start(); playing = on; if (audio) { audio.resume(); next = Math.max(next, audio.currentTime + .06); } loud(); $('#playicon').setAttribute('href', on ? '#i-pause' : '#i-play'); $('[data-m=play]').setAttribute('aria-label', on ? 'Pause' : 'Play'); pillSong(); }
+  function toggle(on = !playing) { if (on && !audio) start(); playing = on; if (audio) { audio.resume(); next = Math.max(next, audio.currentTime + .06); } loud(); const h = on ? '#i-pause' : '#i-play', l = on ? 'Pause' : 'Play'; $('#playicon').setAttribute('href', h); $('#phplayicon').setAttribute('href', h); $('[data-m=play]').setAttribute('aria-label', l); $('[data-pm=play]').setAttribute('aria-label', l); pillSong(); }
   $$('[data-m]').forEach(b => b.addEventListener('click', () => { const m = b.dataset.m; if (m === 'play') toggle(); else { pick(at + (m === 'next' ? 1 : -1)); if (!playing) toggle(true); } }));
-  $('#seek').addEventListener('input', e => { pos = e.target.value / 1000 * song.len; }); $('#loud').addEventListener('input', loud);
+  $('#seek').addEventListener('input', e => { pos = e.target.value / 1000 * song.len; }); $('#loud').addEventListener('input', e => { phMuted = false; phVolUI(); loud(); });
   const wave = $('#wave'), wg = wave.getContext('2d'); function level() { if (!playing || !meter) return 0; meter.getByteTimeDomainData(bins); let m = 0; for (const b of bins) m = Math.max(m, Math.abs(b - 128)); return m / 128; }
   function line(dt) {
     const l = level(), to = Math.min(1, Math.pow(l, .55) * 1.35); hills += (to - hills) * Math.min(1, dt * (to > hills ? 14 : 4)); phase += dt * 1.7; const k = Math.min(2, devicePixelRatio || 1), W = wave.clientWidth, H = wave.clientHeight; if (wave.width !== Math.round(W * k)) { wave.width = Math.round(W * k); wave.height = Math.round(H * k); }
@@ -240,6 +241,50 @@
     cleaned = true; heaps.forEach(b => b.disabled = true); $('#why').textContent = gb(sum(l)) + ' are free again'; carefoot.textContent = kept ? gb(kept) + ' are kept for 30 days' : 'Programs make caches again'; tidy.textContent = kept ? 'Put it back' : 'Once more'; rate(Math.round(74 + sum(l) / 6.7 * 21));
   });
 
+  // ---- Android phone remote to try
+  const phtell = $('#phtell'), phcarry = $('#phcarry'), phring = $('#phring'), phstat = $('#phstat'), phdot = $('#phdot'), phhint = $('#phhint'), phlock = $('#phlock'), phstrip = $('#phstrip'), phsurface = $('#phsurface'), phcur = $('#phcur'), phrip = $('#phrip'), phscur = $('#phscur');
+  let phLink = 'wifi', phLocked = false, phView = 'pad', phKeys = false, phTellT, phCarryT, phCarryEndT, phMods = [];
+  function phSay(text) { clearTimeout(phTellT); phtell.textContent = text; phtell.hidden = true; void phtell.offsetWidth; phtell.hidden = false; phTellT = setTimeout(() => phtell.hidden = true, 2100); }
+  function phStatus() {
+    phdot.classList.toggle('warn', phLocked); phlock.setAttribute('aria-pressed', phLocked); phlock.setAttribute('aria-label', phLocked ? 'Unlock the PC' : 'Lock the PC');
+    phstat.textContent = phLocked ? 'Locked' : phLink === 'bt' ? 'Bluetooth' : 'Connected';
+    phhint.textContent = phLocked ? 'Unlock the PC there first. Files and music still work.' : 'Tap to click, two fingers to scroll';
+  }
+  function phShow(view) {
+    phView = view; for (const k of ['pad', 'screen', 'settings']) $('#v-' + k).hidden = k !== view;
+    $('[data-pdock=screen]').setAttribute('aria-pressed', view === 'screen'); $('[data-pdock=settings]').setAttribute('aria-pressed', view === 'settings');
+  }
+  $$('[data-link]').forEach(b => b.addEventListener('click', () => { phLink = b.dataset.link; $$('[data-link]').forEach(o => o.setAttribute('aria-pressed', o === b)); if (phLink === 'bt' && phView === 'screen') { phShow('pad'); phSay('The screen needs a Wi-Fi that both are in'); } phStatus(); }));
+  phlock.addEventListener('click', () => { phLocked = !phLocked; phStatus(); phSay(phLocked ? 'Locked Home PC' : 'Unlocked Home PC'); });
+  $('#phmore').addEventListener('click', () => phSay(phLink === 'bt' ? 'Screens need Wi-Fi' : 'Showing this phone on Home PC'));
+  $$('[data-pview]').forEach(b => b.addEventListener('click', () => phShow(b.dataset.pview)));
+  $$('[data-pm]').forEach(b => b.addEventListener('click', () => { const m = b.dataset.pm; if (m === 'play') toggle(); else { pick(at + (m === 'next' ? 1 : -1)); if (!playing) toggle(true); } }));
+  const phVolUI = () => { const v = $('#loud').value; $('#phvol').value = phMuted ? 0 : v; range($('#phvol')); $('#phmute').setAttribute('aria-pressed', phMuted); $('#phvolicon').setAttribute('href', phMuted ? '#i-mute' : '#i-vol'); $('#phmute').setAttribute('aria-label', phMuted ? 'Unmute' : 'Mute'); };
+  $('#phvol').addEventListener('input', e => { phMuted = false; $('#loud').value = e.target.value; range($('#loud')); phVolUI(); loud(); });
+  $('#phmute').addEventListener('click', () => { phMuted = !phMuted; phVolUI(); loud(); });
+  $$('[data-pdock]').forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.pdock;
+    if (k === 'keys') { phKeys = !phKeys; phstrip.hidden = !phKeys; b.setAttribute('aria-pressed', phKeys); }
+    else if (k === 'screen') { if (phLink === 'bt') { phSay('The screen needs a Wi-Fi that both are in'); return; } phShow(phView === 'screen' ? 'pad' : 'screen'); }
+    else if (k === 'settings') phShow(phView === 'settings' ? 'pad' : 'settings');
+    else if (k === 'copy') phSay('Copied on the PC');
+    else if (k === 'send') {
+      clearInterval(phCarryT); clearTimeout(phCarryEndT); phtell.hidden = true; phcarry.hidden = false; let pct = 10; $('#phcarrytext').textContent = 'Sending photo.jpg'; phring.setAttribute('stroke-dasharray', pct + ' 100');
+      phCarryT = setInterval(() => { pct += 22; phring.setAttribute('stroke-dasharray', Math.min(100, pct) + ' 100'); if (pct >= 100) { clearInterval(phCarryT); phCarryEndT = setTimeout(() => { phcarry.hidden = true; phSay('Sent: photo.jpg'); }, 220); } }, 160);
+    }
+  }));
+  function moveDot(el, dot, e) { const r = el.getBoundingClientRect(); dot.style.left = clamp(e.clientX - r.left, 8, r.width - 8) + 'px'; dot.style.top = clamp(e.clientY - r.top, 8, r.height - 8) + 'px'; dot.classList.add('on'); }
+  phsurface.addEventListener('pointermove', e => { if (!phLocked) moveDot(phsurface, phcur, e); });
+  phsurface.addEventListener('pointerleave', () => phcur.classList.remove('on'));
+  phsurface.addEventListener('pointerdown', e => { if (phLocked) { phSay('Unlock the PC there first'); return; } moveDot(phsurface, phcur, e); phrip.style.left = phcur.style.left; phrip.style.top = phcur.style.top; phrip.classList.remove('pop'); void phrip.offsetWidth; phrip.classList.add('pop'); });
+  $$('[data-click]').forEach(b => b.addEventListener('click', () => phSay(phLocked ? 'Unlock the PC there first' : b.dataset.click + ' click')));
+  $('#phscreen').addEventListener('pointermove', e => { if (!phLocked) moveDot($('#phscreen'), phscur, e); });
+  $('#phscreen').addEventListener('click', e => { if (e.target.closest('button')) return; if (phLocked) { phSay('Unlock the PC there first'); return; } moveDot($('#phscreen'), phscur, e); phSay('Clicked on Home PC'); });
+  $$('[data-mod]').forEach(b => b.addEventListener('click', () => { const m = b.dataset.mod, i = phMods.indexOf(m); if (i < 0) phMods.push(m); else phMods.splice(i, 1); b.setAttribute('aria-pressed', i < 0); }));
+  $$('[data-key]').forEach(b => b.addEventListener('click', () => { const combo = [...phMods, b.dataset.key].join('+'); phMods = []; $$('[data-mod]').forEach(o => o.setAttribute('aria-pressed', 'false')); phSay('Sent ' + combo); }));
+  $$('[data-hpage]').forEach(b => b.addEventListener('click', () => { const p = b.dataset.hpage; $$('[data-hpage]').forEach(o => o.setAttribute('aria-pressed', o === b)); $('#hrows-pc').hidden = p !== 'pc'; $('#hrows-pill').hidden = p !== 'pill'; }));
+  $$('[data-htog]').forEach(b => b.addEventListener('click', () => { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); if (b.dataset.htog === 'dnd') hush(on, ''); phSay((b.querySelector('b').textContent) + (on ? ' on' : ' off')); }));
+
   // ---- notifications to try, and an hour of quiet
   const NEWS = [['Messages', 'Maya', 'Are we still on for lunch?', 'Yes please', 'Later'], ['Bank', 'Your code', '482 913 is your code. It is valid for 5 minutes.', 'Copy 482 913', 'Dismiss'], ['Calendar', 'Design review', 'Starts in 10 minutes', 'Snooze', 'Dismiss'], ['Phone', 'Sam is calling', 'Mobile', 'Answer', 'Decline']]; const notes = $('#notes'), toast = $('#toast'); let told = 0, leave, quiet = false, bell;
   const card2 = n => `<div class="note"><i>${n[0][0]}</i><div><small>${n[0]}</small><b>${n[1]}</b><span>${n[2]}</span></div></div>`, keep = n => { notes.insertAdjacentHTML('afterbegin', card2(n)); while (notes.children.length > 3) notes.lastElementChild.remove(); };
@@ -248,13 +293,13 @@
   function gone() { clearTimeout(leave); toast.classList.remove('on'); }
   $('#send').addEventListener('click', () => { const n = NEWS[told++ % NEWS.length]; if (quiet) { keep(n); return; } toast.innerHTML = card2(n) + `<div class="acts"><button>${n[3]}</button><button>${n[4]}</button></div>`; $$('button', toast).forEach(b => b.addEventListener('click', gone)); void toast.offsetWidth; toast.classList.add('on'); ding(); clearTimeout(leave); leave = setTimeout(() => { gone(); keep(n); }, 6000); });
   toast.addEventListener('pointerenter', () => clearTimeout(leave)); toast.addEventListener('pointerleave', () => { leave = setTimeout(gone, 1200); });
-  function hush(on, words) { quiet = on; $('#moon').setAttribute('aria-pressed', on); $('#pbell').setAttribute('href', on ? '#i-moon' : '#i-bell'); $('#chips').hidden = true; $('#left').hidden = !on; $('#left').textContent = 'Do not disturb is on' + words; if (on) gone(); }
+  function hush(on, words) { quiet = on; $('#moon').setAttribute('aria-pressed', on); $('#pbell').setAttribute('href', on ? '#i-moon' : '#i-bell'); $('#chips').hidden = true; $('#left').hidden = !on; $('#left').textContent = 'Do not disturb is on' + words; const dt = $('[data-htog=dnd]'); if (dt) dt.setAttribute('aria-pressed', on); if (on) gone(); }
   $('#moon').addEventListener('click', () => { if (quiet) hush(false, ''); else $('#chips').hidden = !$('#chips').hidden; });
   $$('[data-min]').forEach(b => b.addEventListener('click', () => { const m = +b.dataset.min; hush(true, m > 0 ? `, ${m < 60 ? m + ' min' : m / 60 + ' h'} left` : m < 0 ? ', until 8:00' : ''); }));
 
   // ---- pictures that stand up as you reach them, and things that rise
   const tilts = $$('.tilt img').map(e => ({ e, soft: !!e.closest('.shot') })); function stand() { if (still) return; for (const { e, soft } of tilts) { const r = e.parentElement.getBoundingClientRect(), t = clamp((innerHeight - r.top) / (innerHeight * .78), 0, 1), k = 1 - (1 - (1 - t) ** 3); e.style.transform = k < .001 ? 'none' : `perspective(1600px) rotateX(${(soft ? 14 : 34) * k}deg) scale(${1 - .1 * k})`; } }
-  const seen = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('on'); seen.unobserve(e.target); if (e.target.classList.contains('bars2')) count(e.target); } }), { threshold: .22 }); $$('.words > *, section > h2, section > .lead, .desk, .tune, .how, .pills, .picks, .under, .traits li, .steps li, .faq details, .final .cta, .panel, .card').forEach(e => { if (e.closest('.hero')) return; e.classList.add('rise'); const k = [...e.parentElement.children].indexOf(e); e.style.setProperty('--d', Math.min(k, 4) * .08 + 's'); seen.observe(e); });
+  const seen = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('on'); seen.unobserve(e.target); if (e.target.classList.contains('bars2')) count(e.target); } }), { threshold: .22 }); $$('.words > *, section > h2, section > .lead, .desk, .tune, .how, .pills, .picks, .under, .traits li, .steps li, .faq details, .final .cta, .panel, .card, .handset').forEach(e => { if (e.closest('.hero')) return; e.classList.add('rise'); const k = [...e.parentElement.children].indexOf(e); e.style.setProperty('--d', Math.min(k, 4) * .08 + 's'); seen.observe(e); });
 
   // ---- memory, with the numbers that were really measured (see the note on the page)
   function versus(el, unit, us, them, label) { el.innerHTML = [['us', ...us], ['them', ...them]].map(([c, v, t]) => `<div class="${c}"><b><em style="font-style:normal" data-to="${v}">${still ? v : 0}</em><small>${unit}</small></b><span>${t}</span><i style="--w:${v / Math.max(us[0], them[0]) * 100}"></i></div>`).join(''); el.setAttribute('aria-label', label); seen.observe(el); }

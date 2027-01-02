@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>PillDock: your Windows taskbar, in glass</title>
-<meta name="description" content="A glass dock, status pill, file manager, settings, music player, Start and Search for Windows 11 and 10. Free, open source, one file to install.">
+<meta name="description" content="A glass dock, status pill, file manager, settings, music player, Start, Search and an Android remote for Windows 11 and 10. Free, open source, one file to install.">
 <meta name="theme-color" content="#1b1d45">
 <meta property="og:title" content="PillDock: your Windows taskbar, in glass">
-<meta property="og:description" content="A glass dock, status pill, file manager, settings, music player, Start and Search for Windows 11 and 10. Free and open source.">
+<meta property="og:description" content="A glass dock, status pill, file manager, settings, music player, Start, Search and an Android remote for Windows 11 and 10. Free and open source.">
 <meta property="og:image" content="https://modi-krish.github.io/PillDock/images/start-dark.png">
 <meta property="og:url" content="https://modi-krish.github.io/PillDock/">
 <meta property="og:type" content="website">
@@ -42,7 +42,7 @@
       <div class="words">
         <h2>It moves the way your hand does</h2>
         <p>The dock below is a working copy. It runs on the same curve as the app: the icon under your pointer stays exactly under your pointer, and its neighbours make room.</p>
-        <p>Rest on an icon and small live pictures of its open windows appear. Pick one, or close it right there.</p>
+        <p>Rest on an icon and small live pictures of its open windows appear. Pick one, or close it right there. Right-click the dock or the status pill for Task Manager, PC care and settings.</p>
       </div>
       <figure class="shot tilt"><picture><source srcset="images/windows-light.png"><img src="images/windows-light.png" width="940" height="300" alt="Three small window pictures above the browser icon in the PillDock dock" loading="lazy"></picture><figcaption>From the app: three browser windows, one rest of the pointer</figcaption></figure>
     </div>
@@ -199,6 +199,93 @@
     <figure class="wide tilt"><img src="images/start-dark.png" width="1600" height="900" alt="The glass Start with a linked phone beside it, above the dock" loading="lazy"><figcaption>Start, with sample apps and a sample phone</figcaption></figure>
   </section>
 
+  <section id="phone" data-nav="start" data-time="1208">
+    <div class="split">
+      <div class="words">
+        <h2>Your phone, part of the desk</h2>
+        <p>With the PillDock app for Android, your phone becomes a touchpad, keyboard and remote in the same glass. Control music and volume, lock the PC, change Windows and PillDock settings, or see the PC's screen and touch it.</p>
+        <p>Share photos, files, links or text from any app to your PC, and send files back from the dock. Try the controls here &mdash; play, skip and volume stay in step with the player above.</p>
+        <div class="pick phone-ways" role="group" aria-label="How the phone connects"><button data-link="wifi" aria-pressed="true"><svg><use href="#i-wifi"/></svg>Wi-Fi</button><button data-link="bt" aria-pressed="false"><svg><use href="#i-bt"/></svg>Bluetooth</button></div>
+        <p class="more"><a href="https://github.com/Modi-Krish/PillDock/blob/main/android/README.md">How to build and pair the Android app</a></p>
+      </div>
+      <div class="handset glass" id="handset" role="group" aria-label="The Android remote you can try">
+        <div class="hpill glass">
+          <i class="dot" id="phdot" aria-hidden="true"></i>
+          <b>Home PC</b>
+          <span id="phstat">Connected</span>
+          <button id="phlock" aria-pressed="false" aria-label="Lock the PC"><svg><use href="#i-lock"/></svg></button>
+          <button id="phmore" aria-label="Show this phone on the PC"><svg><use href="#i-phone"/></svg></button>
+        </div>
+        <div class="hcarry glass" id="phcarry" hidden aria-live="polite"><svg class="ring" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="8.500" pathLength="100" stroke-dasharray="0 100" id="phring"/></svg><span id="phcarrytext">Sending photo.jpg</span></div>
+        <div class="phtell glass" id="phtell" hidden role="status" aria-live="polite"></div>
+
+        <div class="hstage">
+          <div class="hview" id="v-pad">
+            <div class="hpad glass" id="phpad" aria-label="Touchpad">
+              <div class="hsurface" id="phsurface"><i class="pcur" id="phcur" aria-hidden="true"></i><i class="pripple" id="phrip" aria-hidden="true"></i><span class="phint" id="phhint">Tap to click, two fingers to scroll</span></div>
+              <div class="hbtns"><button data-click="Left">Left</button><button data-click="Right">Right</button></div>
+            </div>
+          </div>
+          <div class="hview" id="v-screen" hidden>
+            <div class="hscreen glass" id="phscreen" aria-label="Screen of the PC">
+              <div class="hdesk-pill"></div>
+              <div class="hdesk-win"><i></i><i></i><i></i><small>Home PC &middot; live view</small></div>
+              <div class="hdesk-dock"><b></b><b></b><b></b><b></b><b></b></div>
+              <i class="pcur on" id="phscur" aria-hidden="true"></i>
+              <button class="hback" data-pview="pad" aria-label="Back to touchpad"><svg><use href="#i-back"/></svg>Touchpad</button>
+            </div>
+          </div>
+          <div class="hview" id="v-settings" hidden>
+            <div class="hset glass">
+              <div class="hseg" role="group" aria-label="Settings page"><button data-hpage="pc" aria-pressed="true">Home PC</button><button data-hpage="pill" aria-pressed="false">PillDock</button></div>
+              <div class="hrows" id="hrows-pc">
+                <button data-htog="dark" aria-pressed="true"><span><b>Dark mode</b><small>Windows and its apps</small></span><i></i></button>
+                <button data-htog="dnd" aria-pressed="false"><span><b>Do not disturb</b><small>Quiet notifications</small></span><i></i></button>
+                <button data-htog="hours" aria-pressed="true"><span><b>24-hour clock</b><small>Taskbar and pill</small></span><i></i></button>
+              </div>
+              <div class="hrows" id="hrows-pill" hidden>
+                <button data-htog="autohide" aria-pressed="true"><span><b>Hide automatically</b><small>Dock at the bottom</small></span><i></i></button>
+                <button data-htog="magnify" aria-pressed="true"><span><b>Magnify</b><small>Icons swell under pointer</small></span><i></i></button>
+                <button data-htog="glassset" aria-pressed="true"><span><b>Windows settings in glass</b><small>Win+I replacement</small></span><i></i></button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hstrip glass" id="phstrip" hidden role="group" aria-label="PC keys">
+          <button data-mod="Ctrl" aria-pressed="false">Ctrl</button><button data-mod="Alt" aria-pressed="false">Alt</button><button data-mod="Shift" aria-pressed="false">Shift</button>
+          <button data-key="Esc">Esc</button><button data-key="Tab">Tab</button><button data-key="Win">Win</button><button data-key="←" aria-label="Left arrow">←</button><button data-key="↑" aria-label="Up arrow">↑</button><button data-key="↓" aria-label="Down arrow">↓</button><button data-key="→" aria-label="Right arrow">→</button><button data-key="Enter">Enter</button>
+        </div>
+
+        <div class="hmusic glass" id="phmusic">
+          <div class="hmrow">
+            <div class="hmtext"><b id="phsong">Evening Lights on the Water</b><small id="phby">PillDock</small></div>
+            <button data-pm="prev" aria-label="Previous"><svg><use href="#i-prev"/></svg></button>
+            <button data-pm="play" class="play" aria-label="Play"><svg><use id="phplayicon" href="#i-play"/></svg></button>
+            <button data-pm="next" aria-label="Next"><svg><use href="#i-nxt"/></svg></button>
+          </div>
+          <div class="hmvol">
+            <button id="phmute" aria-pressed="false" aria-label="Mute"><svg><use id="phvolicon" href="#i-vol"/></svg></button>
+            <input id="phvol" type="range" min="0" max="100" value="55" aria-label="Volume">
+          </div>
+        </div>
+
+        <div class="hdock glass" role="group" aria-label="Remote tools">
+          <button data-pdock="keys" aria-pressed="false" aria-label="Keyboard"><svg><use href="#i-kbd"/></svg><small>Keyboard</small></button>
+          <button data-pdock="screen" aria-pressed="false" aria-label="Screen"><svg><use href="#i-screen"/></svg><small>Screen</small></button>
+          <button data-pdock="send" aria-label="Send files"><svg><use href="#i-send"/></svg><small>Send</small></button>
+          <button data-pdock="copy" aria-label="Copy clipboard to PC"><svg><use href="#i-copy"/></svg><small>Clipboard</small></button>
+          <button data-pdock="settings" aria-pressed="false" aria-label="Settings"><svg><use href="#i-sliders"/></svg><small>Settings</small></button>
+        </div>
+      </div>
+    </div>
+    <ul class="traits">
+      <li><b>Encrypted, with no account.</b> TLS on your own Wi-Fi or by Bluetooth, paired once with an eight-character code that never crosses the wire.</li>
+      <li><b>Off until you say so.</b> Switch it on under Settings &rsaquo; Phone, and remove a lost phone at once. Screens share by Wi-Fi only.</li>
+      <li><b>Nothing extra inside.</b> The Android app uses no libraries, for Android 10 and newer. It can't unlock the PC or control administrator programs.</li>
+    </ul>
+  </section>
+
   <section id="files" data-time="1235">
     <h2>Your files, in the same glass</h2>
     <p class="lead">A folder of 100,000 files opens in about a fifth of a second. Press Space to look inside a picture, a PDF or a film. Archives open like folders, and Ctrl+Z takes back what you moved, renamed or deleted.</p>
@@ -262,6 +349,7 @@
       <details><summary>Why does Windows warn me?</summary><p>The program isn't signed by a registered publisher, which costs money every year. The source is public, and each release lists the fingerprint of its file, so you can check that you have the real one.</p></details>
       <details><summary>What do I need?</summary><p>64-bit Windows 11, or Windows 10 version 2004 or newer. Nothing else has to be installed. For a laptop with an ARM processor, such as Snapdragon, there is <a href="https://github.com/Modi-Krish/PillDock/releases/latest/download/PillDock-arm64.exe">a file of its own</a>. Glass for the Windows taskbar itself needs Windows 11.</p></details>
       <details><summary>Does it run on a Chromebook?</summary><p>There is a separate version for Chrome, with the dock, the pill, search, music and calendar notes on every new tab. Chromebooks don't let any app replace their own bar at the bottom. <a href="https://github.com/Modi-Krish/PillDock/blob/main/chromebook/README.md">How to install it</a></p></details>
+      <details><summary>Does it work with my Android phone?</summary><p>Yes, with the PillDock app for Android 10 and newer. It pairs with a code over your Wi-Fi or by Bluetooth, uses no account, and stays off until you switch it on under <em>Settings › Phone</em>. It can't unlock the PC or control administrator programs. <a href="https://github.com/Modi-Krish/PillDock/blob/main/android/README.md">How to build and pair it</a></p></details>
       <details><summary>Can the cleaner delete something I need?</summary><p>It only takes what you choose, from places where programs leave things behind. Caches are deleted at once. Everything else is kept for 30 days, and one click puts it back. What is in the Recycle Bin can't be brought back, so it is left out unless you add it.</p></details>
       <details><summary>How do I get rid of it?</summary><p>Like any other app: Settings, Apps, Installed apps, PillDock, Uninstall. Your taskbar returns by itself.</p></details>
       <details><summary>Does it change my taskbar for good?</summary><p>No. PillDock hides the Windows taskbar, or puts glass on it, only while it runs. The normal one also comes back if PillDock crashes or is ended from Task Manager.</p></details>
@@ -311,6 +399,12 @@
   <symbol id="i-prev" viewBox="0 0 24 24"><path d="M18.500 6.300v11.400c0 .8-.9 1.300-1.600.8L9 13v5H6.500V6H9v5l7.900-5.500c.7-.5 1.600 0 1.600.8Z" fill="currentColor"/></symbol>
   <symbol id="i-nxt" viewBox="0 0 24 24"><path d="M5.500 6.300v11.400c0 .8.900 1.300 1.600.8L15 13v5h2.500V6H15v5L7.100 5.500c-.7-.5-1.600 0-1.600.8Z" fill="currentColor"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11m0 0 4.500-4.500M12 15l-4.500-4.500M5 19.500h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6.500" y="2.800" width="11" height="18.400" rx="2.600" fill="none" stroke="currentColor" stroke-width="1.700"/><path d="M10.500 18.200h3" stroke="currentColor" stroke-width="1.700" stroke-linecap="round"/></symbol>
+  <symbol id="i-kbd" viewBox="0 0 24 24"><rect x="2.800" y="5.500" width="18.400" height="13" rx="2.600" fill="none" stroke="currentColor" stroke-width="1.700"/><path d="M6.500 9.500h1.500M11.200 9.500h1.500M16 9.500h1.500M6.500 12.800h1.500M11.200 12.800h1.500M16 12.800h1.500M8 15.800h8" stroke="currentColor" stroke-width="1.700" stroke-linecap="round"/></symbol>
+  <symbol id="i-screen" viewBox="0 0 24 24"><rect x="3" y="4.500" width="18" height="12" rx="2.400" fill="none" stroke="currentColor" stroke-width="1.700"/><path d="M9 20h6M12 16.500V20" stroke="currentColor" stroke-width="1.700" stroke-linecap="round"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M4.500 11.800 19.500 4.500l-5.600 15-3.200-5.800Z" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="1.700" stroke-linecap="round"/><circle cx="16" cy="7" r="2.100" fill="none" stroke="currentColor" stroke-width="1.700"/><circle cx="10" cy="17" r="2.100" fill="none" stroke="currentColor" stroke-width="1.700"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500ZM16 9.500l4.500 5M20.500 9.500 16 14.500" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linejoin="round" stroke-linecap="round"/></symbol>
 </svg>
 <script>window.PILLDOCK_MEMORY={us:12,them:97,how:"Private memory, as Task Manager counts it, on one Windows 11 laptop with 16 GB on 26 December 2026. PillDock 1.3.0 and its small helper had been left alone for almost three minutes. While you use it, it takes up to about 95 MB and hands that back some 20 seconds later. The Windows parts are the Start, Search, notification, quick settings and widget processes, measured at the same moment. Your numbers will differ."}</script>
 <script src="site.js" defer></script>
