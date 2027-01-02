@@ -84,6 +84,8 @@ namespace PillDock.Dev
                 to(calc.X, calc.Y); ClickAt(dock, calc, L, 0x202); await Task.Delay(700); Check("click again minimizes it", Calc() != null && Native.IsIconic(Calc().Windows[0]));
                 ClickAt(dock, calc, L, 0x202); await Task.Delay(700); Check("click again restores it", Calc()?.Active == true && !Native.IsIconic(Calc().Windows[0]));
                 ClickAt(dock, calc, R, 0x205); await Task.Delay(500); Shot("menu", new RECT(low.Left + 400, low.Top - 200, low.Right - 400, low.Bottom)); Check("right-click opens the menu", MenuHost.Current?.IsOpen == true);
+                Check("and it offers the Task Manager", MenuHost.Current.Items.OfType<System.Windows.Controls.MenuItem>().Any(i => (string)i.Header == "Task Manager"));
+                Check("a program is found without opening it", string.Equals(Native.PathUnasked((uint)Environment.ProcessId), Environment.ProcessPath, StringComparison.OrdinalIgnoreCase));
                 MenuHost.Current.IsOpen = false; await Task.Delay(250); Check("closing the menu gives focus back", Front().Contains("Calc"));
                 Calc()?.Windows.ForEach(AppTracker.Close); await Task.Delay(900); Check("closing the app clears its indicator", Calc() == null);
             }

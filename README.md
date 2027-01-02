@@ -297,6 +297,7 @@ If you take the first file on an ARM laptop, it still works, and PillDock change
 | Change the shape of a bar | **Settings › Dock** or **Status pill**, under Shape |
 | Start a timer | Click the date in the pill |
 | See how the PC is doing, or clean up | Right-click the dock, then **PC care** |
+| Open the Task Manager | Right-click the dock or the status pill, then **Task Manager** |
 | An hour without interruptions | Click the bell in the pill, then the moon |
 | Pin, unpin, move or close an app | Right-click its icon in the dock |
 | Pin an app to Start or the dock | Right-click it in Start or Search |

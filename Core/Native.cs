@@ -60,6 +60,7 @@ namespace PillDock
         [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
         [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+        [DllImport("user32.dll")] public static extern void SwitchToThisWindow(IntPtr h, bool altTab);
         [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h, int cmd);
         [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
         [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
@@ -88,7 +89,25 @@ namespace PillDock
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr p, int flags, StringBuilder s, ref int size);
         // Where the program of a process lies, or null. "p" is a handle that may at least be asked for that.
         public static string PathOf(IntPtr p) { var s = new StringBuilder(1024); int n = s.Capacity; return QueryFullProcessImageName(p, 0, s, ref n) ? s.ToString() : null; }
-        public static string PathOf(uint pid) { var p = OpenProcess(0x1000, false, pid); if (p == IntPtr.Zero) return null; try { return PathOf(p); } finally { CloseHandle(p); } }
+        public static string PathOf(uint pid) { var p = OpenProcess(0x1000, false, pid); if (p == IntPtr.Zero) return PathUnasked(pid); try { return PathOf(p); } finally { CloseHandle(p); } }
+
+        [StructLayout(LayoutKind.Sequential)] struct IMAGENAME { public IntPtr Process; public ushort Length, Room; public IntPtr Text; }
+        [DllImport("ntdll.dll")] static extern int NtQuerySystemInformation(int what, ref IMAGENAME i, int size, IntPtr needed);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern uint QueryDosDevice(string drive, StringBuilder s, int n);
+        // The same for a program that doesn't let us open it, as some with administrator rights don't: Windows tells where it lies without that, only with
+        // the name of the disk instead of its letter. Null if there is none.
+        public static string PathUnasked(uint pid)
+        {
+            const int ROOM = 2048; var text = Marshal.AllocHGlobal(ROOM);
+            try
+            {
+                var i = new IMAGENAME { Process = (IntPtr)(long)pid, Room = ROOM, Text = text }; if (NtQuerySystemInformation(88, ref i, Marshal.SizeOf<IMAGENAME>(), IntPtr.Zero) != 0 || i.Length == 0) return null;
+                string path = Marshal.PtrToStringUni(text, i.Length / 2); var disk = new StringBuilder(512);
+                foreach (var d in Environment.GetLogicalDrives()) { string letter = d.TrimEnd('\\'); if (QueryDosDevice(letter, disk, disk.Capacity) != 0 && path.StartsWith(disk + "\\", StringComparison.OrdinalIgnoreCase)) return letter + path.Substring(disk.Length); }
+                return null;
+            }
+            finally { Marshal.FreeHGlobal(text); }
+        }
 
         [DllImport("advapi32.dll")] static extern bool OpenProcessToken(IntPtr p, uint access, out IntPtr token);
         [DllImport("advapi32.dll")] static extern bool GetTokenInformation(IntPtr token, int what, byte[] data, int size, out int needed);
