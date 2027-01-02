@@ -145,7 +145,7 @@ namespace PillDock
             // The key opens our Start only while there is a dock to open it from.
             bool dock = Floor.Any(), take = dock && (Settings.WindowsKey || Settings.EmojiKey || Settings.ClipKey) || Settings.SwitchWindows || Settings.GlassSettings; if (take && Key == null) Key = new WinKey(what => Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => Pressed(what)))); else if (!take && Key != null) { Key.Dispose(); Key = null; }
             if (Key != null) { Key.Start = dock && Settings.WindowsKey; Key.Emoji = dock && Settings.EmojiKey; Key.Copied = dock && Settings.ClipKey; Key.Switch = Settings.SwitchWindows; Key.Control = Settings.GlassSettings; }
-            idle.IsEnabled = Settings.PlayerAfter != PlayerWait.Never; ApplyTaskbar(); HearToasts(Settings.NoticePopups && !testing); Hub.Watch(); Feel();
+            idle.IsEnabled = Settings.PlayerAfter != PlayerWait.Never; Phone.Phones.Apply(Settings, Moment, Info); ApplyTaskbar(); HearToasts(Settings.NoticePopups && !testing); Hub.Watch(); Feel();
 
             void Match<T>(List<T> have, bool enabled, Func<Display, T> make) where T : PillOverlay
             {
@@ -253,6 +253,8 @@ namespace PillDock
             void Hold() { foreach (var o in Pills) o.HoldForSettings(settingsWindow?.Preview == true); }
         }
 
+        internal void CloseSettingsForTest() => settingsWindow?.Close();
+
         void RestoreTaskbar()
         {
             try { if (toasts != null) System.Threading.Tasks.Task.Run(Toasts.GiveBack).Wait(1500); glass?.Finish(); NativeTaskbar.FreeAll(false); NativeTaskbar.GiveBack(); NativeTaskbar.Restore(true); } catch (Exception ex) { Log.Error("restore", ex); }
@@ -264,7 +266,7 @@ namespace PillDock
             // Settings is null in a second instance, which must not touch the first one's taskbar.
             if (Settings != null)
             {
-                CareWindow.Open?.Dispose(); PcSettings.Open?.Dispose(); Settings.Save(); Key?.Dispose(); Moments?.Dispose(); Switcher?.Dispose(); Clips?.Dispose(); idle.Stop(); Player?.Close(); toasts?.Dispose(); toasts = null; Popup?.Dispose(); foreach (var o in Pills.ToList()) o.Dispose();
+                Phone.Phones.Stop(); CareWindow.Open?.Dispose(); PcSettings.Open?.Dispose(); Settings.Save(); Key?.Dispose(); Moments?.Dispose(); Switcher?.Dispose(); Clips?.Dispose(); idle.Stop(); Player?.Close(); toasts?.Dispose(); toasts = null; Popup?.Dispose(); foreach (var o in Pills.ToList()) o.Dispose();
                 // A new version takes over at once, so the Windows taskbar doesn't come back in between.
                 if (HandingOver) { glass?.Finish(); NativeTaskbar.FreeAll(true); Watchdog.Dismiss(); } else RestoreTaskbar(); tray?.Dispose(); Hub.Dispose();
             }

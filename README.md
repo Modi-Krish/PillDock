@@ -56,6 +56,18 @@ Both bars can grow out of the edge of the screen instead of floating in front of
 - **One piece with your app.** The strips beside the bars carry on the colour at the edge of the app, and follow when you change apps or pages. A side bar keeps its own colour.
 - **Your choice.** The space, the colour and the shape can each be switched off, for each bar on its own.
 
+## Your Android phone
+
+With the [PillDock app for Android](android/README.md) your phone becomes part of the desk:
+
+- **Mouse and keyboard.** A touchpad with scrolling, dragging and right click, and the keyboard of your phone.
+- **Lock it from the sofa.** One tap locks the PC. Music, volume and sleep are there too.
+- **See the PC's screen and touch it.** The whole desktop on your phone, live. Or the phone's screen in a window on the PC.
+- **Every setting at hand.** Brightness, dark mode, power, Do not disturb and all of PillDock's own, changed from the phone.
+- **Share both ways.** Share photos, files, links or text from any app to the PC. Send files back from the dock.
+
+It works in your own Wi-Fi, or by Bluetooth where there is none, without an account and without the internet. The connection is encrypted, and only phones you have paired with a code get in. It is off until you switch it on under **Settings › Phone**.
+
 ## A row of pills
 
 <p align="center">
@@ -307,6 +319,8 @@ If you take the first file on an ARM laptop, it still works, and PillDock change
 | Two folders side by side | Ctrl+Shift+D in PillDock Files |
 | Rename many files at once | Select them and press F2 |
 | Emoji; what you copied; settings of Windows | Win+., Win+V and Win+I |
+| Use your Android phone as mouse and keyboard | **Settings › Phone**, then **Pair a phone** |
+| Send a file to your phone | Right-click the dock, then **Send files to** |
 | Close a panel | Esc, or click anywhere else |
 | Open the settings | Right-click a dock icon, or start PillDock again |
 | Exit | Right-click a dock icon, then **Exit PillDock** |
@@ -375,6 +389,7 @@ In `%LOCALAPPDATA%\PillDock`. To remove PillDock completely, turn off **Start wi
 - Airplane mode and energy saver can't be switched by apps like this one, so those tiles open Windows Settings. So do printers, VPN, the accent colour and the size of text.
 - PillDock Files can't open archives that are locked with a password yet, and it doesn't replace the Open and Save windows of other programs.
 - While a program with administrator rights is in front, Windows answers the Windows key and Alt+Tab itself. The dock and the pill still answer the mouse.
+- The phone app can't unlock the PC, and it can't control programs with administrator rights. Windows keeps both from every ordinary program.
 - Tray icons of background apps are out of sight while the dock replaces the taskbar.
 - Clicking a notification in the list opens the app, not the exact message. While it is still on screen as a popup, it opens the message.
 - Several displays are supported, but this hasn't been tested on real hardware yet.
@@ -405,6 +420,8 @@ The glass is drawn by the Windows compositor through `Windows.UI.Composition`, n
 | `Overlays` | The dock, status pill, panels and menus |
 | `Files` | The file manager: reading folders, copying, archives, previews and its window |
 | `Core` | Auto-hide, system information and controls, startup, crash recovery |
+| `Phone` | The PC's side of the Android app: pairing, mouse and keyboard, files |
+| `android` | The [Android app](android/README.md) |
 | `Shell` | Apps, icons, search and the Windows taskbar |
 | `Taskbar` | The C++ library that draws the glass on the Windows taskbar, inside Explorer; `build.sh` makes it with [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) |
 | `Dev` | A self-test that drives the running app |
