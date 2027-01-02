@@ -1,0 +1,76 @@
+# Builds PillDock.exe (x64), PillDock-arm64.exe (ARM64), PillDock.apk (Android) and PillDock-Chromebook.zip,
+# and publishes them all to a GitHub Release whenever a v* tag is pushed (or when run by hand for a tag).
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (e.g. v1.15.0)
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - shell: bash
+        run: |
+          echo '{"sdk":{"version":"8.0.400","rollForward":"latestFeature"}}' > global.json
+          ./publish.sh
+          ./publish.sh arm
+          powershell -NoProfile -Command "Compress-Archive -Path 'chromebook\*' -DestinationPath 'dist\PillDock-Chromebook.zip' -Force"
+          ls -lh dist
+      - uses: actions/upload-artifact@v4
+        with: { name: windows-and-chromebook, path: 'dist/*', compression-level: 0, retention-days: 3 }
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.11.1 }
+      - run: gradle --no-daemon testReleaseUnitTest lintRelease assembleRelease
+        working-directory: android
+      - run: mv android/app/build/outputs/apk/release/app-release.apk PillDock.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: android-apk, path: PillDock.apk, retention-days: 3 }
+
+  release:
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+      - name: Compute SHA-256 checksums
+        run: |
+          {
+            echo "## SHA-256 checksums"
+            echo ""
+            echo '```'
+            (cd release && sha256sum PillDock.exe PillDock-arm64.exe PillDock.apk PillDock-Chromebook.zip)
+            echo '```'
+          } > checksums.md
+          cat checksums.md
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          name: PillDock ${{ inputs.tag || github.ref_name }}
+          files: |
+            release/PillDock.exe
+            release/PillDock-arm64.exe
+            release/PillDock.apk
+            release/PillDock-Chromebook.zip
+          body_path: checksums.md
+          generate_release_notes: true
